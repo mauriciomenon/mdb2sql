@@ -1,5 +1,6 @@
 #include "ui/DicaTermos.h"
 
+#include "dominio/Idioma.h"
 #include "ui/Tema.h"
 
 #include <QEvent>
@@ -29,16 +30,16 @@ namespace mdb2sql {
 
         Bloco montarBloco(bool contem, const QFontMetrics& metrica) {
             Bloco bloco;
-            bloco.regra = contem ? QStringLiteral("Contém: a célula contém o termo")
-                                 : QStringLiteral("Exato: a célula inteira é igual ao termo");
+            bloco.regra = contem ? t("terms.hint_contains")
+                                 : t("terms.hint_whole");
             bloco.colunas = QList<int>(kColunas, 0);
             for (const ExemploTermo& exemplo : kExemplosTermos) {
                 if (exemplo.contem != contem) {
                     continue;
                 }
                 const QStringList linha = {exemplo.termo.toString(),
-                                           QStringLiteral("encontra: %1").arg(exemplo.acha),
-                                           QStringLiteral("não encontra: %1").arg(exemplo.naoAcha)};
+                                           t("terms.finds").arg(exemplo.acha),
+                                           t("terms.misses").arg(exemplo.naoAcha)};
                 for (int c = 0; c < kColunas; ++c) {
                     bloco.colunas[c] = std::max(bloco.colunas.at(c), metrica.horizontalAdvance(linha.at(c)));
                 }

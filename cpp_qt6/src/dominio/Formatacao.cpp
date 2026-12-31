@@ -1,5 +1,7 @@
 #include "dominio/Formatacao.h"
 
+#include "dominio/Idioma.h"
+
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSet>
@@ -99,7 +101,12 @@ namespace mdb2sql {
     }
 
     QString formatarNumeroMilhar(qint64 valor) {
-        return QLocale(QLocale::Portuguese, QLocale::Brazil).toString(valor);
+        QString digitos = QString::number(valor);
+        const QString separador = t("number.thousands");
+        for (qsizetype i = digitos.size() - 3; i > (valor < 0 ? 1 : 0); i -= 3) {
+            digitos.insert(i, separador);
+        }
+        return digitos;
     }
 
     double doubleDoSingle(float valor) {
@@ -108,9 +115,6 @@ namespace mdb2sql {
         return QByteArray(texto.data(), fim.ptr - texto.data()).toDouble();
     }
 
-    QString pluralizar(qint64 n, const QString& singular, const QString& plural) {
-        return QStringLiteral("%1 %2").arg(formatarNumeroMilhar(n), n == 1 ? singular : plural);
-    }
 
     QString citarIdentificadorSql(const QString& identificador) {
         QString texto = identificador;

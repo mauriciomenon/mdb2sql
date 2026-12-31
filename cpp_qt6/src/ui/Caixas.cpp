@@ -1,5 +1,6 @@
 #include "ui/Caixas.h"
 
+#include "dominio/Idioma.h"
 #include "infra/CatalogoSqlite.h"
 #include "infra/DuckDbApi.h"
 #include "ui/DicaTermos.h"
@@ -66,12 +67,12 @@ namespace mdb2sql {
             }
             return {
                 QStringLiteral("MDB2SQL (C++) - " MDB2SQL_MOMENTO),
-                QStringLiteral("Versão %1 - commit " MDB2SQL_COMMIT).arg(QCoreApplication::applicationVersion()),
+                t("about.version").arg(QCoreApplication::applicationVersion(), QStringLiteral(MDB2SQL_COMMIT)),
                 QStringLiteral("C++20, Qt %1").arg(QString::fromLatin1(qVersion())),
-                QStringLiteral("Ferramentas: %1").arg(ferramentas.join(QStringLiteral(", "))),
-                QStringLiteral("Suporte ao driver ODBC, caso instalado."),
-                QStringLiteral("Autor: Mauricio Menon"),
-                QStringLiteral("Licença: GPLv2"),
+                t("about.tools").arg(ferramentas.join(QStringLiteral(", "))),
+                t("about.odbc"),
+                t("about.author").arg(QStringLiteral("Mauricio Menon")),
+                t("about.license").arg(QStringLiteral("GPLv2")),
             };
         }
 
@@ -127,7 +128,7 @@ namespace mdb2sql {
     bool editarPreferenciasPesquisa(QWidget* pai, PreferenciasPesquisa& preferencias) {
         QDialog caixa(pai);
         caixa.setObjectName(QStringLiteral("preferenciasPesquisa"));
-        caixa.setWindowTitle(QStringLiteral("Preferências desta pesquisa"));
+        caixa.setWindowTitle(t("terms.prefs_title"));
         QVBoxLayout* raiz = criarRaiz(&caixa, 28);
         raiz->addStrut(tema::larguraMinPreferencias - 2 * tema::margemCaixa);
         auto* grupos = new QVBoxLayout;
@@ -158,17 +159,17 @@ namespace mdb2sql {
             }
             return segundo;
         };
-        titulo(QStringLiteral("Comparação dos termos"));
-        const QRadioButton* contem = par(QStringLiteral("Exato"), QStringLiteral("Contém"), preferencias.opcoes.contem);
+        titulo(t("terms.matching"));
+        const QRadioButton* contem = par(t("terms.whole"), t("terms.contains"), preferencias.opcoes.contem);
         linhaTenue();
-        titulo(QStringLiteral("Pesquisar em"));
-        const QRadioButton* todas = par(QStringLiteral("Tabela atual"), QStringLiteral("Todas as tabelas"),
+        titulo(t("scope.name"));
+        const QRadioButton* todas = par(t("scope.table"), t("scope.all"),
                                         !preferencias.soTabelaAtual);
         linhaTenue();
-        titulo(QStringLiteral("Linhas da entrada"));
-        auto* vazias = new QCheckBox(QStringLiteral("Ignorar linhas em branco"));
+        titulo(t("terms.input_lines"));
+        auto* vazias = new QCheckBox(t("terms.ignore_blank"));
         vazias->setChecked(preferencias.opcoes.ignorarVazias);
-        auto* traco = new QCheckBox(QStringLiteral("Ignorar linhas só com \"-\""));
+        auto* traco = new QCheckBox(t("terms.ignore_dash"));
         traco->setChecked(preferencias.opcoes.ignorarTraco);
         for (QCheckBox* opcao : {vazias, traco}) {
             opcao->setFixedHeight(tema::alturaOpcao);
@@ -176,8 +177,8 @@ namespace mdb2sql {
         }
         raiz->addLayout(grupos);
 
-        auto* ok = new QPushButton(QStringLiteral("OK"));
-        auto* cancelar = new QPushButton(QStringLiteral("Cancelar"));
+        auto* ok = new QPushButton(t("button.ok"));
+        auto* cancelar = new QPushButton(t("button.cancel"));
         QObject::connect(ok, &QPushButton::clicked, &caixa, &QDialog::accept);
         QObject::connect(cancelar, &QPushButton::clicked, &caixa, &QDialog::reject);
         igualarBotoes({ok, cancelar});
@@ -203,7 +204,7 @@ namespace mdb2sql {
     void mostrarAjudaPesquisa(QWidget* pai) {
         QDialog caixa(pai);
         caixa.setObjectName(QStringLiteral("ajudaPesquisa"));
-        caixa.setWindowTitle(QStringLiteral("Como a pesquisa compara"));
+        caixa.setWindowTitle(t("terms.help_title"));
         QVBoxLayout* raiz = criarRaiz(&caixa, tema::espacoGrupo);
         raiz->setSizeConstraint(QLayout::SetFixedSize);
         // In a narrow window the box stays 16 px from its sides.
@@ -216,8 +217,7 @@ namespace mdb2sql {
             rotulo->setTextInteractionFlags(Qt::TextSelectableByMouse);
             raiz->addWidget(rotulo);
         };
-        paragrafo(QStringLiteral("Exato: a célula inteira é igual ao termo. Contém: a célula contém o termo. Maiúsculas, "
-                                 "acentos e espaços nas pontas não contam."));
+        paragrafo(t("terms.match_tip"));
 
         auto* tabela = new QFrame;
         tabela->setObjectName(QStringLiteral("tabelaAjuda"));
@@ -232,23 +232,22 @@ namespace mdb2sql {
                 grade->addWidget(rotulo, numero, c);
             }
         };
-        linha(0, {QStringLiteral("Modo"), QStringLiteral("Termo"), QStringLiteral("Encontra"),
-                  QStringLiteral("Não encontra")});
+        linha(0, {t("terms.help_mode"), t("terms.help_term"), t("terms.help_finds"),
+                  t("terms.help_misses")});
         int numero = 0;
         for (const ExemploTermo& exemplo : kExemplosTermos) {
-            linha(++numero, {exemplo.contem ? QStringLiteral("Contém") : QStringLiteral("Exato"), exemplo.termo.toString(),
+            linha(++numero, {exemplo.contem ? t("terms.contains") : t("terms.whole"), exemplo.termo.toString(),
                              exemplo.acha.toString(), exemplo.naoAcha.toString()});
         }
         raiz->addWidget(tabela, 0, Qt::AlignLeft);
-        paragrafo(QStringLiteral(
-            "• Cada linha da caixa é um termo; maiúsculas, acentos e espaços nas pontas não contam.\n"
-            "• Linhas em branco e linhas só com \"-\" ficam de fora (Preferências...).\n"
-            "• Exato com número: o termo vale como número nas colunas numéricas (1.234,5 e 1,234.5 = 1234,5); nas colunas de "
-            "texto, compara o texto.\n"
-            "• Todas as colunas de todas as tabelas (ou só da tabela atual, nas Preferências...)."));
+        QStringList regras;
+        for (const char* regra : {"terms.help_rule1", "terms.help_rule2", "terms.help_rule3", "terms.help_rule4"}) {
+            regras.append(QStringLiteral("• ") + t(regra));
+        }
+        paragrafo(regras.join(QLatin1Char('\n')));
         raiz->addSpacing(tema::espacoGrupo);
 
-        auto* fechar = new QPushButton(QStringLiteral("Fechar"));
+        auto* fechar = new QPushButton(t("button.close"));
         QObject::connect(fechar, &QPushButton::clicked, &caixa, &QDialog::accept);
         igualarBotoes({fechar});
         raiz->addWidget(fechar, 0, Qt::AlignRight);
@@ -261,7 +260,7 @@ namespace mdb2sql {
         auto* caixa = new QDialog(pai);
         caixa->setObjectName(QStringLiteral("dialogoSobre"));
         caixa->setAttribute(Qt::WA_DeleteOnClose);
-        caixa->setWindowTitle(QStringLiteral("Sobre o mdb2sql"));
+        caixa->setWindowTitle(t("about.title"));
         QVBoxLayout* raiz = criarRaiz(caixa, tema::margemCaixa);
         raiz->setSizeConstraint(QLayout::SetFixedSize);
 
@@ -289,7 +288,7 @@ namespace mdb2sql {
         topo->addLayout(linhas, 1);
         raiz->addLayout(topo);
 
-        auto* fechar = new QPushButton(QStringLiteral("Fechar"));
+        auto* fechar = new QPushButton(t("button.close"));
         fechar->setObjectName(QStringLiteral("botaoFecharSobre"));
         fechar->setDefault(true);
         QObject::connect(fechar, &QPushButton::clicked, caixa, &QDialog::accept);

@@ -1,6 +1,8 @@
 // Shared mdb2sql theme tokens and Fusion proxy style aligned with Python/Go/Rust/Zig.
 #pragma once
 
+#include "dominio/Idioma.h"
+
 #include <QAbstractItemModel>
 #include <QApplication>
 #include <QColor>
@@ -188,9 +190,7 @@ namespace mdb2sql::tema {
     [[nodiscard]] inline int larguraBotaoComum() {
         const QFontMetrics metrica(QApplication::font());
         int maior = 0;
-        for (const QString& texto : {QStringLiteral("Copiar Dados"), QStringLiteral("Copiar Datos"),
-                                     QStringLiteral("Preferências..."), QStringLiteral("Preferencias..."),
-                                     QStringLiteral("Preferences...")}) {
+        for (const QString& texto : emTodasAsLinguas("terms.copy_rows") + emTodasAsLinguas("terms.preferences")) {
             maior = std::max(maior, metrica.horizontalAdvance(texto));
         }
         return maior + 2 * respiroBotaoX;

@@ -63,6 +63,9 @@ namespace mdb2sql {
         QWidget* criarAbaSql();
         void conectarSinais();
         void ajustarLarguraLista();
+        void retraduzir();
+        void mostrarMotor();
+        void mostrarEsquema();
 
         void escolherArquivo();
         void reabrirBanco();
@@ -90,9 +93,8 @@ namespace mdb2sql {
         [[nodiscard]] QString pedirDestino(const QString& titulo, const QString& nomeSugerido,
                                            const QString& filtros, const QString& extPadrao = {});
         [[nodiscard]] QString pedirDestinoTermos(const QString& tabela);
-        void iniciarExportacao(const QString& destino, const QString& acao = QStringLiteral("Exportando para"));
-        void concluirExportacao(const QString& verbo, const QString& destino, bool ok,
-                                const QString& erro);
+        void iniciarExportacao(const QString& destino, bool salvando = false);
+        void concluirExportacao(const QString& destino, bool ok, const QString& erro);
         // Asks about the integers SQLite cannot hold; true = the save started again with the answer.
         [[nodiscard]] bool regravarComEscolha(const QString& destino);
         [[nodiscard]] bool trabalhando() const; // opening, saving or exporting: one job at a time
@@ -127,13 +129,18 @@ namespace mdb2sql {
         void atualizarBarraFiltros();
         void atualizarControlesPaginacao();
         void atualizarDicaFiltro();
+        void atualizarDicaBusca();
+        void atualizarRodapeDados();
         void atualizarAcoesExportacao();
         void atualizarTituloJanela();
 
         ControladorBanco controlador_{this};
         QString caminhoAtual_;
         QString destinoEmAndamento_; // name of the file being written
-        QString acaoEmAndamento_;    // "Exportando para" or "Salvando em"
+        bool salvandoBanco_ = false; // File > Save, not an export
+        QString motorAtual_;         // the reader of the open file, as in the status bar
+        bool motorConverteu_ = false;
+        QList<ColunaEsquema> esquemaAtual_;
         bool conversaoNaoSalva_ = false;
         bool aberturaEmAndamento_ = false;
         bool exportacaoEmAndamento_ = false;
@@ -150,6 +157,7 @@ namespace mdb2sql {
         qint64 deslocamentoAtual_ = 0;
         qint64 totalFiltradoAtual_ = 0;
         QList<FiltroValor> filtrosAtivos_;
+        bool paginaFiltrada_ = false; // the page on the screen came from a search or a filter
         bool temaEscuro_ = false;
 
         QLineEdit* caminho_ = nullptr;

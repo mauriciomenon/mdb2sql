@@ -1,4 +1,5 @@
 // Save and export of the main window: the dialogs, the questions and what the status bar says.
+#include "dominio/Idioma.h"
 #include "ui/JanelaPrincipal.h"
 
 #include "dominio/Formatacao.h"
@@ -23,8 +24,6 @@ namespace mdb2sql {
 
     namespace {
 
-        constexpr auto kFiltrosTabela = "CSV (*.csv);;Excel (*.xlsx);;DuckDB (*.duckdb);;"
-                                        "SQLite (*.sqlite *.db);;Todos os arquivos (*)";
 
         QString normalizarDestinoPorFiltro(QString destino, const QString& filtro,
                                            const QString& extPadrao = {}) {
@@ -79,11 +78,11 @@ namespace mdb2sql {
             }
             const QString final = normalizarDestinoPorFiltro(escolhido, filtro, extPadrao);
             if (!mesmoCaminho(escolhido, final) && QFileInfo::exists(final)) {
-                const QString texto = QStringLiteral("O arquivo %1 já existe. Deseja substituí-lo?")
+                const QString texto = t("save.replace")
                                           .arg(QFileInfo(final).fileName());
-                if (perguntar(pai, {.titulo = QStringLiteral("Substituir arquivo"),
+                if (perguntar(pai, {.titulo = t("save.replace_title"),
                                     .texto = texto,
-                                    .botoes = {QStringLiteral("Sim"), QStringLiteral("Não")},
+                                    .botoes = {t("button.yes"), t("button.no")},
                                     .padrao = 1,
                                     .escape = 1}) != 0) {
                     return {};
@@ -95,7 +94,7 @@ namespace mdb2sql {
         QString rotuloFormatoDestino(const QString& destino) {
             const QFileInfo info(destino);
             if (info.isDir()) {
-                return QStringLiteral("Pasta CSV");
+                return t("export.csv_folder");
             }
             const QString ext = info.suffix().toLower();
             if (ext == QLatin1StringView("xlsx")) {
@@ -126,14 +125,9 @@ namespace mdb2sql {
                 }
             }
             if (const qsizetype resto = largos.size() - kColunasMostradas; resto > 0) {
-                linhas.append(resto == 1 ? QStringLiteral("e mais 1 coluna")
-                                         : QStringLiteral("e mais %1 colunas").arg(resto));
+                linhas.append(tq("wide.more", resto));
             }
-            const QString frase =
-                quantos == 1 ? QStringLiteral("O SQLite aceita inteiros de até 64 bits. 1 valor não cabe:")
-                             : QStringLiteral("O SQLite aceita inteiros de até 64 bits. %1 valores não cabem:")
-                                   .arg(formatarNumeroMilhar(quantos));
-            return frase + QStringLiteral("\n\n") + linhas.join(QLatin1Char('\n'));
+            return tq("wide.ask", quantos) + QStringLiteral("\n\n") + linhas.join(QLatin1Char('\n'));
         }
 
     } // namespace
@@ -148,13 +142,13 @@ namespace mdb2sql {
         return confirmarDestinoNormalizado(this, escolhido, filtroEscolhido, extPadrao);
     }
 
-    void JanelaPrincipal::iniciarExportacao(const QString& destino, const QString& acao) {
+    void JanelaPrincipal::iniciarExportacao(const QString& destino, bool salvando) {
         exportacaoEmAndamento_ = true;
         exportacaoCancelada_ = false;
         destinoEmAndamento_ = QFileInfo(destino).fileName();
-        acaoEmAndamento_ = acao;
+        salvandoBanco_ = salvando;
         atualizarAcoesExportacao();
-        mensagemStatus_->setText(QStringLiteral("%1 %2").arg(acao, destinoEmAndamento_));
+        mensagemStatus_->setText(t(salvandoBanco_ ? "save.running" : "export.running").arg(destinoEmAndamento_));
     }
 
     bool JanelaPrincipal::salvarBanco() {
@@ -162,16 +156,13 @@ namespace mdb2sql {
             return false;
         }
         const QString destino =
-            pedirDestino(QStringLiteral("Salvar como SQLite, DuckDB ou Excel (arquivos .mdb e .accdb não podem ser gravados)"),
+            pedirDestino(t("save.title"),
                          QFileInfo(caminhoAtual_).completeBaseName() + QStringLiteral(".sqlite"),
-                         QStringLiteral("SQLite (*.sqlite *.db);;"
-                                        "DuckDB (*.duckdb);;"
-                                        "Excel (*.xlsx);;"
-                                        "Todos os arquivos (*)"));
+                         t("save.types"));
         if (destino.isEmpty()) {
             return false;
         }
-        iniciarExportacao(destino, QStringLiteral("Salvando em"));
+        iniciarExportacao(destino, true);
         controlador_.salvarCopiaSqlite(destino);
         return true;
     }
@@ -182,16 +173,10 @@ namespace mdb2sql {
         }
         ConsultaPagina consulta = montarConsultaAtual();
         if (!consulta.busca.trimmed().isEmpty() || !consulta.filtros.isEmpty()) {
-            const QString n = formatarNumeroMilhar(totalFiltradoAtual_);
-            const bool uma = totalFiltradoAtual_ == 1;
-            const QString texto = uma ? QStringLiteral("Exportar a tabela inteira ou só a %1 linha encontrada?")
-                                      : QStringLiteral("Exportar a tabela inteira ou só as %1 linhas encontradas?");
-            const QString achadas = uma ? QStringLiteral("Só a %1 linha encontrada")
-                                        : QStringLiteral("Só as %1 linhas encontradas");
             const int resposta = perguntar(
-                this, {.titulo = QStringLiteral("Exportar"),
-                       .texto = texto.arg(n),
-                       .botoes = {QStringLiteral("Tabela inteira"), achadas.arg(n), QStringLiteral("Cancelar")},
+                this, {.titulo = t("export.title"),
+                       .texto = tq("export.ask", totalFiltradoAtual_),
+                       .botoes = {t("export.whole_table"), tq("export.found_rows", totalFiltradoAtual_), t("button.cancel")},
                        .escape = 2});
             if (resposta == 2) {
                 return;
@@ -201,9 +186,7 @@ namespace mdb2sql {
                 consulta.filtros.clear();
             }
         }
-        const QString destino = pedirDestino(QStringLiteral("Exportar tabela atual"),
-                                             nomesArquivosCsv({tabelaAtual_}).constFirst(),
-                                             QString::fromUtf8(kFiltrosTabela));
+        const QString destino = pedirDestino(t("export.table"), nomesArquivosCsv({tabelaAtual_}).constFirst(), t("export.types"));
         if (destino.isEmpty()) {
             return;
         }
@@ -216,9 +199,7 @@ namespace mdb2sql {
         if (caminhoAtual_.isEmpty() || sql.isEmpty() || trabalhando()) {
             return;
         }
-        const QString destino =
-            pedirDestino(QStringLiteral("Exportar resultado SQL"), QStringLiteral("consulta.csv"),
-                         QString::fromUtf8(kFiltrosTabela));
+        const QString destino = pedirDestino(t("export.sql"), QStringLiteral("query.csv"), t("export.types"));
         if (destino.isEmpty()) {
             return;
         }
@@ -231,9 +212,9 @@ namespace mdb2sql {
             return;
         }
         const QString destino = pedirDestino(
-            QStringLiteral("Exportar banco inteiro para %1").arg(formato),
+            t("export.db_to").arg(formato),
             QFileInfo(caminhoAtual_).completeBaseName() + QLatin1Char('.') + extensao,
-            QStringLiteral("%1 (*.%2);;Todos os arquivos (*)").arg(formato, extensao), extensao);
+            t("export.one_type").arg(formato, extensao), extensao);
         if (destino.isEmpty()) {
             return;
         }
@@ -246,7 +227,7 @@ namespace mdb2sql {
             return;
         }
         const QString pasta = QFileDialog::getExistingDirectory(
-            this, QStringLiteral("Escolher pasta para os arquivos CSV"),
+            this, t("export.choose_folder"),
             QFileInfo(caminhoAtual_).absolutePath());
         if (pasta.isEmpty()) {
             return;
@@ -261,12 +242,9 @@ namespace mdb2sql {
                 return QFileInfo::exists(QDir(pasta).filePath(nome));
             });
         if (existentes > 0 &&
-            perguntar(this, {.titulo = QStringLiteral("Exportar"),
-                             .texto = existentes == 1
-                                          ? QStringLiteral("1 arquivo já existe nesta pasta. Substituir?")
-                                          : QStringLiteral("%1 arquivos já existem nesta pasta. Substituir?")
-                                                .arg(existentes),
-                             .botoes = {QStringLiteral("Sim"), QStringLiteral("Não")},
+            perguntar(this, {.titulo = t("export.title"),
+                             .texto = tq("export.overwrite_many", existentes),
+                             .botoes = {t("button.yes"), t("button.no")},
                              .padrao = 1,
                              .escape = 1}) != 0) {
             return;
@@ -299,9 +277,8 @@ namespace mdb2sql {
             return {};
         }
         const QString base = tabela.isEmpty() ? QStringLiteral("pesquisa") : tabela;
-        return pedirDestino(QStringLiteral("Exportar Pesquisa Avançada"),
-                            nomesArquivosCsv({base + QStringLiteral("_termos")}).constFirst(),
-                            QString::fromUtf8(kFiltrosTabela));
+        return pedirDestino(t("export.terms"), nomesArquivosCsv({base + QStringLiteral("_termos")}).constFirst(),
+                            t("export.types"));
     }
 
     void JanelaPrincipal::exportarTermosMultiplasPaginas(
@@ -310,13 +287,10 @@ namespace mdb2sql {
             return;
         }
         const QString destino =
-            pedirDestino(QStringLiteral("Exportar marcadas (%1 tabelas)").arg(abas.size()),
+            pedirDestino(t("export.marked_tables").arg(abas.size()),
                          QFileInfo(caminhoAtual_).completeBaseName() +
                              QStringLiteral("_marcadas.xlsx"),
-                         QStringLiteral("Excel (*.xlsx);;"
-                                        "DuckDB (*.duckdb);;"
-                                        "SQLite (*.sqlite *.db);;"
-                                        "Todos os arquivos (*)"));
+                         t("export.sheet_types"));
         if (destino.isEmpty()) {
             return;
         }
@@ -325,7 +299,7 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::aoProgressoExportacao(int /*atual*/, int /*total*/, const QString& item) {
-        mensagemStatus_->setText(QStringLiteral("%1 %2: %3").arg(acaoEmAndamento_, destinoEmAndamento_, item));
+        mensagemStatus_->setText(t(salvandoBanco_ ? "save.running_item" : "export.running_item").arg(destinoEmAndamento_, item));
     }
 
     bool JanelaPrincipal::regravarComEscolha(const QString& destino) {
@@ -334,16 +308,16 @@ namespace mdb2sql {
             return false;
         }
         const int resposta = perguntar(
-            this, {.titulo = QStringLiteral("Inteiro fora do limite do SQLite"),
+            this, {.titulo = t("wide.title"),
                    .texto = textoInteirosLargos(largos),
-                   .botoes = {QStringLiteral("Gravar o maior valor"), QStringLiteral("Gravar como texto"),
-                              QStringLiteral("Cancelar")},
+                   .botoes = {t("wide.limit"), t("wide.text"),
+                              t("button.cancel")},
                    .escape = 2});
         if (resposta == 2) {
             exportacaoCancelada_ = true;
             return false;
         }
-        iniciarExportacao(destino, acaoEmAndamento_);
+        iniciarExportacao(destino, salvandoBanco_);
         controlador_.repetirExportacao(resposta == 0 ? EscolhaInteiro::MaiorValor
                                                      : EscolhaInteiro::Texto);
         return true;
@@ -354,7 +328,7 @@ namespace mdb2sql {
         if (!ok && regravarComEscolha(destino)) {
             return;
         }
-        concluirExportacao(QStringLiteral("exportado para"), destino, ok, erro);
+        concluirExportacao(destino, ok, erro);
     }
 
     void JanelaPrincipal::aoCopiaSqliteSalva(const QString& destino, bool ok,
@@ -363,25 +337,24 @@ namespace mdb2sql {
             return;
         }
         conversaoNaoSalva_ = conversaoNaoSalva_ && !ok; // saved in any of the formats
-        concluirExportacao(QStringLiteral("salvo em"), destino, ok, erro);
+        concluirExportacao(destino, ok, erro);
         if (std::exchange(fecharAposSalvar_, false) && ok) {
             close();
         }
     }
 
-    void JanelaPrincipal::concluirExportacao(const QString& verbo, const QString& destino, bool ok,
-                                             const QString& erro) {
+    void JanelaPrincipal::concluirExportacao(const QString& destino, bool ok, const QString& erro) {
         exportacaoEmAndamento_ = false;
         atualizarAcoesExportacao();
-        QString texto = QStringLiteral("%1 %2 %3").arg(rotuloFormatoDestino(destino), verbo, destino);
+        QString texto = t(salvandoBanco_ ? "save.done" : "export.done").arg(rotuloFormatoDestino(destino), destino);
         QString nivel = QStringLiteral("INFO");
         if (!ok && std::exchange(exportacaoCancelada_, false)) {
-            texto = QStringLiteral("Exportação cancelada: %1 não foi gravado").arg(destinoEmAndamento_);
+            texto = t("export.cancelled").arg(destinoEmAndamento_);
             // Canceled in the question about the integers: an error, not the wish of the user (owner, 28/12).
             nivel = controlador_.inteirosSemEscolha().isEmpty() ? QStringLiteral("AVISO")
                                                                 : QStringLiteral("ERRO");
         } else if (!ok) {
-            texto = QStringLiteral("Falha na exportação: %1").arg(erro);
+            texto = t("export.failed").arg(erro);
             nivel = QStringLiteral("ERRO");
         } else if (!erro.isEmpty()) {
             texto += QStringLiteral(" (%1)").arg(erro); // a notice, such as cells cut at Excel's limit

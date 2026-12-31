@@ -1,4 +1,5 @@
 // The table list of the main window.
+#include "dominio/Idioma.h"
 #include "ui/JanelaPrincipal.h"
 
 #include "dominio/Formatacao.h"
@@ -6,6 +7,7 @@
 #include "ui/ListaTabelas.h"
 #include "ui/PainelLog.h"
 #include "ui/Tema.h"
+#include "ui/Textos.h"
 
 #include <QHeaderView>
 #include <QLineEdit>
@@ -26,7 +28,7 @@ namespace mdb2sql {
 
         filtroTabelas_ = new QLineEdit;
         filtroTabelas_->setObjectName(QStringLiteral("filtroTabelas"));
-        filtroTabelas_->setAccessibleName(QStringLiteral("Filtrar tabelas"));
+        comDica(filtroTabelas_, "tip.words");
         filtroTabelas_->setFixedHeight(tema::alturaControle);
         filtroTabelas_->setClearButtonEnabled(true);
 
@@ -39,7 +41,7 @@ namespace mdb2sql {
 
         listaTabelas_ = new ListaTabelas;
         listaTabelas_->setObjectName(QStringLiteral("listaTabelas"));
-        listaTabelas_->setAccessibleName(QStringLiteral("Lista de tabelas"));
+        comNome(listaTabelas_, "tables.title");
         listaTabelas_->setModel(proxyTabelas_);
         listaTabelas_->setItemDelegate(new DelegadoDicaTexto(listaTabelas_));
         listaTabelas_->setRootIsDecorated(false);
@@ -84,7 +86,7 @@ namespace mdb2sql {
         if (!ok && !erro.isEmpty()) {
             painelLog_->registrar(
                 QStringLiteral("AVISO"),
-                QStringLiteral("Falha ao contar '%1': %2").arg(tabela, erro));
+                t("log.count_failed").arg(tabela, erro));
         }
     }
 
@@ -107,10 +109,9 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::atualizarDicaFiltro() {
-        filtroTabelas_->setPlaceholderText(
-            (modeloTabelas_->rowCount() == 1 ? QStringLiteral("Filtrar %1 tabela")
-                                             : QStringLiteral("Filtrar %1 tabelas"))
-                .arg(formatarNumeroMilhar(modeloTabelas_->rowCount())));
+        const QString dica = tq("tables.filter", modeloTabelas_->rowCount());
+        filtroTabelas_->setPlaceholderText(dica);
+        filtroTabelas_->setAccessibleName(dica);
     }
 
 } // namespace mdb2sql

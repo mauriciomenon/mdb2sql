@@ -1,5 +1,7 @@
 #include "infra/DuckDbApi.h"
 
+#include "dominio/Idioma.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -49,7 +51,7 @@ namespace mdb2sql {
         bool resolverSimbolo(QLibrary& lib, const char* nome, Fn& destino, QString& erroOut) {
             QFunctionPointer ptr = lib.resolve(nome);
             if (!ptr) {
-                erroOut = QStringLiteral("Símbolo '%1' ausente na biblioteca DuckDB (%2)")
+                erroOut = t("error.duck_symbol")
                               .arg(QLatin1StringView(nome), lib.fileName());
                 return false;
             }
@@ -80,7 +82,7 @@ namespace mdb2sql {
             ultimoErro = lib->errorString();
         }
         if (!abriu) {
-            erro_ = QStringLiteral("Biblioteca dinâmica DuckDB não encontrada (%1)")
+            erro_ = t("error.duck_library")
                         .arg(ultimoErro.isEmpty() ? QStringLiteral("duckdb.dll") : ultimoErro);
             delete lib;
             return;

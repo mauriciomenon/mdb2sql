@@ -1,4 +1,5 @@
 // The Data tab of the main window: search, rows per page, value filters, pages and order.
+#include "dominio/Idioma.h"
 #include "ui/JanelaPrincipal.h"
 
 #include "dominio/Formatacao.h"
@@ -7,6 +8,7 @@
 #include "ui/PainelPesquisaAvancada.h"
 #include "ui/RotuloElidido.h"
 #include "ui/Tema.h"
+#include "ui/Textos.h"
 
 #include <QAction>
 #include <QApplication>
@@ -46,12 +48,13 @@ namespace mdb2sql {
 
         buscaDados_ = new QLineEdit;
         buscaDados_->setObjectName(QStringLiteral("buscaDados"));
-        buscaDados_->setAccessibleName(QStringLiteral("Pesquisar na tabela atual"));
+        comNome(buscaDados_, "search.placeholder");
         buscaDados_->setClearButtonEnabled(true);
         buscaDados_->setMinimumWidth(tema::larguraMinBuscaDados);
         buscaDados_->setFixedHeight(tema::alturaBuscaDados);
         buscaDados_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        buscaDados_->setPlaceholderText(QStringLiteral("Pesquisar na tabela atual"));
+        comDica(buscaDados_, "tip.search");
+        atualizarDicaBusca();
 
         timerBusca_ = new QTimer(this);
         timerBusca_->setSingleShot(true);
@@ -61,16 +64,18 @@ namespace mdb2sql {
         auto* layoutLinhas = new QHBoxLayout(grupoLinhas);
         layoutLinhas->setContentsMargins(0, 0, 0, 0);
         layoutLinhas->setSpacing(tema::espacoCurto);
-        auto* rotuloLinhas = new QLabel(QStringLiteral("Linhas"));
+        auto* rotuloLinhas = comTexto(new QLabel, "rows.label");
         seletorLinhas_ = new tema::ComboLimpo;
         seletorLinhas_->setObjectName(QStringLiteral("seletorLinhas"));
-        seletorLinhas_->setAccessibleName(QStringLiteral("Linhas por página"));
+        comNome(seletorLinhas_, "rows.name");
+        comDica(seletorLinhas_, "tip.rows");
         seletorLinhas_->setFixedHeight(tema::alturaControle);
         seletorLinhas_->setMinimumWidth(tema::larguraMinSeletorLinhas);
         for (const int n : kOpcoesTamanhoPagina) {
             seletorLinhas_->addItem(QString::number(n), n);
         }
         seletorLinhas_->setCurrentIndex(1); // 100
+        rotuloLinhas->setBuddy(seletorLinhas_);
         layoutLinhas->addWidget(rotuloLinhas);
         layoutLinhas->addWidget(seletorLinhas_);
 
@@ -84,7 +89,7 @@ namespace mdb2sql {
         layoutFiltros->setContentsMargins(0, 0, 0, 0);
         layoutFiltros->setSpacing(tema::espacoGrupo);
         textoFiltros_ = new RotuloElidido;
-        botaoLimparFiltros_ = new QPushButton(QStringLiteral("Limpar filtros"));
+        botaoLimparFiltros_ = comTexto(new QPushButton, "action.clear_filters");
         botaoLimparFiltros_->setObjectName(QStringLiteral("botaoLimparFiltros"));
         layoutFiltros->addWidget(textoFiltros_, 1);
         layoutFiltros->addWidget(botaoLimparFiltros_);
@@ -94,7 +99,7 @@ namespace mdb2sql {
         modeloDados_ = new ModeloPaginaTabela(this);
         gradeDados_ = new tema::GradeDados;
         gradeDados_->setObjectName(QStringLiteral("gradeDados"));
-        gradeDados_->setAccessibleName(QStringLiteral("Tabela de dados"));
+        comNome(gradeDados_, "a11y.data");
         gradeDados_->setModel(modeloDados_);
         configurarGradePadrao(gradeDados_);
         gradeDados_->horizontalHeader()->setSectionsClickable(true);
@@ -111,14 +116,14 @@ namespace mdb2sql {
         botaoAnterior_ = new QPushButton(QStringLiteral("\u25C0"));
         botaoAnterior_->setFont(fonteSetas);
         botaoAnterior_->setObjectName(QStringLiteral("botaoPaginaAnterior"));
-        botaoAnterior_->setAccessibleName(QStringLiteral("Página anterior"));
-        botaoAnterior_->setToolTip(QStringLiteral("Página anterior"));
+        comNome(botaoAnterior_, "page.prev");
+        comDica(botaoAnterior_, "page.prev");
         botaoAnterior_->setFixedSize(tema::larguraBotaoPagina, tema::alturaBotaoPagina);
         botaoProxima_ = new QPushButton(QStringLiteral("\u25B6"));
         botaoProxima_->setFont(fonteSetas);
         botaoProxima_->setObjectName(QStringLiteral("botaoProximaPagina"));
-        botaoProxima_->setAccessibleName(QStringLiteral("Próxima página"));
-        botaoProxima_->setToolTip(QStringLiteral("Próxima página"));
+        comNome(botaoProxima_, "page.next");
+        comDica(botaoProxima_, "page.next");
         botaoProxima_->setFixedSize(tema::larguraBotaoPagina, tema::alturaBotaoPagina);
         barraRodape->addWidget(rodapeDados_, 1);
         barraRodape->addWidget(botaoAnterior_);
@@ -154,7 +159,7 @@ namespace mdb2sql {
         }
         restaurandoVista_ = false;
         tabelaAtual_ = nome;
-        buscaDados_->setPlaceholderText(QStringLiteral("Pesquisar na tabela atual %1").arg(nome));
+        atualizarDicaBusca();
         painelTermos_->definirTabelaAtual(tabelaAtual_);
         colunaOrdem_.clear();
         ordemDesc_ = false;
@@ -202,25 +207,38 @@ namespace mdb2sql {
                                     ordemDesc_ ? Qt::DescendingOrder : Qt::AscendingOrder);
         atualizarControlesPaginacao();
 
+        paginaFiltrada_ = !filtrosAtivos_.isEmpty() || !buscaDados_->text().trimmed().isEmpty();
+        atualizarRodapeDados();
+    }
+
+    void JanelaPrincipal::atualizarDicaBusca() {
+        buscaDados_->setPlaceholderText(tabelaAtual_.isEmpty() ? t("search.placeholder")
+                                                               : t("search.placeholder_table").arg(tabelaAtual_));
+    }
+
+    void JanelaPrincipal::atualizarRodapeDados() {
+        const PaginaDados& pagina = modeloDados_->pagina();
+        if (pagina.tabela.isEmpty()) {
+            return; // nothing open, or the message of an error
+        }
         const qint64 n = pagina.linhas.size();
-        const bool filtrada = !filtrosAtivos_.isEmpty() || !buscaDados_->text().trimmed().isEmpty();
-        gradeDados_->setProperty(tema::propAvisoVazio, filtrada ? QStringLiteral("Nenhuma linha corresponde.")
-                                                                : QStringLiteral("Esta tabela não tem linhas."));
+        gradeDados_->setProperty(tema::propAvisoVazio, t(paginaFiltrada_ ? "empty.no_match" : "empty.no_rows"));
+        gradeDados_->viewport()->update();
         QString texto;
         if (n == 0) {
-            texto = QStringLiteral("%1: mostrando 0 de 0 linhas").arg(pagina.tabela);
+            texto = t("status.showing").arg(pagina.tabela, QStringLiteral("0"), QStringLiteral("0"));
         } else if (n == 1) {
-            texto = QStringLiteral("%1: linha %2 de %3")
+            texto = t("page.row")
                         .arg(pagina.tabela, formatarNumeroMilhar(deslocamentoAtual_ + 1),
                              formatarNumeroMilhar(totalFiltradoAtual_));
         } else {
-            texto = QStringLiteral("%1: linhas %2 a %3 de %4")
+            texto = t("page.rows")
                         .arg(pagina.tabela, formatarNumeroMilhar(deslocamentoAtual_ + 1),
                              formatarNumeroMilhar(deslocamentoAtual_ + n),
                              formatarNumeroMilhar(totalFiltradoAtual_));
         }
-        if (filtrada) {
-            texto += totalFiltradoAtual_ == 1 ? QStringLiteral(" encontrada") : QStringLiteral(" encontradas");
+        if (paginaFiltrada_) {
+            texto += tn("page.found", totalFiltradoAtual_);
         }
         rodapeDados_->setText(texto);
     }
@@ -238,8 +256,8 @@ namespace mdb2sql {
         modeloDados_->limpar();
         totalFiltradoAtual_ = 0;
         atualizarControlesPaginacao();
-        rodapeDados_->setText(QStringLiteral("%1: erro ao carregar").arg(tabela));
-        mensagemStatus_->setText(QStringLiteral("Erro ao carregar a tabela: %1").arg(mensagem));
+        rodapeDados_->setText(t("status.table_failed").arg(tabela));
+        mensagemStatus_->setText(t("status.table_error").arg(mensagem));
     }
 
     void JanelaPrincipal::aoCabecalhoClicado(int secao) {
@@ -278,9 +296,9 @@ namespace mdb2sql {
         const QString rotulo = ehTexto ? QStringLiteral("'%1'").arg(textoCelula) : textoCelula;
 
         QMenu menu(this);
-        QAction* acaoFiltrar = menu.addAction(QStringLiteral("Filtrar por este valor"));
-        QAction* acaoCopiarCelula = menu.addAction(QStringLiteral("Copiar valor"));
-        QAction* acaoCopiarLinha = menu.addAction(QStringLiteral("Copiar linha"));
+        QAction* acaoFiltrar = menu.addAction(t("action.filter_value"));
+        QAction* acaoCopiarCelula = menu.addAction(t("action.copy_value"));
+        QAction* acaoCopiarLinha = menu.addAction(t("action.copy_row"));
 
         QAction* escolhida = menu.exec(gradeDados_->viewport()->mapToGlobal(pos));
         if (escolhida == acaoFiltrar && tabela == tabelaAtual_) {
@@ -313,7 +331,7 @@ namespace mdb2sql {
             partes.append(f.ehNulo ? QStringLiteral("%1 IS NULL").arg(f.coluna)
                                    : QStringLiteral("%1 = %2").arg(f.coluna, rotulo));
         }
-        textoFiltros_->setText(QStringLiteral("Filtros: %1").arg(partes.join(QStringLiteral("  |  "))));
+        textoFiltros_->setText(t("filters.list").arg(partes.join(QStringLiteral("  |  "))));
         barraFiltros_->setVisible(true);
     }
 

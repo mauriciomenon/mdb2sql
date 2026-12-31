@@ -61,10 +61,21 @@ add_library(
   src/dominio/Interfaces.h
   src/dominio/Formatacao.h
   src/dominio/Formatacao.cpp
+  src/dominio/Idioma.h
+  src/dominio/Idioma.cpp
   src/dominio/ValidadorSql.h
   src/dominio/ValidadorSql.cpp)
 target_include_directories(mdb2sql_dominio PUBLIC src)
 target_link_libraries(mdb2sql_dominio PUBLIC Qt6::Core)
+qt_add_resources(
+  mdb2sql_dominio
+  "mdb2sql_idiomas"
+  PREFIX "/idiomas"
+  BASE "resources/idiomas"
+  FILES
+    resources/idiomas/pt-BR.json
+    resources/idiomas/en.json
+    resources/idiomas/es.json)
 
 # Infra: SQLite + DuckDB C API, Access ODBC + mdbtools fallback, term search, CSV/XLSX/DuckDB exporters, worker thread.
 add_library(
@@ -115,6 +126,7 @@ set(MDB2SQL_UI_PESQUISA
     src/ui/DicaTermos.cpp
     src/ui/LayoutFluxo.h
     src/ui/Tema.h
+    src/ui/Textos.h
     src/ui/PainelPesquisaAvancada.h
     src/ui/PainelPesquisaAvancada.cpp)
 set(MDB2SQL_UI_JANELA
@@ -195,6 +207,12 @@ endif()
 
 if(MDB2SQL_BUILD_TESTS)
   enable_testing()
+
+  add_executable(mdb2sql_idioma_tests tests/IdiomaTests.cpp)
+  target_link_libraries(mdb2sql_idioma_tests PRIVATE mdb2sql_dominio Qt6::Test)
+  target_compile_definitions(mdb2sql_idioma_tests PRIVATE MDB2SQL_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME mdb2sql_idioma_tests COMMAND mdb2sql_idioma_tests)
+  set_tests_properties(mdb2sql_idioma_tests PROPERTIES LABELS "dominio" TIMEOUT 60)
 
   add_executable(mdb2sql_catalogo_tests tests/CatalogoTests.cpp)
   target_link_libraries(mdb2sql_catalogo_tests PRIVATE mdb2sql_infra Qt6::Test)

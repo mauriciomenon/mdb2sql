@@ -1,6 +1,7 @@
 #include "modelos/ModeloPaginaTabela.h"
 
 #include "dominio/Formatacao.h"
+#include "dominio/Idioma.h"
 
 #include <QByteArray>
 
@@ -275,7 +276,7 @@ namespace mdb2sql {
             if (colunaMarcaHabilitada_) {
                 if (section == 0) {
                     if (role == Qt::ToolTipRole) {
-                        return QStringLiteral("Marcar linha");
+                        return t("mark.tip");
                     }
                     return {};
                 }

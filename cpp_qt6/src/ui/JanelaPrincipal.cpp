@@ -1,5 +1,7 @@
 #include "ui/JanelaPrincipal.h"
 
+#include "dominio/Idioma.h"
+#include "dominio/Formatacao.h"
 #include "infra/Exportador.h"
 #include "ui/BotaoAngulo.h"
 #include "ui/Caixas.h"
@@ -8,6 +10,7 @@
 #include "ui/PainelPesquisaAvancada.h"
 #include "ui/RotuloElidido.h"
 #include "ui/Tema.h"
+#include "ui/Textos.h"
 
 #include <QAction>
 #include <QApplication>
@@ -50,11 +53,7 @@ namespace mdb2sql {
     namespace {
 
         QString textoBancoAberto(const QString& caminho, int totalTabelas) {
-            const QString nomeArq = QFileInfo(caminho).fileName();
-            return totalTabelas == 1 ? QStringLiteral("Aberto: %1 (1 tabela)").arg(nomeArq)
-                                     : QStringLiteral("Aberto: %1 (%2 tabelas)")
-                                           .arg(nomeArq)
-                                           .arg(totalTabelas);
+            return tn("status.loaded", totalTabelas).arg(QFileInfo(caminho).fileName(), formatarNumeroMilhar(totalTabelas));
         }
 
         // Elides long paths on the left ("...DB4.accdb") when unfocused, matching Go/Rust/Python.
@@ -107,17 +106,16 @@ namespace mdb2sql {
         barraTopo->setSpacing(tema::espacoGrupo);
         caminho_ = new CampoCaminho;
         caminho_->setObjectName(QStringLiteral("campoCaminho"));
-        caminho_->setAccessibleName(QStringLiteral("Caminho do banco de dados"));
+        comNome(caminho_, "path.name");
         caminho_->setFixedHeight(tema::alturaControle);
-        caminho_->setPlaceholderText(
-            QStringLiteral("Arquivo do banco (.accdb, .mdb, .sqlite, .duckdb)"));
-        botaoAbrir_ = new QPushButton(QStringLiteral("Abrir..."));
+        comFundo(caminho_, "path.hint");
+        botaoAbrir_ = comTexto(new QPushButton, "button.open");
         botaoAbrir_->setObjectName(QStringLiteral("botaoAbrir"));
         botaoAbrir_->setFixedHeight(tema::alturaControle);
         botaoAbrir_->setMinimumWidth(tema::larguraBotaoComum());
-        botaoExportar_ = new QPushButton(QStringLiteral("Exportar..."));
+        botaoExportar_ = comTexto(new QPushButton, "button.export");
         botaoExportar_->setObjectName(QStringLiteral("botaoExportarTopo"));
-        botaoExportar_->setAccessibleName(QStringLiteral("Exportar dados"));
+        comNome(botaoExportar_, "export.tip_name");
         botaoExportar_->setFixedHeight(tema::alturaControle);
         botaoExportar_->setMinimumWidth(tema::larguraBotaoComum());
         botaoExportar_->setEnabled(false);
@@ -130,12 +128,13 @@ namespace mdb2sql {
         abas_ = new QTabWidget;
         abas_->setObjectName(QStringLiteral("abasPrincipais"));
         abas_->tabBar()->setDrawBase(false); // the 1 px line under the tabs is the border of the pane (Tema.h)
-        abas_->addTab(criarAbaDados(), QStringLiteral("Dados"));
-        abas_->addTab(criarAbaSchema(), QStringLiteral("Schema"));
-        abas_->addTab(criarAbaSql(), QStringLiteral("SQL"));
         painelTermos_ = new PainelPesquisaAvancada;
         painelTermos_->setObjectName(QStringLiteral("painelPesquisaAvancada"));
-        abas_->addTab(painelTermos_, QStringLiteral("Pesquisa Avançada"));
+        for (const auto& [aba, chave] : {std::pair{criarAbaDados(), "tab.data"}, {criarAbaSchema(), "tab.schema"},
+                                         {criarAbaSql(), "tab.sql"}, {static_cast<QWidget*>(painelTermos_), "tab.terms"}}) {
+            const int indice = abas_->addTab(aba, QString());
+            traduzir(abas_, [this, indice, chave] { abas_->setTabText(indice, t(chave)); });
+        }
 
         auto* areaPrincipal = new QWidget;
         auto* layoutArea = new QVBoxLayout(areaPrincipal);
@@ -179,9 +178,9 @@ namespace mdb2sql {
         layoutStatus->setContentsMargins(tema::paddingStatusEsq, tema::paddingStatusY,
                                          tema::paddingStatusDir, tema::paddingStatusY);
         layoutStatus->setSpacing(tema::espacoStatus);
-        botaoLogStatus_ = new BotaoAngulo(QStringLiteral("Mostrar ou ocultar log"));
+        botaoLogStatus_ = new BotaoAngulo("log.toggle_tip");
         botaoLogStatus_->setObjectName(QStringLiteral("botaoLogStatus"));
-        mensagemStatus_ = new RotuloElidido(kNenhumBancoAberto.toString());
+        mensagemStatus_ = comTexto(new RotuloElidido, "status.empty");
         mensagemStatus_->setObjectName(QStringLiteral("mensagemStatus"));
         rotuloMotorStatus_ = new QLabel;
         rotuloMotorStatus_->setObjectName(QStringLiteral("rotuloMotorStatus"));
@@ -189,8 +188,8 @@ namespace mdb2sql {
         layoutStatus->addWidget(mensagemStatus_, 1);
         botaoCancelar_ = new QToolButton;
         botaoCancelar_->setObjectName(QStringLiteral("botaoCancelarTrabalho"));
-        botaoCancelar_->setText(QStringLiteral("Cancelar"));
-        botaoCancelar_->setToolTip(QStringLiteral("Cancelar a abertura ou a exportação"));
+        comTexto(botaoCancelar_, "button.cancel");
+        comDica(botaoCancelar_, "job.cancel_tip");
         botaoCancelar_->setFixedHeight(tema::tamanhoBotaoLogStatus);
         botaoCancelar_->hide();
         layoutStatus->addWidget(botaoCancelar_);
@@ -206,6 +205,20 @@ namespace mdb2sql {
         atualizarControlesPaginacao();
         atualizarAcoesExportacao();
         listaTabelas_->setFocus();
+        connect(&Idioma::instancia(), &Idioma::mudou, this, &JanelaPrincipal::retraduzir);
+    }
+
+    // The texts made from the state of the window; the fixed ones follow the language by themselves (Textos.h).
+    void JanelaPrincipal::retraduzir() {
+        atualizarDicaFiltro();
+        atualizarDicaBusca();
+        atualizarBarraFiltros();
+        atualizarRodapeDados();
+        mostrarEsquema();
+        mostrarMotor();
+        if (caminhoAtual_.isEmpty() && !trabalhando()) {
+            mensagemStatus_->setText(t("status.empty"));
+        }
     }
 
     void JanelaPrincipal::conectarSinais() {
@@ -321,7 +334,7 @@ namespace mdb2sql {
 
     void JanelaPrincipal::closeEvent(QCloseEvent* evento) {
         if (fecharAposSalvar_) {
-            mensagemStatus_->setText(QStringLiteral("Aguarde a conclusão do salvamento."));
+            mensagemStatus_->setText(t("save.wait"));
             evento->ignore();
             return;
         }
@@ -330,10 +343,10 @@ namespace mdb2sql {
         }
         if (exportacaoEmAndamento_) {
             const QString texto =
-                QStringLiteral("Sair cancela a exportação de %1.").arg(destinoEmAndamento_);
-            if (perguntar(this, {.titulo = QStringLiteral("Exportação em andamento"),
+                t("export.run_text").arg(destinoEmAndamento_);
+            if (perguntar(this, {.titulo = t("export.run_title"),
                                  .texto = texto,
-                                 .botoes = {QStringLiteral("Voltar"), QStringLiteral("Sair")},
+                                 .botoes = {t("button.back"), t("button.exit")},
                                  .larguraDeSaida = true}) != 1) {
                 evento->ignore();
                 return;
@@ -350,10 +363,10 @@ namespace mdb2sql {
         // Only the exit asks about the converted Access file; canceling the save dialog asks again.
         while (conversaoNaoSalva_) {
             const int resposta = perguntar(
-                this, {.titulo = QStringLiteral("Banco não salvo"),
-                       .texto = QStringLiteral("Salvar o SQLite convertido de %1 antes de sair?")
+                this, {.titulo = t("converted.title"),
+                       .texto = t("exit.text")
                                     .arg(QFileInfo(caminhoAtual_).completeBaseName()),
-                       .botoes = {QStringLiteral("Salvar"), QStringLiteral("Voltar"), QStringLiteral("Sair")},
+                       .botoes = {t("button.save"), t("button.back"), t("button.exit")},
                        .padrao = 2,
                        .escape = 1,
                        .botoesAEsquerda = 1,
@@ -398,14 +411,9 @@ namespace mdb2sql {
         const QString downloads =
             QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         const QString arquivo = QFileDialog::getOpenFileName(
-            this, QStringLiteral("Abrir banco de dados"),
+            this, t("dialog.open"),
             QFileInfo(downloads).isDir() ? downloads : QDir::homePath(),
-            QStringLiteral(
-                "Bancos suportados (*.accdb *.mdb *.duckdb *.ddb *.sqlite *.sqlite3 *.db *.db3);;"
-                "Access (*.accdb *.mdb);;"
-                "DuckDB (*.duckdb *.ddb);;"
-                "SQLite (*.sqlite *.sqlite3 *.db *.db3);;"
-                "Todos os arquivos (*)"));
+            t("filter.open"));
         if (!arquivo.isEmpty()) {
             abrirBanco(arquivo);
         }
@@ -422,7 +430,7 @@ namespace mdb2sql {
         aberturaEmAndamento_ = true;
         caminho_->setText(QDir::toNativeSeparators(caminho));
         atualizarAcoesExportacao();
-        const QString texto = QStringLiteral("Abrindo: %1").arg(QFileInfo(caminho).fileName());
+        const QString texto = t("status.loading").arg(QFileInfo(caminho).fileName());
         mensagemStatus_->setText(texto);
         painelLog_->registrar(QStringLiteral("INFO"), texto);
         controlador_.abrirBanco(caminho);
@@ -431,14 +439,14 @@ namespace mdb2sql {
     void JanelaPrincipal::cancelarTrabalho() {
         if (exportacaoEmAndamento_) {
             exportacaoCancelada_ = true;
-            mensagemStatus_->setText(QStringLiteral("Cancelando..."));
+            mensagemStatus_->setText(t("export.cancelling"));
             controlador_.cancelarExportacao();
             return;
         }
         if (!aberturaEmAndamento_) {
             return;
         }
-        const QString texto = QStringLiteral("Abertura cancelada: %1")
+        const QString texto = t("status.open_cancelled")
                                   .arg(QFileInfo(caminho_->text()).fileName());
         controlador_.cancelarAbertura();
         retomarBancoAnterior(texto, QStringLiteral("AVISO"));
@@ -468,7 +476,7 @@ namespace mdb2sql {
             return;
         }
         registrarDescarte();
-        const QString fechado = QStringLiteral("%1 fechado").arg(QFileInfo(caminhoAtual_).fileName());
+        const QString fechado = t("status.closed").arg(QFileInfo(caminhoAtual_).fileName());
         controlador_.fecharBanco();
         caminhoAtual_.clear();
         conversaoNaoSalva_ = false;
@@ -482,7 +490,8 @@ namespace mdb2sql {
         atualizarDicaFiltro();
         atualizarTituloJanela();
         caminho_->clear();
-        rotuloMotorStatus_->clear();
+        motorAtual_.clear();
+        mostrarMotor();
         mensagemStatus_->setText(fechado);
         painelLog_->registrar(QStringLiteral("INFO"), fechado);
     }
@@ -490,14 +499,14 @@ namespace mdb2sql {
     void JanelaPrincipal::registrarDescarte() {
         if (conversaoNaoSalva_) {
             painelLog_->registrar(QStringLiteral("INFO"),
-                                  QStringLiteral("SQLite convertido de %1 descartado")
+                                  t("log.discarded")
                                       .arg(QFileInfo(caminhoAtual_).fileName()));
         }
     }
 
     void JanelaPrincipal::limparVista() {
         tabelaAtual_.clear();
-        buscaDados_->setPlaceholderText(QStringLiteral("Pesquisar na tabela atual"));
+
         sqlEmExecucao_.clear();
         ultimaSqlExecutada_.clear();
         colunaOrdem_.clear();
@@ -508,7 +517,9 @@ namespace mdb2sql {
         modeloDados_->limpar();
         modeloSchema_->limpar();
         modeloSql_->limpar();
+        esquemaAtual_.clear();
         painelTermos_->definirTabelaAtual({});
+        atualizarDicaBusca();
         rodapeDados_->clear();
         rodapeSql_->clear();
     }
@@ -545,11 +556,9 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::aoProgressoConversao(int atual, int total, const QString& tabela) {
-        mensagemStatus_->setText(QStringLiteral("Convertendo %1: tabela %2 de %3 (%4)")
-                                     .arg(QFileInfo(caminho_->text()).fileName())
-                                     .arg(atual)
-                                     .arg(total)
-                                     .arg(tabela));
+        mensagemStatus_->setText(t("status.converting")
+                                     .arg(QFileInfo(caminho_->text()).fileName(), QString::number(atual),
+                                          QString::number(total), tabela));
     }
 
     void JanelaPrincipal::aoOrigemBancoAtualizada(bool ehConvertido, const QString& caminhoEfetivo) {
@@ -558,19 +567,23 @@ namespace mdb2sql {
         if (ehConvertido) {
             painelLog_->registrar(
                 QStringLiteral("INFO"),
-                QStringLiteral("Banco Access convertido em temporário: %1").arg(caminhoEfetivo));
+                t("log.temporary").arg(caminhoEfetivo));
         }
     }
 
     void JanelaPrincipal::aoMotorAberto(const QString& descricaoMotor) {
-        if (descricaoMotor.isEmpty()) {
-            rotuloMotorStatus_->clear();
-            return;
+        motorAtual_ = descricaoMotor;
+        motorConverteu_ = conversaoNaoSalva_;
+        mostrarMotor();
+        if (!motorAtual_.isEmpty()) {
+            painelLog_->registrar(QStringLiteral("INFO"), rotuloMotorStatus_->text());
         }
-        const QString texto = QStringLiteral("Aberto via %1").arg(descricaoMotor) +
-                              (conversaoNaoSalva_ ? QStringLiteral(", convertido para SQLite") : QString());
-        rotuloMotorStatus_->setText(texto);
-        painelLog_->registrar(QStringLiteral("INFO"), texto);
+    }
+
+    void JanelaPrincipal::mostrarMotor() {
+        rotuloMotorStatus_->setText(
+            motorAtual_.isEmpty() ? QString()
+                                  : t(motorConverteu_ ? "status.reader_converted" : "status.reader").arg(motorAtual_));
     }
 
     void JanelaPrincipal::aoBancoAberto(const QString& caminho,
@@ -627,7 +640,7 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::aoErroBanco(const QString& mensagem) {
-        retomarBancoAnterior(QStringLiteral("Não foi possível abrir o arquivo: %1").arg(mensagem),
+        retomarBancoAnterior(t("status.open_failed").arg(mensagem),
                              QStringLiteral("ERRO"));
     }
 

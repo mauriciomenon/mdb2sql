@@ -1,6 +1,7 @@
 #include "infra/ClausulasSql.h"
 
 #include "dominio/Formatacao.h"
+#include "dominio/Idioma.h"
 #include "infra/GravadorSqlite.h"
 
 #include <QByteArray>
@@ -105,12 +106,12 @@ namespace mdb2sql {
             colunasValidas.insert(col.nome);
         }
         if (!req.colunaOrdem.isEmpty() && !colunasValidas.contains(req.colunaOrdem)) {
-            erroOut = QStringLiteral("Coluna de ordenação inválida: %1").arg(req.colunaOrdem);
+            erroOut = t("error.order_column").arg(req.colunaOrdem);
             return false;
         }
         for (const FiltroValor& filtro : req.filtros) {
             if (!colunasValidas.contains(filtro.coluna)) {
-                erroOut = QStringLiteral("Coluna de filtro inválida: %1").arg(filtro.coluna);
+                erroOut = t("error.filter_column").arg(filtro.coluna);
                 return false;
             }
         }

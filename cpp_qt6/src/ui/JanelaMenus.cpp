@@ -1,9 +1,11 @@
 // The menu bar of the main window.
+#include "dominio/Idioma.h"
 #include "ui/JanelaPrincipal.h"
 
 #include "ui/PainelLog.h"
 #include "ui/PainelPesquisaAvancada.h"
 #include "ui/Tema.h"
+#include "ui/Textos.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -20,33 +22,32 @@ namespace mdb2sql {
         menuBar()->setFixedHeight(tema::alturaBarraMenu);
 
         // 1. Arquivo (matches Python/Go/Rust/Zig top-level menu structure)
-        QMenu* menuArquivo = menuBar()->addMenu(QStringLiteral("&Arquivo"));
-        acaoAbrir_ = menuArquivo->addAction(QStringLiteral("&Abrir..."), QKeySequence::Open);
+        QMenu* menuArquivo = comTexto(menuBar()->addMenu(QString()), "menu.file");
+        acaoAbrir_ = comTexto(menuArquivo->addAction(QString(), QKeySequence::Open), "action.open");
         acaoAbrir_->setObjectName(QStringLiteral("acaoAbrir"));
         connect(acaoAbrir_, &QAction::triggered, this, &JanelaPrincipal::escolherArquivo);
 
-        acaoReabrir_ = menuArquivo->addAction(QStringLiteral("&Reabrir"), QKeySequence::Refresh);
+        acaoReabrir_ = comTexto(menuArquivo->addAction(QString(), QKeySequence::Refresh), "action.reload");
         acaoReabrir_->setObjectName(QStringLiteral("acaoReabrir"));
         acaoReabrir_->setEnabled(false);
         connect(acaoReabrir_, &QAction::triggered, this, &JanelaPrincipal::reabrirBanco);
 
         menuArquivo->addSeparator();
-        acaoSalvarSqlite_ = menuArquivo->addAction(
-            QStringLiteral("Salvar &como..."), QKeySequence(QStringLiteral("Ctrl+Shift+S")));
+        acaoSalvarSqlite_ = comTexto(menuArquivo->addAction(QString(), QKeySequence(QStringLiteral("Ctrl+Shift+S"))), "action.save_as");
         acaoSalvarSqlite_->setObjectName(QStringLiteral("acaoSalvarSqlite"));
         acaoSalvarSqlite_->setEnabled(false);
         connect(acaoSalvarSqlite_, &QAction::triggered, this, &JanelaPrincipal::salvarBanco);
 
-        menuExportar_ = menuArquivo->addMenu(QStringLiteral("E&xportar"));
+        menuExportar_ = comTexto(menuArquivo->addMenu(QString()), "menu.export");
         acaoExportarTabelaCsv_ =
-            menuExportar_->addAction(QStringLiteral("Tabela atual (CSV / Excel / DuckDB)..."));
+            comTexto(menuExportar_->addAction(QString()), "export.table_types");
         acaoExportarTabelaCsv_->setObjectName(QStringLiteral("acaoExportarTabelaCsv"));
         acaoExportarTabelaCsv_->setEnabled(false);
         connect(acaoExportarTabelaCsv_, &QAction::triggered, this,
                 &JanelaPrincipal::exportarTabelaAtualCsv);
 
         acaoExportarSqlCsv_ =
-            menuExportar_->addAction(QStringLiteral("Resultado do SQL (CSV / Excel / DuckDB)..."));
+            comTexto(menuExportar_->addAction(QString()), "export.sql_types");
         acaoExportarSqlCsv_->setObjectName(QStringLiteral("acaoExportarSqlCsv"));
         acaoExportarSqlCsv_->setEnabled(false);
         connect(acaoExportarSqlCsv_, &QAction::triggered, this,
@@ -54,21 +55,21 @@ namespace mdb2sql {
 
         menuExportar_->addSeparator();
         acaoExportarBancoXlsx_ =
-            menuExportar_->addAction(QStringLiteral("Banco inteiro (Excel .xlsx)..."));
+            comTexto(menuExportar_->addAction(QString()), "export.db_xlsx");
         acaoExportarBancoXlsx_->setObjectName(QStringLiteral("acaoExportarBancoXlsx"));
         acaoExportarBancoXlsx_->setEnabled(false);
         connect(acaoExportarBancoXlsx_, &QAction::triggered, this,
                 [this] { exportarBanco(QStringLiteral("Excel"), QStringLiteral("xlsx")); });
 
         acaoExportarBancoDuckDb_ =
-            menuExportar_->addAction(QStringLiteral("Banco inteiro (DuckDB .duckdb)..."));
+            comTexto(menuExportar_->addAction(QString()), "export.db_duckdb");
         acaoExportarBancoDuckDb_->setObjectName(QStringLiteral("acaoExportarBancoDuckDb"));
         acaoExportarBancoDuckDb_->setEnabled(false);
         connect(acaoExportarBancoDuckDb_, &QAction::triggered, this,
                 [this] { exportarBanco(QStringLiteral("DuckDB"), QStringLiteral("duckdb")); });
 
         acaoExportarPastaCsv_ =
-            menuExportar_->addAction(QStringLiteral("Todas as tabelas em CSV (um arquivo por tabela)..."));
+            comTexto(menuExportar_->addAction(QString()), "export.all_csv");
         acaoExportarPastaCsv_->setObjectName(QStringLiteral("acaoExportarPastaCsv"));
         acaoExportarPastaCsv_->setEnabled(false);
         connect(acaoExportarPastaCsv_, &QAction::triggered, this,
@@ -77,63 +78,59 @@ namespace mdb2sql {
         botaoExportar_->setMenu(menuExportar_);
 
         menuArquivo->addSeparator();
-        acaoFechar_ = menuArquivo->addAction(QStringLiteral("&Fechar"), QKeySequence::Close);
+        acaoFechar_ = comTexto(menuArquivo->addAction(QString(), QKeySequence::Close), "action.close");
         acaoFechar_->setObjectName(QStringLiteral("acaoFechar"));
         acaoFechar_->setEnabled(false);
         connect(acaoFechar_, &QAction::triggered, this, &JanelaPrincipal::fecharBanco);
 
         menuArquivo->addSeparator();
-        QAction* acaoSair = menuArquivo->addAction(QStringLiteral("Sa&ir"), QKeySequence::Quit);
+        QAction* acaoSair = comTexto(menuArquivo->addAction(QString(), QKeySequence::Quit), "action.quit");
         connect(acaoSair, &QAction::triggered, this, &QWidget::close);
         addAction(acaoSair);
 
         // 2. Editar
-        QMenu* menuEditar = menuBar()->addMenu(QStringLiteral("&Editar"));
+        QMenu* menuEditar = comTexto(menuBar()->addMenu(QString()), "menu.edit");
         QAction* acaoCopiarCelula =
-            menuEditar->addAction(QStringLiteral("&Copiar valor"), QKeySequence::Copy);
+            comTexto(menuEditar->addAction(QString(), QKeySequence::Copy), "action.copy_value");
         acaoCopiarCelula->setObjectName(QStringLiteral("acaoCopiarCelula"));
         connect(acaoCopiarCelula, &QAction::triggered, this, &JanelaPrincipal::copiarCelulaAtiva);
 
-        QAction* acaoCopiarLinha = menuEditar->addAction(QStringLiteral("Copiar &linha"));
+        QAction* acaoCopiarLinha = comTexto(menuEditar->addAction(QString()), "action.copy_row");
         connect(acaoCopiarLinha, &QAction::triggered, this,
                 [this] { copiarLinhaAtiva(false); });
 
         QAction* acaoCopiarLinhaCab =
-            menuEditar->addAction(QStringLiteral("Copiar linha com &cabeçalho"));
+            comTexto(menuEditar->addAction(QString()), "action.copy_row_header");
         connect(acaoCopiarLinhaCab, &QAction::triggered, this,
                 [this] { copiarLinhaAtiva(true); });
 
-        QAction* acaoCopiarLog = menuEditar->addAction(QStringLiteral("Copiar todo o &Log"));
+        QAction* acaoCopiarLog = comTexto(menuEditar->addAction(QString()), "action.copy_log");
         connect(acaoCopiarLog, &QAction::triggered, painelLog_, &PainelLog::copiarTudo);
 
         menuEditar->addSeparator();
         QAction* acaoPesquisar =
-            menuEditar->addAction(QStringLiteral("&Pesquisar"), QKeySequence::Find);
+            comTexto(menuEditar->addAction(QString(), QKeySequence::Find), "action.find");
         connect(acaoPesquisar, &QAction::triggered, this, &JanelaPrincipal::focarBuscaDados);
 
-        acaoLimparFiltros_ = menuEditar->addAction(QStringLiteral("&Limpar filtros"));
+        acaoLimparFiltros_ = comTexto(menuEditar->addAction(QString()), "action.clear_filters");
         acaoLimparFiltros_->setObjectName(QStringLiteral("acaoLimparFiltros"));
         acaoLimparFiltros_->setEnabled(false);
         connect(acaoLimparFiltros_, &QAction::triggered, this,
                 &JanelaPrincipal::limparFiltrosAtivos);
 
         // 3. Exibir
-        QMenu* menuExibir = menuBar()->addMenu(QStringLiteral("E&xibir"));
-        const QStringList nomesAbas = {
-            QStringLiteral("&Dados"),
-            QStringLiteral("&Schema"),
-            QStringLiteral("S&QL"),
-            QStringLiteral("Pesquisa &Avançada"),
-        };
-        for (int i = 0; i < nomesAbas.size(); ++i) {
-            QAction* acaoAba = menuExibir->addAction(nomesAbas.at(i));
+        QMenu* menuExibir = comTexto(menuBar()->addMenu(QString()), "menu.view");
+        int i = 0;
+        for (const char* chave : {"tab.data_menu", "tab.schema_menu", "tab.sql_menu", "tab.terms_menu"}) {
+            QAction* acaoAba = comTexto(menuExibir->addAction(QString()), chave);
             acaoAba->setObjectName(QStringLiteral("acaoAba_%1").arg(i));
             connect(acaoAba, &QAction::triggered, this,
                     [this, i] { abas_->setCurrentIndex(i); });
+            ++i;
         }
 
         menuExibir->addSeparator();
-        QMenu* menuLinhas = menuExibir->addMenu(QStringLiteral("Linhas"));
+        QMenu* menuLinhas = comTexto(menuExibir->addMenu(QString()), "rows.label");
         auto* grupoLinhas = new QActionGroup(this);
         grupoLinhas->setExclusive(true);
         acoesLinhas_.clear();
@@ -149,7 +146,7 @@ namespace mdb2sql {
         }
 
         menuExibir->addSeparator();
-        acaoExecutarSql_ = menuExibir->addAction(QStringLiteral("&Executar SQL"));
+        acaoExecutarSql_ = comTexto(menuExibir->addAction(QString()), "action.run_sql");
         acaoExecutarSql_->setObjectName(QStringLiteral("acaoExecutarSql"));
         acaoExecutarSql_->setEnabled(false);
         connect(acaoExecutarSql_, &QAction::triggered, this, [this] {
@@ -158,7 +155,7 @@ namespace mdb2sql {
         });
 
         acaoExecutarTermos_ =
-            menuExibir->addAction(QStringLiteral("Pesquisar termos"));
+            comTexto(menuExibir->addAction(QString()), "terms.run");
         acaoExecutarTermos_->setObjectName(QStringLiteral("acaoExecutarTermos"));
         acaoExecutarTermos_->setEnabled(painelTermos_->podeExecutarPesquisa());
         connect(painelTermos_, &PainelPesquisaAvancada::disponibilidadePesquisaAlterada,
@@ -169,7 +166,7 @@ namespace mdb2sql {
         });
 
         menuExibir->addSeparator();
-        acaoToggleLog_ = menuExibir->addAction(QStringLiteral("&Log"));
+        acaoToggleLog_ = comTexto(menuExibir->addAction(QString()), "menu.log");
         acaoToggleLog_->setObjectName(QStringLiteral("acaoToggleLog"));
         acaoToggleLog_->setCheckable(true);
         acaoToggleLog_->setChecked(false);
@@ -177,24 +174,24 @@ namespace mdb2sql {
                 &JanelaPrincipal::definirVisibilidadeLog);
 
         // 4. Configurações
-        QMenu* menuConfig = menuBar()->addMenu(QStringLiteral("&Configurações"));
-        QMenu* menuTema = menuConfig->addMenu(QStringLiteral("&Tema"));
+        QMenu* menuConfig = comTexto(menuBar()->addMenu(QString()), "menu.settings");
+        QMenu* menuTema = comTexto(menuConfig->addMenu(QString()), "menu.theme");
         auto* grupoTema = new QActionGroup(this);
         grupoTema->setExclusive(true);
-        QAction* acaoClaro = menuTema->addAction(QStringLiteral("&Claro"));
+        QAction* acaoClaro = comTexto(menuTema->addAction(QString()), "theme.light");
         acaoClaro->setCheckable(true);
         acaoClaro->setChecked(!temaEscuro_);
         grupoTema->addAction(acaoClaro);
         connect(acaoClaro, &QAction::triggered, this, [this] { alternarTema(false); });
-        QAction* acaoEscuro = menuTema->addAction(QStringLiteral("&Escuro"));
+        QAction* acaoEscuro = comTexto(menuTema->addAction(QString()), "theme.dark");
         acaoEscuro->setCheckable(true);
         acaoEscuro->setChecked(temaEscuro_);
         grupoTema->addAction(acaoEscuro);
         connect(acaoEscuro, &QAction::triggered, this, [this] { alternarTema(true); });
 
         // 5. Ajuda
-        QMenu* menuAjuda = menuBar()->addMenu(QStringLiteral("Aj&uda"));
-        QAction* acaoSobre = menuAjuda->addAction(QStringLiteral("&Sobre o mdb2sql"));
+        QMenu* menuAjuda = comTexto(menuBar()->addMenu(QString()), "menu.help");
+        QAction* acaoSobre = comTexto(menuAjuda->addAction(QString()), "menu.about");
         acaoSobre->setObjectName(QStringLiteral("acaoSobre"));
         connect(acaoSobre, &QAction::triggered, this, &JanelaPrincipal::mostrarSobre);
     }

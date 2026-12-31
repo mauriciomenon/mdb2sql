@@ -1,5 +1,6 @@
 #include "infra/CatalogoSqlite.h"
 
+#include "dominio/Idioma.h"
 #include "infra/ClausulasSql.h"
 #include "infra/Exportador.h"
 #include "infra/GravadorSqlite.h"
@@ -51,7 +52,7 @@ namespace mdb2sql {
             if (faltam < 0) {
                 return v;
             }
-            return texto + (ponto < 0 ? QStringLiteral(".") : QString()) + QString(faltam, QLatin1Char('0'));
+            return texto + (ponto < 0 ? t("number.thousands") : QString()) + QString(faltam, QLatin1Char('0'));
         }
 
         // What the declared type of a column says beyond what SQLite stores in it.
@@ -161,7 +162,7 @@ namespace mdb2sql {
         erro_.clear();
         const QFileInfo info(caminho);
         if (!info.exists() || !info.isFile()) {
-            erro_ = QStringLiteral("Arquivo não encontrado: %1").arg(caminho);
+            erro_ = t("status.not_found").arg(caminho);
             return false;
         }
         const QString nome =
@@ -230,7 +231,7 @@ namespace mdb2sql {
 
     std::optional<QList<EntradaCatalogo>> CatalogoSqlite::listarEntradas() {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         QSqlDatabase db = QSqlDatabase::database(conexao_, false);
@@ -260,7 +261,7 @@ namespace mdb2sql {
     ResultadoContagem CatalogoSqlite::contarTabela(const QString& nome) {
         ResultadoContagem res;
         if (!aberto()) {
-            res.erro = kNenhumBancoAberto.toString();
+            res.erro = t("status.empty");
             return res;
         }
         QSqlDatabase db = QSqlDatabase::database(conexao_, false);
@@ -279,7 +280,7 @@ namespace mdb2sql {
 
     std::optional<QList<ColunaEsquema>> CatalogoSqlite::esquemaTabela(const QString& nome) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         QSqlDatabase db = QSqlDatabase::database(conexao_, false);
@@ -338,7 +339,7 @@ namespace mdb2sql {
 
     std::optional<PaginaDados> CatalogoSqlite::paginaTabela(const ConsultaPagina& req) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         const auto esquema = esquemaTabela(req.tabela);
@@ -413,7 +414,7 @@ namespace mdb2sql {
     std::optional<PaginaDados> CatalogoSqlite::executarSqlSomenteLeitura(const QString& sql,
                                                                          int limite) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         QString motivo;
@@ -474,7 +475,7 @@ namespace mdb2sql {
     std::unique_ptr<ICursorDados>
     CatalogoSqlite::abrirCursorConsulta(const ConsultaPagina& consulta) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return nullptr;
         }
         const auto esquema = esquemaTabela(consulta.tabela);
@@ -519,13 +520,13 @@ namespace mdb2sql {
                                           QString* erroOut) const {
         if (!aberto()) {
             if (erroOut) {
-                *erroOut = kNenhumBancoAberto.toString();
+                *erroOut = t("status.empty");
             }
             return false;
         }
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Operação cancelada.");
+                *erroOut = t("error.cancelled");
             }
             return false;
         }
@@ -559,7 +560,7 @@ namespace mdb2sql {
     bool CatalogoSqlite::abrirConsultaStreaming(const ConsultaPagina& req, QSqlQuery& outQuery,
                                                 QStringList* colunasOut) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return false;
         }
         const auto esquema = esquemaTabela(req.tabela);
@@ -572,7 +573,7 @@ namespace mdb2sql {
     bool CatalogoSqlite::abrirSqlStreaming(const QString& sql, QSqlQuery& outQuery,
                                            QStringList* colunasOut) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return false;
         }
         QString motivo;
@@ -594,7 +595,7 @@ namespace mdb2sql {
     bool CatalogoSqlite::abrirVarreduraTabela(const QString& tabela, QSqlQuery& outQuery,
                                               QList<ColunaEsquema>* esquemaOut) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return false;
         }
         const auto esquema = esquemaTabela(tabela);

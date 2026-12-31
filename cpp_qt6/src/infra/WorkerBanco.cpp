@@ -1,5 +1,6 @@
 #include "infra/WorkerBanco.h"
 
+#include "dominio/Idioma.h"
 #include "infra/CatalogoDuckDb.h"
 #include "infra/CatalogoSqlite.h"
 #include "infra/ClausulasSql.h"
@@ -290,7 +291,7 @@ namespace mdb2sql {
         }
         if (!motor_) {
             emit erroPagina(geracaoBanco, geracaoPagina, consulta.tabela,
-                            kNenhumBancoAberto.toString());
+                            t("status.empty"));
             return;
         }
         const auto pagina = motor_->paginaTabela(consulta);
@@ -313,7 +314,7 @@ namespace mdb2sql {
         }
         if (!motor_) {
             emit erroEsquema(geracaoBanco, geracaoEsquema, tabela,
-                             kNenhumBancoAberto.toString());
+                             t("status.empty"));
             return;
         }
         const auto cols = motor_->esquemaTabela(tabela);
@@ -335,7 +336,7 @@ namespace mdb2sql {
             return;
         }
         if (!motor_) {
-            emit erroSql(geracaoBanco, geracaoSql, kNenhumBancoAberto.toString());
+            emit erroSql(geracaoBanco, geracaoSql, t("status.empty"));
             return;
         }
         QElapsedTimer cronometro;
@@ -392,18 +393,18 @@ namespace mdb2sql {
         }
         if (token.cancelado()) {
             emit exportacaoConcluida(geracaoBanco, destino, false,
-                                     kExportacaoCancelada.toString());
+                                     t("error.export_cancelled"));
             return;
         }
         if (!motor_) {
             emit exportacaoConcluida(geracaoBanco, destino, false,
-                                     kNenhumBancoAberto.toString());
+                                     t("status.empty"));
             return;
         }
         if (destinoConflitaComOrigem(destino)) {
             emit exportacaoConcluida(
                 geracaoBanco, destino, false,
-                kDestinoAberto.toString());
+                t("error.save_open"));
             return;
         }
         auto cur = abrirCursor();
@@ -421,20 +422,20 @@ namespace mdb2sql {
                                              const TokenCancelamento& token, QString* erroOut) {
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = kExportacaoCancelada.toString();
+                *erroOut = t("error.export_cancelled");
             }
             return false;
         }
         if (!motor_) {
             if (erroOut) {
-                *erroOut = kNenhumBancoAberto.toString();
+                *erroOut = t("status.empty");
             }
             return false;
         }
         if (destinoConflitaComOrigem(destino)) {
             if (erroOut) {
                 *erroOut =
-                    kDestinoAberto.toString();
+                    t("error.save_open");
             }
             return false;
         }
@@ -479,13 +480,13 @@ namespace mdb2sql {
         }
         if (token.cancelado()) {
             emit exportacaoConcluida(geracaoBanco, destino, false,
-                                     kExportacaoCancelada.toString());
+                                     t("error.export_cancelled"));
             return false;
         }
         if (destinoConflitaComOrigem(destino)) {
             emit exportacaoConcluida(
                 geracaoBanco, destino, false,
-                kDestinoAberto.toString());
+                t("error.save_open"));
             return false;
         }
         return true;
@@ -532,12 +533,12 @@ namespace mdb2sql {
         }
         if (token.cancelado()) {
             emit exportacaoConcluida(geracaoBanco, pastaDestino, false,
-                                     kExportacaoCancelada.toString());
+                                     t("error.export_cancelled"));
             return;
         }
         if (!motor_) {
             emit exportacaoConcluida(geracaoBanco, pastaDestino, false,
-                                     kNenhumBancoAberto.toString());
+                                     t("status.empty"));
             return;
         }
         const auto prog = [this, geracaoBanco](int atual, int total, const QString& item) {

@@ -1,5 +1,7 @@
 #include "infra/PesquisaTermos.h"
 
+#include "dominio/Idioma.h"
+
 #include <QHash>
 #include <QLocale>
 #include <QSet>
@@ -295,7 +297,7 @@ namespace mdb2sql {
             QStringList colunas() const override { return origem_->colunas(); }
             QList<bool> colunasNumericas() const override { return numericas_; }
             QStringList tiposDeclarados() const override { return origem_->tiposDeclarados(); }
-            QString erro() const override { return cancelado_ ? kExportacaoCancelada.toString() : origem_->erro(); }
+            QString erro() const override { return cancelado_ ? t("error.export_cancelled") : origem_->erro(); }
             QVariant valor(int indiceColuna) const override { return linha_.value(indiceColuna); }
 
             bool proximo() override {

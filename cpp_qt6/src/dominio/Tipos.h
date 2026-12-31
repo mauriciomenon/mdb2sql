@@ -13,10 +13,6 @@
 
 namespace mdb2sql {
 
-    // Messages said in more than one place.
-    inline constexpr QStringView kNenhumBancoAberto = u"Nenhum banco aberto";
-    inline constexpr QStringView kExportacaoCancelada = u"Exportação cancelada.";
-    inline constexpr QStringView kDestinoAberto = u"Não é possível exportar sobre o arquivo aberto.";
 
     inline constexpr int kLimiteLinhasPadrao = 1000;
     inline constexpr int kLimiteLinhasMinimo = 1;

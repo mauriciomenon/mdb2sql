@@ -1,4 +1,5 @@
 // The Schema and SQL tabs of the main window.
+#include "dominio/Idioma.h"
 #include "ui/JanelaPrincipal.h"
 
 #include "dominio/Formatacao.h"
@@ -6,6 +7,7 @@
 #include "ui/PainelLog.h"
 #include "ui/RotuloElidido.h"
 #include "ui/Tema.h"
+#include "ui/Textos.h"
 
 #include <QAction>
 #include <QHBoxLayout>
@@ -37,7 +39,7 @@ namespace mdb2sql {
         modeloSchema_ = new ModeloPaginaTabela(this);
         gradeSchema_ = new QTableView;
         gradeSchema_->setObjectName(QStringLiteral("gradeSchema"));
-        gradeSchema_->setAccessibleName(QStringLiteral("Estrutura da tabela"));
+        comNome(gradeSchema_, "a11y.schema");
         gradeSchema_->setModel(modeloSchema_);
         configurarGradePadrao(gradeSchema_);
         gradeSchema_->setStyleSheet(QStringLiteral("QTableView::item { padding: 0 %1px; }"
@@ -55,15 +57,15 @@ namespace mdb2sql {
 
         editorSql_ = new QPlainTextEdit;
         editorSql_->setObjectName(QStringLiteral("editorSql"));
-        editorSql_->setAccessibleName(QStringLiteral("Editor de consulta SQL"));
+        comNome(editorSql_, "sql.editor");
         editorSql_->setPlaceholderText(QStringLiteral("SELECT * FROM ..."));
-        editorSql_->setToolTip(QStringLiteral("Somente leitura; Ctrl+Enter executa"));
+        comDica(editorSql_, "sql.editor_tip");
         editorSql_->setFixedHeight(tema::alturaEditorSql);
         editorSql_->document()->setDocumentMargin(0);
 
         auto* barraSql = new QHBoxLayout;
         barraSql->setSpacing(tema::espacoGrupo);
-        botaoExecutarSql_ = new QPushButton(QStringLiteral("Executar"));
+        botaoExecutarSql_ = comTexto(new QPushButton, "button.run");
         botaoExecutarSql_->setObjectName(QStringLiteral("botaoExecutarSql"));
         botaoExecutarSql_->setFixedHeight(tema::alturaControle);
         botaoExecutarSql_->setMinimumWidth(tema::larguraBotaoComum());
@@ -75,7 +77,7 @@ namespace mdb2sql {
         modeloSql_ = new ModeloPaginaTabela(this);
         gradeSql_ = new QTableView;
         gradeSql_->setObjectName(QStringLiteral("gradeSql"));
-        gradeSql_->setAccessibleName(QStringLiteral("Resultado SQL"));
+        comNome(gradeSql_, "a11y.sql_result");
         gradeSql_->setModel(modeloSql_);
         configurarGradePadrao(gradeSql_);
 
@@ -92,22 +94,31 @@ namespace mdb2sql {
         return aba;
     }
 
-    void JanelaPrincipal::aoEsquemaCarregado(const QString& tabela,
+    void JanelaPrincipal::aoEsquemaCarregado(const QString& /*tabela*/,
                                              const QList<ColunaEsquema>& colunas) {
-        const bool temPk = std::any_of(colunas.cbegin(), colunas.cend(),
+        esquemaAtual_ = colunas;
+        mostrarEsquema();
+    }
+
+    void JanelaPrincipal::mostrarEsquema() {
+        if (esquemaAtual_.isEmpty()) {
+            modeloSchema_->limpar();
+            return;
+        }
+        const bool temPk = std::any_of(esquemaAtual_.cbegin(), esquemaAtual_.cend(),
                                        [](const ColunaEsquema& c) { return c.chavePrimaria > 0; });
         PaginaDados pag;
-        pag.tabela = tabela;
-        pag.colunas = {QStringLiteral("Coluna"), QStringLiteral("Tipo"),
-                       QStringLiteral("Aceita nulo")};
+        pag.tabela = tabelaAtual_;
+        pag.colunas = {t("schema.column"), t("schema.type"),
+                       t("schema.nullable")};
         pag.ehNumerica = {false, false, false};
         if (temPk) {
-            pag.colunas.append(QStringLiteral("Chave primária"));
+            pag.colunas.append(t("schema.key"));
             pag.ehNumerica.append(true);
         }
-        for (const ColunaEsquema& c : colunas) {
+        for (const ColunaEsquema& c : esquemaAtual_) {
             QVariantList linha{c.nome, c.tipo,
-                               c.naoNulo ? QStringLiteral("Não") : QStringLiteral("Sim")};
+                               c.naoNulo ? t("schema.no") : t("schema.yes")};
             if (temPk) {
                 linha.append(c.chavePrimaria > 0 ? QVariant(c.chavePrimaria) : QVariant());
             }
@@ -119,8 +130,9 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::aoErroEsquema(const QString& /*tabela*/, const QString& mensagem) {
-        modeloSchema_->limpar();
-        mensagemStatus_->setText(QStringLiteral("Erro ao carregar a tabela: %1").arg(mensagem));
+        esquemaAtual_.clear();
+        mostrarEsquema();
+        mensagemStatus_->setText(t("status.table_error").arg(mensagem));
     }
 
     void JanelaPrincipal::executarConsultaSql() {
@@ -129,7 +141,7 @@ namespace mdb2sql {
             return;
         }
         sqlEmExecucao_ = sql;
-        rodapeSql_->setText(QStringLiteral("Executando SQL"));
+        rodapeSql_->setText(t("status.sql_running"));
         controlador_.executarSql(sql, limiteLinhasSql);
     }
 
@@ -140,19 +152,17 @@ namespace mdb2sql {
         const bool trunc = pagina.truncado;
         modeloSql_->definirPagina(pagina);
         tema::ajustarColunasPorTexto(gradeSql_);
-        const QString linhas = trunc ? QStringLiteral("%1+ linhas").arg(formatarNumeroMilhar(n))
-                                     : pluralizar(n, QStringLiteral("linha"), QStringLiteral("linhas"));
-        const QString resumo = QStringLiteral("%1, %2").arg(
-            linhas, pluralizar(pagina.colunas.size(), QStringLiteral("coluna"), QStringLiteral("colunas")));
+        const QString linhas = trunc ? t("sql.rows_more").arg(formatarNumeroMilhar(n)) : tq("sql.rows", n);
+        const QString resumo = QStringLiteral("%1, %2").arg(linhas, tq("sql.columns", pagina.colunas.size()));
         rodapeSql_->setText(resumo);
-        painelLog_->registrar(QStringLiteral("INFO"), QStringLiteral("SQL: %1 em %2 ms").arg(resumo, formatarNumeroMilhar(duracaoMs)));
+        painelLog_->registrar(QStringLiteral("INFO"), t("log.sql_done").arg(resumo, formatarNumeroMilhar(duracaoMs)));
     }
 
     void JanelaPrincipal::aoErroSql(const QString& mensagem) {
         ultimaSqlExecutada_.clear();
         atualizarAcoesExportacao();
         modeloSql_->limpar();
-        const QString texto = QStringLiteral("Erro na consulta SQL: %1").arg(mensagem);
+        const QString texto = t("status.sql_error").arg(mensagem);
         rodapeSql_->setText(texto);
         mensagemStatus_->setText(texto);
         painelLog_->registrar(QStringLiteral("ERRO"), texto);

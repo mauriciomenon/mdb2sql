@@ -2,6 +2,7 @@
 #pragma once
 
 #include "ui/Tema.h"
+#include "ui/Textos.h"
 
 #include <QPainter>
 #include <QToolButton>
@@ -10,9 +11,8 @@ namespace mdb2sql {
 
     class BotaoAngulo final : public QToolButton {
     public:
-        explicit BotaoAngulo(const QString& nome, QWidget* pai = nullptr) : QToolButton(pai) {
-            setAccessibleName(nome);
-            setToolTip(nome);
+        explicit BotaoAngulo(const char* nome) {
+            comDica(comNome(this, nome), nome);
             setCheckable(true);
             setProperty("angulo", true);
             setFixedSize(tema::larguraBotaoLogStatus, tema::tamanhoBotaoLogStatus);

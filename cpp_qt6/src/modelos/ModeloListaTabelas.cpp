@@ -1,6 +1,7 @@
 #include "modelos/ModeloListaTabelas.h"
 
 #include "dominio/Formatacao.h"
+#include "dominio/Idioma.h"
 
 namespace mdb2sql {
 
@@ -11,7 +12,7 @@ namespace mdb2sql {
                 return item.nome;
             }
             if (role == Qt::ToolTipRole) {
-                return item.visao ? QStringLiteral("%1 (view)").arg(item.nome) : item.nome;
+                return item.visao ? t("tables.view").arg(item.nome) : item.nome;
             }
             if (role == Qt::TextAlignmentRole) {
                 return QVariant(static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter));
@@ -65,7 +66,14 @@ namespace mdb2sql {
         return QRegularExpression(padrao, QRegularExpression::CaseInsensitiveOption);
     }
 
-    ModeloListaTabelas::ModeloListaTabelas(QObject* pai) : QAbstractTableModel(pai) {}
+    ModeloListaTabelas::ModeloListaTabelas(QObject* pai) : QAbstractTableModel(pai) {
+        connect(&Idioma::instancia(), &Idioma::mudou, this, [this] {
+            emit headerDataChanged(Qt::Horizontal, 0, TotalColunas - 1);
+            if (!entradas_.isEmpty()) { // the thousands separator of the counts
+                emit dataChanged(index(0, ColunaLinhas), index(rowCount() - 1, ColunaLinhas), {Qt::DisplayRole});
+            }
+        });
+    }
 
     void ModeloListaTabelas::definirEntradas(QList<EntradaCatalogo> entradas) {
         beginResetModel();
@@ -173,7 +181,7 @@ namespace mdb2sql {
             return {};
         }
         if (role == Qt::DisplayRole) {
-            return section == ColunaNome ? QStringLiteral("Tabela") : QStringLiteral("Linhas");
+            return section == ColunaNome ? t("tables.column_table") : t("tables.column_rows");
         }
         if (role == Qt::TextAlignmentRole) {
             return section == ColunaLinhas

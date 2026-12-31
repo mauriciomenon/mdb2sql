@@ -1,4 +1,5 @@
 // Self-contained QtTest suite for multi-term search (zero QSKIP; synthetic SQLite in QTemporaryDir).
+#include "dominio/Idioma.h"
 #include "infra/CatalogoSqlite.h"
 #include "infra/PesquisaTermos.h"
 #include "infra/WorkerBanco.h"
@@ -58,7 +59,7 @@ private slots:
         token.cancelar();
         const auto cursor = mdb2sql::abrirCursorTermos(catalogo, etapas, QStringLiteral("t"), token);
         QVERIFY(cursor && !cursor->proximo());
-        QCOMPARE(cursor->erro(), mdb2sql::kExportacaoCancelada.toString());
+        QCOMPARE(cursor->erro(), mdb2sql::t("error.export_cancelled"));
     }
 
     void normalizacaoELeituraNumerica() {

@@ -131,7 +131,7 @@ namespace mdb2sql {
 
         [[nodiscard]] EscolhaMarcadas perguntarEscopoMarcadas(const QString& titulo,
                                                               const QString& textoMarcadas,
-                                                              const QString& textoTodas,
+                                                              const char* pergunta,
                                                               int qtdMarcadasExibida = -1);
 
         // Test hook to bypass the modal question during automated tests.
@@ -175,6 +175,9 @@ namespace mdb2sql {
         void atualizarControlesDeMarcas();
         void podarMarcas(const ResultadoPesquisaTermos& resultado);
         [[nodiscard]] QString resumoDoResultado(const ResultadoPesquisaTermos& resultado) const;
+        void mostrarTitulos();
+        void retraduzir();
+        bool pesquisando_ = false;
         void atualizarInfoResultado();
         void abrirPreferencias();
 

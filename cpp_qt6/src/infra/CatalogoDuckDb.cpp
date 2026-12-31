@@ -1,6 +1,7 @@
 #include "infra/CatalogoDuckDb.h"
 
 #include "dominio/Formatacao.h"
+#include "dominio/Idioma.h"
 #include "dominio/ValidadorSql.h"
 #include "infra/ClausulasSql.h"
 #include "infra/Exportador.h"
@@ -62,7 +63,7 @@ namespace mdb2sql {
             if (st != DuckDBSuccessC && erroOut) {
                 const char* msg = api.result_error(&res);
                 *erroOut = resumirErroMotor(msg ? QString::fromUtf8(msg)
-                                                : QStringLiteral("Erro ao executar consulta DuckDB"));
+                                                : t("error.duck_run"));
             }
             api.destroy_result(&res);
             return st == DuckDBSuccessC;
@@ -475,7 +476,7 @@ namespace mdb2sql {
             if (api.prepare(conn, utf8.constData(), &stmt) != DuckDBSuccessC) {
                 const char* msg = api.prepare_error(stmt);
                 erroOut = resumirErroMotor(msg ? QString::fromUtf8(msg)
-                                               : QStringLiteral("Erro ao preparar consulta DuckDB"));
+                                               : t("error.duck_prepare"));
                 api.destroy_prepare(&stmt);
                 return nullptr;
             }
@@ -483,7 +484,7 @@ namespace mdb2sql {
             const duckdb_statement_type_c stType = api.prepared_statement_type(stmt);
             if (stType != DUCKDB_STATEMENT_SELECT_C && stType != DUCKDB_STATEMENT_EXPLAIN_C &&
                 stType != DUCKDB_STATEMENT_PRAGMA_C && stType != DUCKDB_STATEMENT_RELATION_C) {
-                erroOut = QStringLiteral("Apenas consultas somente leitura são permitidas.");
+                erroOut = t("error.duck_read_only");
                 api.destroy_prepare(&stmt);
                 return nullptr;
             }
@@ -494,7 +495,7 @@ namespace mdb2sql {
                     const char* msg = api.prepare_error(stmt);
                     erroOut = resumirErroMotor(
                         msg ? QString::fromUtf8(msg)
-                            : QStringLiteral("Erro ao vincular parâmetro DuckDB"));
+                            : t("error.duck_bind"));
                     api.destroy_prepare(&stmt);
                     return nullptr;
                 }
@@ -510,7 +511,7 @@ namespace mdb2sql {
                     const char* msg = (msgRes && *msgRes != '\0') ? msgRes : msgPend;
                     erroOut = resumirErroMotor(
                         msg ? QString::fromUtf8(msg)
-                            : QStringLiteral("Erro ao executar consulta DuckDB"));
+                            : t("error.duck_run"));
                     api.destroy_pending(&pending);
                     api.destroy_result(&res);
                     api.destroy_prepare(&stmt);
@@ -523,7 +524,7 @@ namespace mdb2sql {
                     const char* msg = api.result_error(&res);
                     erroOut = resumirErroMotor(
                         msg ? QString::fromUtf8(msg)
-                            : QStringLiteral("Erro ao executar consulta DuckDB"));
+                            : t("error.duck_run"));
                     api.destroy_result(&res);
                     api.destroy_prepare(&stmt);
                     return nullptr;
@@ -642,20 +643,20 @@ namespace mdb2sql {
         }
         const QFileInfo info(caminho);
         if (!info.exists() || !info.isFile()) {
-            erro_ = QStringLiteral("Arquivo não encontrado: %1").arg(caminho);
+            erro_ = t("status.not_found").arg(caminho);
             return false;
         }
 
         duckdb_config_c cfg{};
         if (api.create_config(&cfg) != DuckDBSuccessC) {
-            erro_ = QStringLiteral("Falha ao criar configuração do DuckDB.");
+            erro_ = t("error.duck_config");
             return false;
         }
         if (api.set_config(cfg, "access_mode", "READ_ONLY") != DuckDBSuccessC ||
             api.set_config(cfg, "autoinstall_known_extensions", "false") != DuckDBSuccessC ||
             api.set_config(cfg, "autoload_known_extensions", "false") != DuckDBSuccessC) {
             api.destroy_config(&cfg);
-            erro_ = QStringLiteral("Falha ao configurar modo somente leitura do DuckDB.");
+            erro_ = t("error.duck_config_read");
             return false;
         }
 
@@ -666,7 +667,7 @@ namespace mdb2sql {
         api.destroy_config(&cfg);
         if (stOpen != DuckDBSuccessC) {
             erro_ = resumirErroMotor(rawErr ? QString::fromUtf8(rawErr)
-                                            : QStringLiteral("Falha ao abrir arquivo DuckDB"));
+                                            : t("error.duck_open"));
             if (rawErr) {
                 api.free_mem(rawErr);
             }
@@ -679,7 +680,7 @@ namespace mdb2sql {
         duckdb_connection_c novaConn{};
         if (api.connect_db(novoDb, &novaConn) != DuckDBSuccessC) {
             api.close_db(&novoDb);
-            erro_ = QStringLiteral("Falha ao conectar ao banco DuckDB.");
+            erro_ = t("error.duck_connect");
             return false;
         }
 
@@ -734,7 +735,7 @@ namespace mdb2sql {
 
     std::optional<QList<EntradaCatalogo>> CatalogoDuckDb::listarEntradas() {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         const DuckDbApi& api = DuckDbApi::instancia();
@@ -764,7 +765,7 @@ namespace mdb2sql {
     ResultadoContagem CatalogoDuckDb::contarTabela(const QString& nome) {
         ResultadoContagem res;
         if (!aberto()) {
-            res.erro = kNenhumBancoAberto.toString();
+            res.erro = t("status.empty");
             return res;
         }
         const DuckDbApi& api = DuckDbApi::instancia();
@@ -783,7 +784,7 @@ namespace mdb2sql {
 
     std::optional<QList<ColunaEsquema>> CatalogoDuckDb::esquemaTabela(const QString& nome) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         const DuckDbApi& api = DuckDbApi::instancia();
@@ -817,7 +818,7 @@ namespace mdb2sql {
 
     std::optional<PaginaDados> CatalogoDuckDb::paginaTabela(const ConsultaPagina& req) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         const auto esquema = esquemaTabela(req.tabela);
@@ -879,7 +880,7 @@ namespace mdb2sql {
     std::optional<PaginaDados> CatalogoDuckDb::executarSqlSomenteLeitura(const QString& sql,
                                                                          int limite) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         QString motivo;
@@ -935,7 +936,7 @@ namespace mdb2sql {
     std::unique_ptr<ICursorDados>
     CatalogoDuckDb::abrirCursorConsulta(const ConsultaPagina& consulta) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return nullptr;
         }
         const auto esquema = esquemaTabela(consulta.tabela);
@@ -956,7 +957,7 @@ namespace mdb2sql {
 
     std::unique_ptr<ICursorDados> CatalogoDuckDb::abrirCursorSql(const QString& sql) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return nullptr;
         }
         QString motivo;
@@ -972,7 +973,7 @@ namespace mdb2sql {
     std::unique_ptr<ICursorDados>
     CatalogoDuckDb::abrirCursorVarredura(const QString& tabela, QList<ColunaEsquema>* esquemaOut) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return nullptr;
         }
         const auto esquema = esquemaTabela(tabela);
@@ -993,20 +994,20 @@ namespace mdb2sql {
                                           QString* erroOut) const {
         if (!aberto()) {
             if (erroOut) {
-                *erroOut = kNenhumBancoAberto.toString();
+                *erroOut = t("status.empty");
             }
             return false;
         }
         if (mesmoCaminho(caminho_, destino)) {
             if (erroOut) {
                 *erroOut =
-                    kDestinoAberto.toString();
+                    t("error.save_open");
             }
             return false;
         }
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = kExportacaoCancelada.toString();
+                *erroOut = t("error.export_cancelled");
             }
             return false;
         }

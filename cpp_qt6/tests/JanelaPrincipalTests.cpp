@@ -4,6 +4,7 @@
 // - Accessible names on all interactive inputs and views (no raw Qt class paths)
 // - Tab switching, Log panel sync (menu action + status chevron), Sobre dialog non-blocking open,
 //   Exibir > Linhas sync with combo, and zero overlapping visible controls at 1264x761 and 720x700.
+#include "dominio/Idioma.h"
 #include "infra/CatalogoSqlite.h"
 #include "ui/JanelaPrincipal.h"
 #include "ui/PainelLog.h"
@@ -27,6 +28,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QStandardItemModel>
 #include <QTabBar>
@@ -172,28 +174,51 @@ private slots:
         QVERIFY(janela.createPopupMenu() == nullptr);
     }
 
+    // The language changes with a table open: fixed texts, texts made from the state and the numbers.
+    void trocaDeIdiomaRefazATelaAberta() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        QTRY_VERIFY(cena.janela.findChild<QTableView*>(QStringLiteral("gradeSchema"))->model()->rowCount() == 2);
+        const auto texto = [&cena](const char* nome) { return cena.janela.findChild<QWidget*>(QLatin1StringView(nome)); };
+        const QString rodapeAntes = cena.rodape();
+        QVERIFY(rodapeAntes.contains(QStringLiteral("linha")));
+        mdb2sql::Idioma::instancia().definir(mdb2sql::Lingua::En);
+        const auto volta = qScopeGuard([] { mdb2sql::Idioma::instancia().definir(mdb2sql::Lingua::PtBr); });
+        QCOMPARE(cena.janela.findChild<QTabWidget*>()->tabText(0), QStringLiteral("Data"));
+        QCOMPARE(cena.janela.menuBar()->actions().first()->text(), QStringLiteral("&File"));
+        QVERIFY2(cena.rodape().contains(QStringLiteral("row")), qPrintable(cena.rodape()));
+        QCOMPARE(texto("gradeSql")->accessibleName(), QStringLiteral("SQL result"));
+        QCOMPARE(cena.janela.findChild<QTableView*>(QStringLiteral("gradeSchema"))->model()->headerData(0, Qt::Horizontal).toString(),
+                 QStringLiteral("Column"));
+        QCOMPARE(cena.janela.findChild<QTreeView*>(QStringLiteral("listaTabelas"))->model()->headerData(1, Qt::Horizontal).toString(),
+                 QStringLiteral("Rows"));
+        QVERIFY(cena.janela.findChild<QLabel*>(QStringLiteral("resumoPesquisaAvancada"))->text().startsWith(QStringLiteral("Found")));
+        mdb2sql::Idioma::instancia().definir(mdb2sql::Lingua::PtBr);
+        QCOMPARE(cena.rodape(), rodapeAntes);
+    }
+
     void nomesAcessiveisEmTodosOsControlesPrincipais() {
         mdb2sql::JanelaPrincipal janela(false);
         const QList<QPair<QString, QString>> esperados = {
-            {QStringLiteral("campoCaminho"), QStringLiteral("Caminho do banco de dados")},
-            {QStringLiteral("filtroTabelas"), QStringLiteral("Filtrar tabelas")},
-            {QStringLiteral("listaTabelas"), QStringLiteral("Lista de tabelas")},
+            {QStringLiteral("campoCaminho"), QStringLiteral("Caminho do banco")},
+            {QStringLiteral("filtroTabelas"), QStringLiteral("Filtrar 0 tabelas")},
+            {QStringLiteral("listaTabelas"), QStringLiteral("Tabelas")},
             {QStringLiteral("buscaDados"), QStringLiteral("Pesquisar na tabela atual")},
-            {QStringLiteral("seletorLinhas"), QStringLiteral("Linhas por página")},
-            {QStringLiteral("gradeDados"), QStringLiteral("Tabela de dados")},
-            {QStringLiteral("gradeSchema"), QStringLiteral("Estrutura da tabela")},
+            {QStringLiteral("seletorLinhas"), QStringLiteral("Linhas a carregar")},
+            {QStringLiteral("gradeDados"), QStringLiteral("Dados da tabela")},
+            {QStringLiteral("gradeSchema"), QStringLiteral("Schema da tabela")},
             {QStringLiteral("editorSql"), QStringLiteral("Editor de consulta SQL")},
             {QStringLiteral("gradeSql"), QStringLiteral("Resultado SQL")},
             {QStringLiteral("botaoPaginaAnterior"), QStringLiteral("Página anterior")},
             {QStringLiteral("botaoProximaPagina"), QStringLiteral("Próxima página")},
-            {QStringLiteral("botaoLogStatus"), QStringLiteral("Mostrar ou ocultar log")},
+            {QStringLiteral("botaoLogStatus"), QStringLiteral("Mostrar ou ocultar o log")},
             {QStringLiteral("botaoExportarTopo"), QStringLiteral("Exportar dados")},
             {QStringLiteral("modoPesquisaAvancada"), QStringLiteral("Comparação dos termos")},
             {QStringLiteral("botaoAjudaTermos"), QStringLiteral("Como a pesquisa compara")},
             {QStringLiteral("caixaTermosAvancada"), QStringLiteral("Termos para pesquisa")},
             {QStringLiteral("listaTabelasTermos"), QStringLiteral("Tabelas encontradas")},
             {QStringLiteral("gradePesquisaAvancada"),
-             QStringLiteral("Resultados da pesquisa avançada")},
+             QStringLiteral("Linhas encontradas pelos termos")},
             {QStringLiteral("caixaNaoEncontrados"), QStringLiteral("Termos não encontrados")},
             {QStringLiteral("textoLogSessao"), QStringLiteral("Log da sessão")},
         };

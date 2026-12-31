@@ -1,6 +1,7 @@
 #include "infra/EscritorXlsx.h"
 
 #include "dominio/Formatacao.h"
+#include "dominio/Idioma.h"
 
 #include <QDate>
 #include <QLocale>
@@ -455,7 +456,7 @@ namespace mdb2sql {
                                       const TokenCancelamento& token, QString* erroOut) {
         if (!aberto_) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Arquivo XLSX não está aberto.");
+                *erroOut = t("error.xlsx_closed");
             }
             return false;
         }
@@ -471,7 +472,7 @@ namespace mdb2sql {
         }
         if (colunas.size() > kMaxColunasXlsx) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Tabela excede o limite de %1 colunas do Excel.")
+                *erroOut = t("error.xlsx_columns")
                                .arg(kMaxColunasXlsx);
             }
             return false;
@@ -479,7 +480,7 @@ namespace mdb2sql {
 
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = kExportacaoCancelada.toString();
+                *erroOut = t("error.export_cancelled");
             }
             return false;
         }
@@ -512,7 +513,7 @@ namespace mdb2sql {
             while (temPendente && linhasNaAba < kMaxLinhasDadosXlsx) {
                 if ((linhasNaAba & 0xFF) == 0 && token.cancelado()) {
                     if (erroOut) {
-                        *erroOut = kExportacaoCancelada.toString();
+                        *erroOut = t("error.export_cancelled");
                     }
                     return false;
                 }
@@ -570,20 +571,20 @@ namespace mdb2sql {
         if (entradasZip_.size() >= kMaxEntradasZip32 || posAtual_ > kMaxZip32 ||
             static_cast<uint64_t>(conteudoBruto.size()) > kMaxZip32) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Arquivo XLSX excede o limite do formato ZIP32.");
+                *erroOut = t("error.xlsx_zip");
             }
             return false;
         }
         const QByteArray comprimido = comprimirRawDeflate(conteudoBruto);
         if (comprimido.isEmpty()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Falha ao comprimir entrada XLSX.");
+                *erroOut = t("error.xlsx_deflate");
             }
             return false;
         }
         if (static_cast<uint64_t>(comprimido.size()) > kMaxZip32) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Entrada comprimida XLSX excede o limite ZIP32.");
+                *erroOut = t("error.xlsx_entry");
             }
             return false;
         }
@@ -608,7 +609,7 @@ namespace mdb2sql {
         const uint64_t offsetEntrada = posAtual_;
         if (posAtual_ + static_cast<uint64_t>(localHdr.size() + comprimido.size()) > kMaxZip32) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Arquivo XLSX excede o limite de 4 GiB do formato ZIP32.");
+                *erroOut = t("error.xlsx_size");
             }
             return false;
         }
@@ -627,7 +628,7 @@ namespace mdb2sql {
     bool EscritorXlsx::finalizar(QString* erroOut) {
         if (!aberto_) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Arquivo XLSX não está aberto.");
+                *erroOut = t("error.xlsx_closed");
             }
             return false;
         }
@@ -701,7 +702,7 @@ namespace mdb2sql {
         if (cdInicio > (std::numeric_limits<uint32_t>::max)() ||
             entradasZip_.size() > (std::numeric_limits<uint16_t>::max)()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Diretório central XLSX excede o limite ZIP32.");
+                *erroOut = t("error.xlsx_directory");
             }
             aberto_ = false;
             return false;
@@ -748,8 +749,7 @@ namespace mdb2sql {
         finalizado_ = true;
         aberto_ = false;
         if (erroOut && celulasCortadas_ > 0) {
-            *erroOut = QStringLiteral("%1 texto(s) cortado(s) em %2 caracteres, o limite de uma "
-                                      "c\u00E9lula do Excel")
+            *erroOut = t("notice.xlsx_cut")
                            .arg(celulasCortadas_)
                            .arg(kMaxUnidadesCelulaXlsx);
         }
