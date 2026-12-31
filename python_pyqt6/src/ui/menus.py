@@ -114,7 +114,7 @@ class Menus:
 
     def style_new_menu(self, event) -> None:
         """Os menus criados depois (titulo, linha de status, lista de tabelas e os de celula, que o Qt cria no clique)
-        com as mesmas marcas: o estilo entra no polish deles, antes de medir os itens (cubic 4906793698)."""
+        com as mesmas marcas: o estilo entra no polish deles, antes de medir os itens."""
         if event.type() == QEvent.Type.ChildPolished and isinstance(menu := event.child(), QMenu) and hasattr(self, "menu_style") \
                 and not menu.testAttribute(Qt.WidgetAttribute.WA_SetStyle):
             menu.setStyle(self.menu_style)

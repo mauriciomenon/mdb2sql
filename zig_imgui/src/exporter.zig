@@ -12,11 +12,41 @@ const access = @import("access.zig");
 const Io = std.Io;
 const Db = dbm.Db;
 
+// Os inteiros que nao cabem nos 64 bits do SQLite (dono 28/12): a gravacao para com error.WideIntegers, a tela pergunta
+// (Progress.wide) e ela recomeca com a resposta: o maior valor aceito ou a coluna inteira como texto exato
+pub const WideChoice = enum { limit, text };
+pub const int64_max = "9223372036854775807";
+pub const int64_min = "-9223372036854775808";
+const wide_name_max = 255; // bytes do nome da tabela e do da coluna na pergunta
+
+pub const WideColumn = struct {
+    name: [2 * wide_name_max + 1:0]u8 = @splat(0), // tabela.coluna
+    value: [40:0]u8 = @splat(0), // o mais longe do limite (HUGEINT: ate 40 caracteres)
+};
+
+pub const Wide = struct {
+    columns: u64 = 0,
+    values: u64 = 0, // que nao cabem, somando todas as colunas
+    first: [5]WideColumn = @splat(.{}), // as que a pergunta mostra
+
+    pub fn add(w: *Wide, table: []const u8, column: []const u8, values: u64, value: []const u8) void {
+        if (w.columns < w.first.len) {
+            const c = &w.first[@intCast(w.columns)];
+            _ = std.fmt.bufPrint(&c.name, "{s}.{s}", .{ dbm.gridtools.cutUtf8(table, wide_name_max), dbm.gridtools.cutUtf8(column, wide_name_max) }) catch unreachable;
+            @memcpy(c.value[0..value.len], value);
+        }
+        w.columns += 1;
+        w.values += values;
+    }
+};
+
 // Progresso de um trabalho longo, lido pela thread da UI
 pub const Progress = struct {
     done: std.atomic.Value(u64) = .init(0),
     total: std.atomic.Value(u64) = .init(0),
     cancel: std.atomic.Value(bool) = .init(false),
+    wide_choice: ?WideChoice = null, // .sqlite: a resposta da pergunta dos inteiros; null: a gravacao para e pergunta
+    wide: Wide = .{}, // .sqlite: as colunas da pergunta; a UI le depois de error.WideIntegers
     // .xlsx: o que o Excel nao comporta e ficou de fora; a UI le depois que o trabalho termina
     cut_cells: u64 = 0, // textos cortados em 32.767 caracteres
     cut_cols: u64 = 0, // colunas alem da 16.384a (somadas por tabela)
@@ -30,6 +60,7 @@ pub const Progress = struct {
         p.cut_cells = 0;
         p.cut_cols = 0;
         p.kept_len = 0;
+        p.wide = .{};
     }
 
     pub fn kept(p: *const Progress) []const u8 {
@@ -55,8 +86,9 @@ pub const Select = struct {
     sheet: []const u8, // nome da aba (tabela ou "Query")
 };
 
-fn partPath(buf: []u8, dest: []const u8) error{NameTooLong}![]const u8 {
-    return std.fmt.bufPrint(buf, "{s}.part", .{dest}) catch error.NameTooLong;
+// nome so desta exportacao: "<destino>.part" podia ser um arquivo do usuario (download do Firefox) e era apagado
+fn partPath(io: Io, buf: []u8, dest: []const u8) error{NameTooLong}![]const u8 {
+    return std.fmt.bufPrint(buf, "{s}.{d}-{x}.part", .{ dest, access.pid(), access.randomU64(io) }) catch error.NameTooLong;
 }
 
 fn oldPath(buf: []u8, dest: []const u8) error{NameTooLong}![]const u8 {
@@ -115,13 +147,44 @@ fn outputColumns(db: *Db, gpa: std.mem.Allocator, table: ?[]const u8, source: []
     return db.run(try zsql(&sql, gpa), &.{});
 }
 
+fn isWideInteger(duck: []const u8) bool {
+    for ([_][]const u8{ "HUGEINT", "UHUGEINT", "UBIGINT" }) |w| if (std.mem.eql(u8, duck, w)) return true;
+    return false;
+}
+
+// Das colunas HUGEINT, UHUGEINT e UBIGINT de `cols` ([nome, tipo]), na ordem delas e numa leitura so: quantos valores
+// nao cabem em 64 bits e o mais longe do limite; null sem coluna dessas (nada se le)
+fn beyondInt64(db: *Db, gpa: std.mem.Allocator, cols: dbm.Grid, source: []const u8) !?dbm.Grid {
+    var sql: std.ArrayList(u8) = .empty;
+    defer sql.deinit(gpa);
+    var name: std.ArrayList(u8) = .empty;
+    defer name.deinit(gpa);
+    for (cols.rows) |r| if (isWideInteger(r[1] orelse "")) {
+        name.clearRetainingCapacity();
+        try query.writeIdent(&name, gpa, r[0] orelse "");
+        try sql.appendSlice(gpa, if (sql.items.len == 0) "SELECT " else ", ");
+        try sql.print(gpa, "count({0s}) FILTER (WHERE TRY_CAST({0s} AS BIGINT) IS NULL), " ++
+            "CASE WHEN max({0s}) > " ++ int64_max ++ " THEN max({0s}) ELSE min({0s}) END", .{name.items});
+    };
+    if (sql.items.len == 0) return null;
+    try sql.print(gpa, " FROM ({s})", .{source});
+    return try db.run(try zsql(&sql, gpa), &.{});
+}
+
 // !T: One table of a SQLite output (item 20): created by SQLite itself with the declared type of each column (the
 // source's declared type, or query.sqliteType of the DuckDB type), then filled with the native values. DECIMAL stays
-// DECIMAL in the schema and its values are stored as numbers; nothing numeric becomes text.
-fn copyToSqlite(db: *Db, gpa: std.mem.Allocator, out_table: []const u8, schema_table: ?[]const u8, source: []const u8) !void {
+// DECIMAL in the schema and its values are stored as numbers; nothing numeric becomes text, except the integer columns
+// past 64 bits when the user chose the exact text. Without a choice such a column goes to progress.wide and nothing
+// more is written: the tables left are only checked, so that one question lists every column.
+fn copyToSqlite(db: *Db, gpa: std.mem.Allocator, out_table: []const u8, schema_table: ?[]const u8, source: []const u8, progress: *Progress) !void {
     var cols = try outputColumns(db, gpa, schema_table, source);
     defer cols.deinit();
     const declared = sqliteSource(db) and schema_table != null;
+    var beyond: ?dbm.Grid = if (declared) null else try beyondInt64(db, gpa, cols, source);
+    defer if (beyond) |*g| g.deinit();
+    var at: usize = 0; // a contagem da proxima coluna dessas em `beyond`, seguida do valor
+    var limited: std.ArrayList(u8) = .empty; // as que vao no maior valor aceito
+    defer limited.deinit(gpa);
     const names = try gpa.alloc([]const u8, cols.rows.len);
     defer gpa.free(names);
     const types = try gpa.alloc([]const u8, cols.rows.len);
@@ -130,13 +193,33 @@ fn copyToSqlite(db: *Db, gpa: std.mem.Allocator, out_table: []const u8, schema_t
         n.* = r[0] orelse "";
         const raw = r[1] orelse "";
         ty.* = if (declared) raw else query.sqliteType(raw);
+        if (declared or !isWideInteger(raw)) continue;
+        ty.* = "INTEGER"; // em DECIMAL(38,0) o SQLite arredondava acima de 2^53
+        const values = try std.fmt.parseInt(u64, beyond.?.rows[0][at] orelse "0", 10);
+        const value = beyond.?.rows[0][at + 1] orelse "";
+        at += 2;
+        if (values == 0) continue;
+        const choice = progress.wide_choice orelse {
+            progress.wide.add(out_table, n.*, values, value);
+            continue;
+        };
+        if (choice == .text) {
+            ty.* = "TEXT";
+            continue;
+        }
+        var name: std.ArrayList(u8) = .empty;
+        defer name.deinit(gpa);
+        try query.writeIdent(&name, gpa, n.*);
+        if (limited.items.len > 0) try limited.appendSlice(gpa, ", ");
+        try limited.print(gpa, "coalesce(TRY_CAST({0s} AS BIGINT), CASE WHEN {0s} > 0 THEN " ++ int64_max ++ " WHEN {0s} < 0 THEN " ++ int64_min ++ " END) AS {0s}", .{name.items});
     }
+    if (progress.wide.columns > 0) return;
     try db.createSqliteTable(out_alias, out_table, names, types);
     var sql: std.ArrayList(u8) = .empty;
     defer sql.deinit(gpa);
     try sql.appendSlice(gpa, "INSERT INTO " ++ out_alias ++ ".main.");
     try query.writeIdent(&sql, gpa, out_table);
-    try sql.print(gpa, " {s}", .{source});
+    if (limited.items.len > 0) try sql.print(gpa, " SELECT * REPLACE ({s}) FROM ({s})", .{ limited.items, source }) else try sql.print(gpa, " {s}", .{source});
     try db.exec(try zsql(&sql, gpa));
 }
 
@@ -178,7 +261,7 @@ pub fn workbookAll(db: *Db, io: Io, dest: []const u8, progress: *Progress, rows_
     progress.begin(Db.countedRows(counts));
 
     var part_buf: [path_max]u8 = undefined;
-    const part = try partPath(&part_buf, dest);
+    const part = try partPath(io, &part_buf, dest);
     var wb = try xlsx.Workbook.create(db.gpa, io, part);
     {
         errdefer deleteQuiet(io, part);
@@ -200,7 +283,7 @@ pub fn workbookAll(db: *Db, io: Io, dest: []const u8, progress: *Progress, rows_
 pub fn selection(db: *Db, io: Io, format: FileFormat, sel: Select, dest: []const u8, progress: *Progress, total_hint: u64) !u64 {
     progress.begin(total_hint);
     var part_buf: [path_max]u8 = undefined;
-    const part = try partPath(&part_buf, dest);
+    const part = try partPath(io, &part_buf, dest);
     errdefer deleteQuiet(io, part);
     const before = progress.done.load(.monotonic);
     switch (format) {
@@ -227,7 +310,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
     switch (format) {
         .xlsx => {
             progress.begin(total_hint);
-            const part = try partPath(&part_buf, dest);
+            const part = try partPath(io, &part_buf, dest);
             errdefer deleteQuiet(io, part);
             {
                 var wb = try xlsx.Workbook.create(db.gpa, io, part);
@@ -295,7 +378,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
         .sqlite, .duckdb => {
             const gpa = db.gpa;
             if (format == .sqlite) try db.loadSqlite();
-            const part = try partPath(&part_buf, dest);
+            const part = try partPath(io, &part_buf, dest);
             var wal_buf: [path_max + 4]u8 = undefined; // + ".wal"
             const wal = std.fmt.bufPrint(&wal_buf, "{s}.wal", .{part}) catch unreachable;
             deleteQuiet(io, part);
@@ -321,7 +404,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
                 // da tabela de mesmo nome
                 const schema_table: ?[]const u8 = if (query.contains(db.table_names, item.sheet)) item.sheet else null;
                 if (format == .sqlite) {
-                    try copyToSqlite(db, gpa, item.sheet, schema_table, item.sql);
+                    try copyToSqlite(db, gpa, item.sheet, schema_table, item.sql, progress);
                 } else {
                     sql.clearRetainingCapacity();
                     try sql.appendSlice(gpa, "CREATE TABLE " ++ out_alias ++ ".main.");
@@ -331,6 +414,10 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
                     try db.exec(try zsql(&sql, gpa));
                 }
                 progress.add(1);
+            }
+            if (progress.wide.columns > 0) {
+                try progress.check(); // o Cancelar no fim da ultima tabela: cancelada, sem perguntar
+                return error.WideIntegers;
             }
             try db.exec("COMMIT");
             try db.exec("DETACH DATABASE " ++ out_alias);
@@ -543,6 +630,10 @@ test "whole database to .duckdb and .sqlite keeps every table, row and type" {
     var b2: [256]u8 = undefined;
     const out_lite = dbm.tmpPath(&b2, &tmp, "out.sqlite");
     try database(&db, t.io, .sqlite, out_lite, &p);
+    var b3: [256]u8 = undefined;
+    try t.expectError(error.FileNotFound, Io.Dir.cwd().access(t.io, dbm.tmpPath(&b3, &tmp, "out.sqlite.part"), .{}));
+    // um "out.sqlite.part" do usuario (download em andamento) nao e tocado
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "out.sqlite.part", .data = "mine" });
     // de novo por cima: o destino existente e substituido
     try database(&db, t.io, .sqlite, out_lite, &p);
 
@@ -560,7 +651,8 @@ test "whole database to .duckdb and .sqlite keeps every table, row and type" {
     var g = try check.run("SELECT name FROM people WHERE id = 1", &.{});
     defer g.deinit();
     try t.expectEqualStrings("Ação", g.rows[0][0].?);
-    try t.expectError(error.FileNotFound, Io.Dir.cwd().access(t.io, dbm.tmpPath(&b1, &tmp, "out.sqlite.part"), .{}));
+    var part_buf: [8]u8 = undefined;
+    try t.expectEqualStrings("mine", try tmp.dir.readFile(t.io, "out.sqlite.part", &part_buf));
 }
 
 test "items 19 h and 20: the schema keeps the nature of the numbers: SQLite saved with DECIMAL/REAL/INTEGER and numeric values, DuckDB saved back with DECIMAL, Excel numeric cells" {
@@ -610,6 +702,81 @@ test "items 19 h and 20: the schema keeps the nature of the numbers: SQLite save
     defer t.allocator.free(sheet);
     try t.expect(std.mem.indexOf(u8, sheet, "<c r=\"B2\"><v>19.9900</v></c><c r=\"C2\"><v>1234.56</v></c><c r=\"D2\"><v>0.5</v></c>") != null);
     try t.expect(std.mem.indexOf(u8, sheet, "<c r=\"G2\" s=\"2\"><v>46217.4375</v></c>") != null);
+}
+
+test "an integer column goes to SQLite as INTEGER, or as exact text when a value does not fit in 64 bits" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const src = dbm.tmpPath(&b[0], &tmp, "wide.duckdb");
+    const out = dbm.tmpPath(&b[1], &tmp, "wide.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.open(src, false);
+    try db.exec("CREATE TABLE w AS SELECT * FROM (VALUES (100::HUGEINT, 9007199254740993::HUGEINT, 18446744073709551615::UBIGINT), (20, 1, 7), (3, NULL, NULL)) v(h, i, u)");
+    try db.open(":memory:", false);
+    try db.openReadOnly(src);
+    var p: Progress = .{ .wide_choice = .text };
+    try database(&db, t.io, .sqlite, out, &p);
+    try db.open(":memory:", false);
+    try db.openReadOnly(out);
+    var decl = try db.run("SELECT string_agg(name || ' ' || type, ', ' ORDER BY cid) FROM sqlite_query('src', 'SELECT cid, name, type FROM pragma_table_info(''w'')')", &.{});
+    defer decl.deinit();
+    try t.expectEqualStrings("h INTEGER, i INTEGER, u TEXT", decl.rows[0][0].?);
+    var vals = try db.run("SELECT * FROM sqlite_query('src', 'SELECT group_concat(h || ''|'' || coalesce(i, '''') || ''|'' || coalesce(u, ''''), '';'') FROM (SELECT * FROM w ORDER BY h)')", &.{});
+    defer vals.deinit();
+    try t.expectEqualStrings("3||;20|1|7;100|9007199254740993|18446744073709551615", vals.rows[0][0].?);
+}
+
+test "integers past 64 bits: without a choice SQLite writes nothing and lists every column; the largest value keeps INTEGER" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const src = dbm.tmpPath(&b[0], &tmp, "wide.duckdb");
+    const out = dbm.tmpPath(&b[1], &tmp, "wide.sqlite");
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "wide.sqlite", .data = "old" });
+    var db = dbm.testDb();
+    defer db.close();
+    try db.open(src, false);
+    try db.exec("CREATE TABLE a AS SELECT * FROM (VALUES (1, 100::HUGEINT, 9007199254740993::HUGEINT, 18446744073709551615::UBIGINT), (2, 20, -5, 7::UBIGINT), (3, 3, NULL, NULL)) v(id, h, i, u)");
+    try db.exec("CREATE TABLE b AS SELECT * FROM (VALUES (1, '-170141183460469231731687303715884105728'::HUGEINT, '340282366920938463463374607431768211455'::UHUGEINT), " ++
+        "(2, -9223372036854775809, 0::UHUGEINT), (3, 9223372036854775807, NULL)) v(id, \"min \"\"x\"\"\", big)");
+    try db.open(":memory:", false);
+    try db.openReadOnly(src);
+    // sem resposta: uma pergunta com as colunas das 2 tabelas; o destino fica o de antes e nada sobra na pasta
+    var p: Progress = .{};
+    try t.expectError(error.WideIntegers, database(&db, t.io, .sqlite, out, &p));
+    try t.expectEqual(3, p.wide.columns);
+    try t.expectEqual(4, p.wide.values);
+    for (p.wide.first[0..3], [_][2][]const u8{ .{ "a.u", "18446744073709551615" }, .{ "b.min \"x\"", "-170141183460469231731687303715884105728" }, .{ "b.big", "340282366920938463463374607431768211455" } }) |*c, want| {
+        try t.expectEqualStrings(want[0], std.mem.sliceTo(&c.name, 0));
+        try t.expectEqualStrings(want[1], std.mem.sliceTo(&c.value, 0));
+    }
+    var old: [8]u8 = undefined;
+    try t.expectEqualStrings("old", try tmp.dir.readFile(t.io, "wide.sqlite", &old));
+    var folder = try tmp.dir.openDir(t.io, ".", .{ .iterate = true });
+    defer folder.close(t.io);
+    var it = folder.iterate();
+    while (try it.next(t.io)) |e| try t.expect(std.mem.indexOf(u8, e.name, ".part") == null);
+    // com a resposta: so os valores que nao cabem mudam, e a coluna continua de numeros
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(t.allocator);
+    for ([_]WideChoice{ .limit, .text }) |choice| {
+        try db.openReadOnly(src);
+        p.wide_choice = choice;
+        try database(&db, t.io, .sqlite, out, &p);
+        try t.expectEqual(0, p.wide.columns);
+        try db.openReadOnly(out);
+        try appendRows(&db, &got, "SELECT * FROM sqlite_query('src', 'SELECT (SELECT group_concat(type) FROM pragma_table_info(''a'')), (SELECT group_concat(type) FROM pragma_table_info(''b''))')");
+        try appendRows(&db, &got, "SELECT * FROM sqlite_query('src', 'SELECT quote(h), quote(i), quote(u) FROM a ORDER BY id')");
+        try appendRows(&db, &got, "SELECT * FROM sqlite_query('src', 'SELECT quote(\"min \"\"x\"\"\"), quote(big) FROM b ORDER BY id')");
+    }
+    try t.expectEqualStrings("INTEGER,INTEGER,INTEGER,INTEGER|INTEGER,INTEGER,INTEGER\n" ++
+        "100|9007199254740993|9223372036854775807; 20|-5|7; 3|NULL|NULL\n" ++
+        "-9223372036854775808|9223372036854775807; -9223372036854775808|0; 9223372036854775807|NULL\n" ++
+        "INTEGER,INTEGER,INTEGER,TEXT|INTEGER,TEXT,TEXT\n" ++
+        "100|9007199254740993|'18446744073709551615'; 20|-5|'7'; 3|NULL|NULL\n" ++
+        "'-170141183460469231731687303715884105728'|'340282366920938463463374607431768211455'; '-9223372036854775809'|'0'; '9223372036854775807'|NULL\n", got.items);
 }
 
 test "cancel leaves no file behind" {

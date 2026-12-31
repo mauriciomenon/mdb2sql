@@ -5,6 +5,7 @@
 import { useEffect, useRef } from 'react';
 import './App.css';
 import { LANGS, translate } from './i18n';
+import type { WideColumn } from './types';
 import { rowsChoice, SCOPES, TABLES_SIDE, tablesListWidth, TYPING_PAUSE, VIEWS } from './logic';
 import { useAppState } from './state';
 import { LogPanel, StatusBar, useStatus } from './StatusBar';
@@ -55,7 +56,7 @@ function App() {
   const { setThemeState, setView, shownTable, started, t, tables, tableSearch } = app;
   const { theme, toggleFavorite, view, viewName, addLog, fail, failAs, applyTermPrefs } = app;
   const { loadTable, markCount, markList, searchAll, save, anyModal, dialogOpen, closeDatabase, loadDatabase } = app;
-  const { openPath, quit, reload, focusSearch, askReplace, escJob } = app;
+  const { openPath, quit, reload, focusSearch, askReplace, askWide, escJob } = app;
   useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
 
   const opener = useRef<HTMLElement | null>(null); // the focus before a menu took it: Esc gives it back (the 4)
@@ -122,7 +123,7 @@ function App() {
   }, []);
 
   // a file dragged onto the window opens, as the path field + Open (Go resolves the dropped file's full path); with a
-  // dialog open or a job running the drop is ignored, as Tauri (external review 01/12)
+  // dialog open or a job running the drop is ignored, as Tauri (01/12)
   useEffect(() => {
     const drop = (path: string, L = latest.current) => !L.modal() && !L.busy() && L.openPath(path);
     window.runtime?.OnFileDrop?.((_x, _y, paths) => paths?.[0] && drop(paths[0]), false);
@@ -223,6 +224,7 @@ function App() {
   useEffect(() => window.runtime?.EventsOn?.('exit-asked', () => latest.current.quit()), []);
   // an export or File > Save over an existing file: Go waits for the answer of the app's question (ReplaceAnswer)
   useEffect(() => window.runtime?.EventsOn?.('replace-ask', (title: string, text: string) => latest.current.askReplace(title, text)), []);
+  useEffect(() => window.runtime?.EventsOn?.('wide-ask', (columns: WideColumn[]) => latest.current.askWide(columns)), []); // (WideAnswer)
 
   useEffect(() => {
     const req = ++markReq.current;
@@ -242,16 +244,15 @@ function App() {
   useTermGrid(app); // the grid of the table chosen in the Advanced Search list (TermsTab.tsx)
 
   const appRef = useRef<HTMLDivElement>(null);
-  // only the dialog on top takes focus: a question over the progress window leaves that one inert too (external review
-  // 01/12); after every render, as a dialog opens over another without anyModal changing
+  // only the dialog on top takes focus: a question over the progress window leaves that one inert too
+  // (01/12); after every render, as a dialog opens over another without anyModal changing
   useEffect(() => {
     const all = Array.from(appRef.current?.children ?? []);
     const top = all.filter((el) => el.classList.contains('backdrop')).pop();
     for (const el of all) el.toggleAttribute('inert', anyModal && el !== top);
   });
 
-  latest.current = {
-    ...{ openPath, loadDatabase, quit, reload, focusSearch, askReplace },
+  latest.current = { openPath, loadDatabase, quit, reload, focusSearch, askReplace, askWide,
     save: (saveAs: boolean) => dbName && save(saveAs),
     closeDatabase: () => dbName && closeDatabase(),
     toggleFavorite: () => selectedTable && toggleFavorite(selectedTable),

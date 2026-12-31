@@ -114,7 +114,6 @@ pub const terms_run = "Buscar términos";
 pub const terms_search = "Buscar";
 pub const copy_rows = "Copiar Datos";
 pub const terms_clear = "Limpiar";
-pub const terms_label = "Términos de búsqueda";
 pub const terms_preferences = "Preferencias...";
 pub const terms_prefs_title = "Preferencias de esta búsqueda";
 pub const terms_input_lines = "Líneas de entrada";
@@ -191,6 +190,13 @@ pub const export_ask_one = "¿Exportar la tabla entera o solo la {d} fila encont
 pub const export_whole = "Tabla entera";
 pub const export_found = "Solo las {d} filas encontradas";
 pub const export_found_one = "Solo la {d} fila encontrada";
+pub const wide_title = "Entero fuera del límite de SQLite";
+pub const wide_ask = "SQLite acepta enteros de hasta 64 bits. {d} valores no caben:";
+pub const wide_ask_one = "SQLite acepta enteros de hasta 64 bits. {d} valor no cabe:";
+pub const wide_more = "y {d} columnas más";
+pub const wide_more_one = "y {d} columna más";
+pub const wide_limit = "Guardar el mayor valor";
+pub const wide_text = "Guardar como texto";
 
 // Acerca de
 pub const about_title = "Acerca de mdb2sql";

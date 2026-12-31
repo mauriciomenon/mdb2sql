@@ -9,8 +9,14 @@
 #include <QVariantList>
 
 #include <array>
+#include <limits>
 
 namespace mdb2sql {
+
+    // Messages said in more than one place.
+    inline constexpr QStringView kNenhumBancoAberto = u"Nenhum banco aberto";
+    inline constexpr QStringView kExportacaoCancelada = u"Exportação cancelada.";
+    inline constexpr QStringView kDestinoAberto = u"Não é possível exportar sobre o arquivo aberto.";
 
     inline constexpr int kLimiteLinhasPadrao = 1000;
     inline constexpr int kLimiteLinhasMinimo = 1;
@@ -24,6 +30,30 @@ namespace mdb2sql {
         Pronta,
         Erro
     };
+
+    // Integers beyond the 64 bits of SQLite: the save stops with them listed here, writes nothing and the window asks.
+    struct InteiroLargo {
+        QString tabela;
+        QString coluna;
+        qint64 quantos = 0;
+        QString valor; // the farthest from the limit; a positive one wins
+    };
+
+    enum class EscolhaInteiro {
+        Perguntar,
+        MaiorValor, // the closest value SQLite holds
+        Texto       // the whole column as exact text
+    };
+
+    struct InteirosLargos {
+        EscolhaInteiro escolha = EscolhaInteiro::Perguntar;
+        QList<InteiroLargo> colunas;
+    };
+
+    [[nodiscard]] inline qint64 limiteInt64(const QString& inteiro) {
+        return inteiro.startsWith(QLatin1Char('-')) ? (std::numeric_limits<qint64>::min)()
+                                                    : (std::numeric_limits<qint64>::max)();
+    }
 
     struct EntradaCatalogo {
         QString nome;
@@ -62,6 +92,7 @@ namespace mdb2sql {
         QString tabela;
         QStringList colunas;
         QList<bool> ehNumerica;
+        QStringList tipos; // declared types, as ICursorDados::tiposDeclarados()
         QList<QVariantList> linhas;
         QList<qint64> chavesLinhas;
         qint64 totalFiltrado = 0;

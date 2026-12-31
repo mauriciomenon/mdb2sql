@@ -1,4 +1,4 @@
-# Aba Pesquisa Avancada da janela principal (BRIEF 22, mockup v8): a linha do rotulo com o modo e o ?, a caixa dos
+# Aba Pesquisa Avancada da janela principal (BRIEF 22, mockup v8): a linha do Exato | Contem com o modo e o ?, a caixa dos
 # termos com a dica de quando esta vazia, Limpar e Pesquisar, o resumo,
 # as tabelas com acerto e a grade da escolhida, Preferencias... da pesquisa, Copiar Dados e os nao encontrados
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
@@ -356,19 +356,16 @@ class TermsTab:
     """Aba Pesquisa Avancada."""
 
     def _create_terms_page(self) -> QWidget:
-        # Pesquisa Avancada (BRIEF 22, mockup v8), de cima para baixo: a linha do rotulo e a caixa dos termos; "N linhas
+        # Pesquisa Avancada (BRIEF 22, mockup v8), de cima para baixo: a linha do Exato | Contem e a caixa dos termos; "N linhas
         # de entrada" | Nova pesquisa/No resultado Limpar Voltar Pesquisar; linha tenue; o resumo, as tabelas com acerto
         # e a grade da escolhida, "mostrando"; Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao
         # encontrados e Copiar embaixo a direita. A aba rola quando nao cabe; nada rola sozinho
         self.terms_steps: list[dict[str, Any]] = []
         self._synced_step_text = ""
         self.terms_marks: dict[str, set[Any]] = {}
-        self.terms_label = QLabel()
-        self.terms_label.setProperty("field", True)
-        self._t(self.terms_label.setText, "terms.label")
         match, self.match_buttons = segmented(self.match_actions.values())
         self._t(match.setAccessibleName, "menu.terms_match", plain=True)
-        for widget in (self.terms_label, *self.match_buttons):
+        for widget in self.match_buttons:
             widget.setFixedHeight(CONTROL_HEIGHT)  # a altura dos outros controles da aba e do par da aba Dados
         self.terms_help = QLabel()
         self._t(self.terms_help.setText, "terms.line_help")
@@ -378,7 +375,7 @@ class TermsTab:
             self._t(apply, "terms.help_title")
         self.terms_help_button.clicked.connect(self.show_terms_help)
         label_row = FlowLayout(spacing=theme.BAR_GAPS[0], line_spacing=theme.BAR_GAPS[1])  # o .table-bar de Go e Rust
-        for widget in (self.terms_label, match, at_right(self.terms_help, self.terms_help_button)):
+        for widget in (match, at_right(self.terms_help, self.terms_help_button)):
             label_row.addWidget(widget)
         self.terms_edit = ShareEdit()
         self.terms_steps_bar = TermsStepsBar(self.terms_edit, self._edit_term_step, self._remove_term_step)
@@ -412,6 +409,7 @@ class TermsTab:
         self._copy_menu_on(self.terms_summary)
         # tabelas com acerto "tabela (n)" (como a busca em todas as tabelas) e a grade da escolhida
         self.terms_found = QListWidget()
+        self.terms_found.setProperty("found", True)
         self.terms_found.setAlternatingRowColors(True)  # listras como as outras listas
         self.terms_found.setMinimumWidth(FOUND_MIN)
         self._t(self.terms_found.setAccessibleName, "search.found_name")
@@ -525,7 +523,7 @@ class TermsTab:
         box.open()
 
     def show_terms_help(self) -> None:
-        """O ? da linha do rotulo (pedido 102): "Como a pesquisa compara"."""
+        """O ? da linha do Exato | Contem (pedido 102): "Como a pesquisa compara"."""
         box = SearchHelp(self)
         box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         box.open()
@@ -535,10 +533,9 @@ class TermsTab:
         self.terms_edit.setFocus()
 
     def _set_terms_target(self, target: str) -> None:
-        action = self.terms_target_actions[target]
-        action.blockSignals(True)
-        action.setChecked(True)
-        action.blockSignals(False)
+        # sem bloquear os sinais: o QActionGroup desmarca a outra opcao pelo changed() desta (as duas ficavam marcadas e a
+        # pesquisa nova procurava so no resultado da anterior); o triggered, que chama _on_terms_target, nao sai daqui
+        self.terms_target_actions[target].setChecked(True)
 
     def _sync_steps_bar(self) -> None:
         in_results = self.terms_target_actions["results"].isChecked()
@@ -628,7 +625,7 @@ class TermsTab:
                 res = search_terms(manager, steps[0]["terms"], steps[0]["contains"], tables, progress(report), cancel)
             else:
                 res = search_steps(manager, steps, tables, progress(report), cancel)
-            kept = surviving_marks(manager, res, marks_snapshot) if marks_snapshot else {}
+            kept = surviving_marks(manager, res, marks_snapshot, cancel) if marks_snapshot else {}
             return {**res, "only": only, "_ui_steps": steps, "_clear_input": clear_input_on_done, "_kept_marks": kept}
 
         names = self.table_names()
@@ -645,6 +642,12 @@ class TermsTab:
         in_results = self.terms_target_actions["results"].isChecked() and bool(self.terms_steps)
         steps = [*self.terms_steps, step] if in_results else [step]
         self._start_terms_pipeline(steps, clear_input_on_done=in_results, keep_marks=in_results, reuse_scope=in_results)
+
+    def _rerun_steps(self, steps: list[dict[str, Any]]) -> None:
+        """Voltar, tirar e editar: a pilha muda ja; so no fim, Cancelar deixava a etapa antiga junto da editada."""
+        self.terms_steps = steps
+        self._sync_steps_bar()
+        self._start_terms_pipeline(steps, clear_input_on_done=False, keep_marks=True, reuse_scope=True)
 
     def back_terms(self) -> None:
         """Voltar: desfaz a ultima etapa e devolve o resultado e os termos da etapa anterior."""
@@ -667,7 +670,7 @@ class TermsTab:
             self._set_terms_target("results")
             self.match_actions["contains" if popped["contains"] else "whole"].setChecked(True)
             self.terms_edit.setPlainText(popped["text"])
-        self._start_terms_pipeline(remaining, clear_input_on_done=False, keep_marks=True, reuse_scope=True)
+        self._rerun_steps(remaining)
 
     def _remove_term_step(self, index: int) -> None:
         if self._job is not None or not (0 <= index < len(self.terms_steps)):
@@ -677,7 +680,7 @@ class TermsTab:
             self._clear_terms()
             return
         self._set_terms_target("results")
-        self._start_terms_pipeline(remaining, clear_input_on_done=False, keep_marks=True, reuse_scope=True)
+        self._rerun_steps(remaining)
 
     def _edit_term_step(self, index: int) -> None:
         if self._job is not None or not (0 <= index < len(self.terms_steps)):
@@ -691,7 +694,7 @@ class TermsTab:
             self._clear_terms()
             return
         self._set_terms_target("results")
-        self._start_terms_pipeline(remaining, clear_input_on_done=False, keep_marks=True, reuse_scope=True)
+        self._rerun_steps(remaining)
 
     def _on_terms_done(self, result: object) -> None:
         data = dict(result)  # type: ignore[arg-type]
@@ -804,12 +807,19 @@ class TermsTab:
             self.terms_only_marked_box.hide()
             return
         marks = self.terms_marks.get(table, set())
-        total = len(marks) if self.terms_only_marked_box.isChecked() and marks else self.terms_result["rows"][table]
+        # a linha desmarcada fica na grade ate a proxima consulta: o total nunca e menor que as linhas na tela
+        only_marked = self.terms_only_marked_box.isChecked() and bool(marks)
+        total = max(len(marks), loaded_count) if only_marked else self.terms_result["rows"][table]
         text = counted("status.showing", total, table=table, loaded=num(loaded_count))
         if marks:
             text += counted("mark.count", len(marks))
         self.terms_only_marked_box.setVisible(bool(marks))
         self._set_message(self.terms_info, text, log=False)
+
+    def _keep_pasted_terms(self) -> None:
+        """F5, outro banco e Fechar em "No resultado": a lista colada so esta na etapa 1 e volta para a caixa."""
+        if self.terms_steps and not self.terms_edit.toPlainText():
+            self.terms_edit.setPlainText(self.terms_steps[0]["text"])
 
     def _clear_terms(self, keep_steps: bool = False) -> None:
         # sem resultado: lista, grade, resumo e nao encontrados vazios (a caixa dos termos fica)
@@ -855,7 +865,8 @@ class TermsTab:
         manager, limit = self.manager, self._page_rows(self.terms_table)
         self.terms_rows = limit
         self._terms_request += 1
-        self.terms_loading = table; self._update_export_actions()  # "Carregando" so depois de 1 s (_show_busy)
+        self.terms_loading = table
+        self._update_export_actions()  # "Carregando" so depois de 1 s (_show_busy)
         self._run(self._terms_request, lambda _report: (table, manager.fetch_rows(query, params, limit)),
                   self._on_term_rows, self._on_term_rows_error)
 
@@ -881,8 +892,9 @@ class TermsTab:
 
     def _on_term_rows_error(self, request_id: int, message: str) -> None:
         if request_id == self._terms_request:
-            self.terms_loading = ""; self._update_export_actions()
-            self.terms_rows = 0  # as linhas pedidas nao vieram: o proximo Ajustar a janela tenta de novo (cubic, PR 35)
+            self.terms_loading = ""
+            self._update_export_actions()
+            self.terms_rows = 0  # as linhas pedidas nao vieram: o proximo Ajustar a janela tenta de novo (PR 35)
             self.terms_info.clear()  # sai o "Carregando" da grade que nao veio
             self._set_message(self.status_label, tr("status.error", message=message), error=True)
             # a lista volta para a tabela da grade (sem carregar; outro Linhas fica com a grade dela) e o clique na que

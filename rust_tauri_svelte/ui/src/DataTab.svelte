@@ -23,10 +23,10 @@
           ? !found ? t('found.searching') : found.tables ? t('found.summary', { count: fmt(found.tables.length) }) : ''
           : search.trim() || filters.length
             ? rows.length
-              ? t('data.rangeMatches', { ...range, matching: fmt(matchCount) })
+              ? t(matchCount === 1 ? 'data.oneMatch' : 'data.rangeMatches', { ...range, matching: fmt(matchCount) })
               : t('data.showingMatches', { table: columnsOf, shown: fmt(rows.length), matching: fmt(matchCount) })
             : rows.length
-              ? t('data.range', { ...range, total: fmt(rowCount) })
+              ? t(rowCount === 1 ? 'data.one' : 'data.range', { ...range, total: fmt(rowCount) })
               : t('data.showing', { table: columnsOf, shown: fmt(rows.length), total: fmt(rowCount) })) +
       (markedRows.length && (everywhere || !waiting) ? t('marks.count', { count: fmt(markedRows.length) }) : ''),
   );
@@ -145,7 +145,7 @@
   .info-text {
     flex: 1;
     min-width: 0;
-    overflow-wrap: anywhere; /* nome sem espaco quebra em qualquer letra, como no Python (omp 09/12) */
+    overflow-wrap: anywhere; /* nome sem espaco quebra em qualquer letra, como no Python (09/12) */
   }
 
   .pages button {
@@ -201,7 +201,7 @@
     top: 50%;
     right: calc(var(--search-pad) + var(--search-x) + var(--tight));
     display: flex;
-    /* a area do clique vai a 18 x 18 px (era a seta de 10 px, cubic PR 35); a margem dos lados devolve o respiro, a seta
+    /* a area do clique vai a 18 x 18 px (era a seta de 10 px, PR 35); a margem dos lados devolve o respiro, a seta
        fica no mesmo pixel e a area para no X de limpar */
     padding: var(--tight);
     margin: 0 calc(-1 * var(--tight));

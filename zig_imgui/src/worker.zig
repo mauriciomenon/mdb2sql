@@ -88,6 +88,7 @@ pub const Req = struct {
     offset: u64 = 0, // reload: primeira linha da pagina, sem contar as marcadas (que vem no topo de toda pagina)
     sql: [8192:0]u8 = @splat(0), // sql, export do resultado
     export_kind: ExportKind = .db_duckdb,
+    wide_choice: ?exporter.WideChoice = null, // export .sqlite: a resposta da pergunta dos inteiros que nao cabem em 64 bits
     dest: [@import("settings.zig").path_max]u8 = undefined, // export: arquivo de destino (UTF-8)
     dest_len: usize = 0,
     total_hint: u64 = 0, // export de tabela/resultado: linhas esperadas (progresso)
@@ -342,6 +343,7 @@ fn tableSpec(db: *dbm.Db, req: *const Req) !query.Spec {
 
 fn exportJob(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *exporter.Progress) !u64 {
     const dest = req.destPath();
+    progress.wide_choice = req.wide_choice;
     switch (req.export_kind) {
         .db_duckdb, .db_sqlite => {
             try exporter.database(db, env.io, if (req.export_kind == .db_duckdb) .duckdb else .sqlite, dest, progress);
@@ -1323,6 +1325,47 @@ test "term search jobs (item 32): result with the first table's grid, another ta
     const csv = try std.Io.Dir.cwd().readFile(t.io, try exporter.csvPath(&b3, dbm.tmpPath(&b2, &tmp, ""), "people.csv"), &cbuf);
     try t.expect(std.mem.startsWith(u8, csv, "\xEF\xBB\xBFid,name,score") and std.mem.indexOf(u8, csv, "Zé") != null);
     try t.expectError(error.FileNotFound, std.Io.Dir.cwd().access(t.io, try exporter.csvPath(&b3, dbm.tmpPath(&b2, &tmp, ""), "Resultado Filtro.csv"), .{}));
+}
+
+test "integers past 64 bits: Save and the Advanced Search report to SQLite stop to ask, and start again with the answer" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const path = dbm.tmpPath(&b[0], &tmp, "wide.duckdb");
+    const out_path = dbm.tmpPath(&b[1], &tmp, "wide.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.open(path, false);
+    try db.exec("CREATE TABLE w AS SELECT 'x' AS name, 18446744073709551615::UBIGINT AS u");
+    try db.open(":memory:", false);
+    try db.openReadOnly(path);
+    var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io }, .req = .{ .kind = .terms, .terms_text = "x" } };
+    try slot.start();
+    var out = slot.wait().?;
+    var res = out.terms.?;
+    out.terms = null;
+    defer res.deinit();
+    out.deinit(t.allocator);
+    for ([_]ExportKind{ .db_sqlite, .terms_sqlite }) |kind| for ([_]?exporter.WideChoice{ null, .limit, .text }, [_][]const u8{ "", "9223372036854775807", "18446744073709551615" }) |choice, want| {
+        slot.req = .{ .kind = .export_, .export_kind = kind, .terms_res = &res, .wide_choice = choice };
+        slot.req.setDest(out_path);
+        if (choice == null) tmp.dir.deleteFile(t.io, "wide.sqlite") catch {}; // o da volta anterior
+        try slot.start();
+        out = slot.wait().?;
+        if (choice == null) {
+            try t.expectEqual(@as(?anyerror, error.WideIntegers), out.err);
+            try t.expectEqual(1, slot.progress.wide.columns);
+            try t.expectError(error.FileNotFound, std.Io.Dir.cwd().access(t.io, out_path, .{}));
+            continue;
+        }
+        try t.expectEqual(null, out.err);
+        var check = dbm.testDb();
+        defer check.close();
+        try check.openReadOnly(out_path);
+        var g = try check.run("SELECT u FROM w", &.{});
+        defer g.deinit();
+        try t.expectEqualStrings(want, g.rows[0][0].?);
+    };
 }
 
 test "Export list (item 28): every table to CSV in a folder, the all-tables search to Excel, the database schema" {

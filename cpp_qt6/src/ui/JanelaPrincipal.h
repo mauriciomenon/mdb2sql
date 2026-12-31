@@ -8,6 +8,8 @@
 #include <QMainWindow>
 #include <QPointer>
 
+#include <chrono>
+
 class QAction;
 class QActionGroup;
 class QCloseEvent;
@@ -26,11 +28,12 @@ class QTabWidget;
 class QTableView;
 class QTimer;
 class QToolButton;
-class QTreeView;
+class QSplitter;
 class QWidget;
 
 namespace mdb2sql {
 
+    class ListaTabelas;
     class PainelLog;
     class PainelPesquisaAvancada;
 
@@ -42,37 +45,38 @@ namespace mdb2sql {
         explicit JanelaPrincipal(bool temaEscuroInicial, QWidget* pai = nullptr);
 
         void abrirBanco(const QString& caminho);
+        // Stops the worker before the process ends; false = an engine call is still running.
+        [[nodiscard]] bool encerrarTrabalho(std::chrono::milliseconds prazo);
         QMenu* createPopupMenu() override { return nullptr; }
 
     protected:
         void closeEvent(QCloseEvent* evento) override;
+        void resizeEvent(QResizeEvent* evento) override;
         void dragEnterEvent(QDragEnterEvent* evento) override;
         void dropEvent(QDropEvent* evento) override;
 
     private:
-        enum class AcaoAposSalvar {
-            Nenhuma,
-            FecharJanela,
-            FecharBanco,
-            AbrirBanco
-        };
-
         void montarMenus();
         QWidget* criarPainelTabelas();
         QWidget* criarAbaDados();
         QWidget* criarAbaSchema();
         QWidget* criarAbaSql();
         void conectarSinais();
+        void ajustarLarguraLista();
 
         void escolherArquivo();
         void reabrirBanco();
         void fecharBanco();
-        void salvarComoSqlite();
+        void cancelarTrabalho();
+        void retomarBancoAnterior(const QString& mensagem, const QString& nivel);
+        void registrarDescarte();
+        void limparVista();
+        bool salvarBanco(); // false: the save dialog was canceled
         void exportarTabelaAtualCsv();
         void exportarSqlAtualCsv();
-        void exportarBancoXlsxMenu();
-        void exportarBancoDuckDbMenu();
+        void exportarBanco(const QString& formato, const QString& extensao);
         void exportarBancoPastaCsvMenu();
+        void exportarTermosTabela(const QString& tabela);
         void exportarTermosCsv(const PaginaDados& pagina);
         void exportarTermosMultiplasPaginas(const QList<QPair<QString, PaginaDados>>& abas);
         void atualizarAcoesSql();
@@ -83,10 +87,15 @@ namespace mdb2sql {
         void focarBuscaDados();
         void limparFiltrosAtivos();
         void mostrarSobre();
-        [[nodiscard]] bool confirmarMarcadasPesquisaAvancada(const QString& titulo,
-                                                             const QString& rotuloCompleto);
-        [[nodiscard]] bool confirmarDescarteConversao(AcaoAposSalvar acao,
-                                                      const QString& caminhoAlvo = {});
+        [[nodiscard]] QString pedirDestino(const QString& titulo, const QString& nomeSugerido,
+                                           const QString& filtros, const QString& extPadrao = {});
+        [[nodiscard]] QString pedirDestinoTermos(const QString& tabela);
+        void iniciarExportacao(const QString& destino, const QString& acao = QStringLiteral("Exportando para"));
+        void concluirExportacao(const QString& verbo, const QString& destino, bool ok,
+                                const QString& erro);
+        // Asks about the integers SQLite cannot hold; true = the save started again with the answer.
+        [[nodiscard]] bool regravarComEscolha(const QString& destino);
+        [[nodiscard]] bool trabalhando() const; // opening, saving or exporting: one job at a time
         [[nodiscard]] ConsultaPagina montarConsultaAtual() const;
         void alternarTema(bool escuro);
         void definirVisibilidadeLog(bool visivel);
@@ -99,8 +108,8 @@ namespace mdb2sql {
         void aoErroBanco(const QString& mensagem);
         void aoContagemAtualizada(const QString& tabela, bool ok, qint64 linhas,
                                   const QString& erro);
-        void aoContagensConcluidas();
-        void aoTabelaSelecionada(const QModelIndex& indiceProxy);
+        void abrirTabela(const QString& nome);
+        void marcarNaLista(const QString& nome); // selects the row without opening the table
         void solicitarPaginaAtual();
         void aoPaginaCarregada(const PaginaDados& pagina);
         void aoErroPagina(const QString& tabela, const QString& mensagem);
@@ -121,14 +130,18 @@ namespace mdb2sql {
         void atualizarAcoesExportacao();
         void atualizarTituloJanela();
 
-        ControladorBanco controlador_;
+        ControladorBanco controlador_{this};
         QString caminhoAtual_;
-        QString caminhoEfetivo_;
-        QString descricaoMotor_;
+        QString destinoEmAndamento_; // name of the file being written
+        QString acaoEmAndamento_;    // "Exportando para" or "Salvando em"
         bool conversaoNaoSalva_ = false;
+        bool aberturaEmAndamento_ = false;
         bool exportacaoEmAndamento_ = false;
-        AcaoAposSalvar acaoAposSalvar_ = AcaoAposSalvar::Nenhuma;
-        QString caminhoAposSalvar_;
+        bool exportacaoCancelada_ = false;
+        bool fecharAposSalvar_ = false;
+        bool fecharAposCancelar_ = false;
+        bool sincronizandoLista_ = false;
+        bool restaurandoVista_ = false; // first page after F5, with the previous filters and order
         QString sqlEmExecucao_;
         QString ultimaSqlExecutada_;
         QString tabelaAtual_;
@@ -143,7 +156,9 @@ namespace mdb2sql {
         QPushButton* botaoAbrir_ = nullptr;
         QPushButton* botaoExportar_ = nullptr;
         QLineEdit* filtroTabelas_ = nullptr;
-        QTreeView* listaTabelas_ = nullptr;
+        ListaTabelas* listaTabelas_ = nullptr;
+        QSplitter* divisorLista_ = nullptr;
+        bool listaArrastada_ = false; // the user moved the divider: kept until another file opens
         ModeloListaTabelas* modeloTabelas_ = nullptr;
         QSortFilterProxyModel* proxyTabelas_ = nullptr;
 
@@ -173,6 +188,7 @@ namespace mdb2sql {
         PainelLog* painelLog_ = nullptr;
 
         QMenu* menuExportar_ = nullptr;
+        QAction* acaoAbrir_ = nullptr;
         QAction* acaoReabrir_ = nullptr;
         QAction* acaoFechar_ = nullptr;
         QAction* acaoSalvarSqlite_ = nullptr;
@@ -188,6 +204,7 @@ namespace mdb2sql {
         QList<QAction*> acoesLinhas_;
 
         QToolButton* botaoLogStatus_ = nullptr;
+        QToolButton* botaoCancelar_ = nullptr;
         QLabel* mensagemStatus_ = nullptr;
         QLabel* rotuloMotorStatus_ = nullptr;
         QPointer<QDialog> dialogoSobre_;

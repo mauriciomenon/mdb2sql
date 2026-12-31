@@ -29,6 +29,7 @@ namespace mdb2sql {
             OrdenacaoRole = Qt::UserRole + 2,
             EstadoContagemRole = Qt::UserRole + 3,
             EhVisaoRole = Qt::UserRole + 4,
+            FiltroRole = Qt::UserRole + 5, // name without case and accents
         };
 
         explicit ModeloListaTabelas(QObject* pai = nullptr);

@@ -106,6 +106,8 @@ Debian - dist/debian/amd64/
     $env:MDB2SQL_TEST_REF = 'C:\copia\ref_sample.sqlite' (opcional: .sqlite ou .duckdb de referencia)
     $env:MDB2SQL_TEST_READERS = 'mdbtools'               (opcional; padrao: odbc,mdbtools no Windows)
     $env:MDB2SQL_TEST_OUT = 'C:\copia\saida'             (opcional: exporta .duckdb/.sqlite/.xlsx e confere)
+    Sem estas o teste avisa "nao conferido" e pula so aquela parte: MDB2SQL_TEST_TYPES_DUCK, MDB2SQL_TEST_TYPES_SQLITE,
+    MDB2SQL_TEST_TERMS, MDB2SQL_TEST_SEARCH_TABLE, MDB2SQL_TEST_SEARCH_QUERY e MDB2SQL_TEST_NUMERIC_SQL (src\access.zig)
     zig build test -Doptimize=ReleaseSafe --summary all
   Protocolo de desempenho: com $env:MDB2SQL_PERF = '1' e as variaveis acima, o mesmo teste mede 3
   vezes (mediana) cada leitor: ate a lista e a 1a tabela, ate as contagens de linhas, conversao (e, no mdbtools, o

@@ -165,3 +165,7 @@ export function TableCounts() {
 export function TermRows(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['TermRows'](arg1, arg2, arg3, arg4);
 }
+
+export function WideAnswer(arg1) {
+  return window['go']['main']['App']['WideAnswer'](arg1);
+}

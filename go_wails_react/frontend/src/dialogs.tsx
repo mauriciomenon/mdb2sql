@@ -42,7 +42,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   // file, the total in place of the count) sits invisible in the same cell (.progress-text)
   // the widest name in pixels (widestText), measured once per file
   const longest = useMemo(() => widestText(tables), [tables]);
-  // the total of the file, never the one of the job: the box does not change when the first progress event arrives (omp, PR 36)
+  // the total of the file, never the one of the job: the box does not change when the first progress event arrives (PR 36)
   const widest = (j: Job) => jobText(j, { done: tables.length, total: tables.length, label: longest });
   function jobText(j: Job, p = progress) {
     if (j.kind === 'terms') return p?.label ? t('terms.progress', p.done, p.total, p.label) : j.text;
@@ -52,7 +52,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
   }
   return (
     <>
-      {job && job.kind !== 'load' && (
+      {job && job.kind !== 'load' && !question?.save && (
         <div className="backdrop">
           <div className="about progress" role="dialog" aria-modal="true" aria-labelledby="progress-title">
             <div className="dialog-head">
@@ -250,17 +250,18 @@ function HowDialog({ t, onClose }: { t: T; onClose: () => void }) {
 // A question (on exit, standard item 27; replace a file; cancel an opening): title, text and the buttons in screen
 // order, the first one focused (Enter); Esc and the x answer null, as Back. The two on exit 580 px wide; owner 16/12 16h30:
 // in the title strip as every dialog ("e evidente que tem que ser com a barra"; it had none since 46d9941)
-function QuestionDialog({ title, text, exit, buttons, resolve, t }: Question & { resolve: (answer: string | null) => void; t: T }) {
+function QuestionDialog({ title, text, exit, save, buttons, resolve, t }: Question & { resolve: (answer: string | null) => void; t: T }) {
   const all = LANGS.flatMap((l) => buttons.map((b) => translate(l, b.key)));
   const first = Math.max(0, buttons.findIndex((b) => b.focus)); // the default button (Enter)
+  const shape = save ? ' ask' : '';
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && resolve(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [resolve]); // Esc answers the question on screen, also when another took its place (external review 01/12)
+  }, [resolve]); // Esc answers the question on screen, also when another took its place (01/12)
   return (
     <div className="backdrop">
-      <div className={exit ? 'about conversion exit' : 'about conversion'} role="dialog" aria-modal="true" aria-labelledby="question-title">
+      <div className={`about conversion${exit ? ' exit' : shape}`} role="dialog" aria-modal="true" aria-labelledby="question-title">
         <div className="dialog-head">
           <h2 id="question-title">{title}</h2>
           <DialogX t={t} onClick={() => resolve(null)} />

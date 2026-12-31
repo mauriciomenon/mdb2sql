@@ -118,64 +118,9 @@ pub fn saveTo(app: *App, dest: []const u8, ty: dialog.SaveType) void {
     }
     copyZ(&app.save_dir, std.fs.path.dirname(dest) orelse "");
     if (app.converted) |cv| if (ty == .sqlite) {
-        // Atomic staging via a freshly-created exclusive sibling temp file (never overwrites/deletes
-        // an existing <dest>.part or symlink).
-        const S = struct {
-            var seq: u64 = 0;
-        };
-        const dir_name = std.fs.path.dirname(dest);
-        const base_name = std.fs.path.basename(dest);
-        var part_buf: [1088]u8 = undefined;
-        var part: []u8 = &.{};
-        var out_file: ?std.Io.File = null;
-        for (0..32) |_| {
-            S.seq +%= 1;
-            const stamp: u64 = @bitCast(@intFromPtr(app) ^ (S.seq *% 0x9E3779B97F4A7C15));
-            part = (if (dir_name) |d|
-                std.fmt.bufPrint(&part_buf, "{s}{c}.{s}.{x}.tmp", .{ d, std.fs.path.sep, base_name, stamp })
-            else
-                std.fmt.bufPrint(&part_buf, ".{s}.{x}.tmp", .{ base_name, stamp })) catch {
-                app.exit_save = false;
-                return app.status.set(true, "err_save_sqlite", .{i18n.errText(error.NameTooLong)});
-            };
-            out_file = std.Io.Dir.cwd().createFile(app.io, part, .{ .exclusive = true }) catch |e| switch (e) {
-                error.PathAlreadyExists => continue,
-                else => {
-                    app.exit_save = false;
-                    return app.status.set(true, "err_save_sqlite", .{i18n.errText(e)});
-                },
-            };
-            break;
-        }
-        const f = out_file orelse {
-            app.exit_save = false;
-            return app.status.set(true, "err_save_sqlite", .{i18n.errText(error.PathAlreadyExists)});
-        };
-        // copia direto pelo descritor exclusivo aberto (sem janela TOCTOU de symlink entre create e copy)
-        const in_file = std.Io.Dir.cwd().openFile(app.io, cv.tmp.slice(), .{}) catch |e| {
-            f.close(app.io);
-            std.Io.Dir.cwd().deleteFile(app.io, part) catch {};
-            app.exit_save = false;
-            return app.status.set(true, "err_save_sqlite", .{i18n.errText(e)});
-        };
-        defer in_file.close(app.io);
-        var rbuf: [64 * 1024]u8 = undefined;
-        var wbuf: [64 * 1024]u8 = undefined;
-        var reader = in_file.reader(app.io, &rbuf);
-        var writer = f.writer(app.io, &wbuf);
-        const copy_err: ?anyerror = blk: {
-            _ = reader.interface.streamRemaining(&writer.interface) catch |e| break :blk e;
-            writer.end() catch |e| break :blk e;
-            break :blk null;
-        };
-        f.close(app.io);
-        if (copy_err) |e| {
-            std.Io.Dir.cwd().deleteFile(app.io, part) catch {};
-            app.exit_save = false;
-            return app.status.set(true, "err_save_sqlite", .{i18n.errText(e)});
-        }
-        std.Io.Dir.cwd().rename(part, std.Io.Dir.cwd(), dest, app.io) catch |e| {
-            std.Io.Dir.cwd().deleteFile(app.io, part) catch {};
+        // copyFile escreve num arquivo novo de nome sorteado, na pasta do destino, e so no fim troca o destino por ele
+        const cwd = std.Io.Dir.cwd();
+        cwd.copyFile(cv.tmp.slice(), cwd, dest, app.io, .{ .permissions = .default_file }) catch |e| {
             app.exit_save = false;
             return app.status.set(true, "err_save_sqlite", .{i18n.errText(e)});
         };
@@ -310,8 +255,9 @@ pub fn update(app: *App) void {
     // busca nova ou a outra acao nao esperarem por ela
     if (app.slot.busyWith(.search_all) and !app.slot.progress.cancel.load(.monotonic) and !app.wantsGlobal(&app.slot.req.search))
         app.slot.cancel();
-    // a exportacao acabou com a pergunta "Sair cancela a exportacao" aberta: a saida continua
-    if (app.exit_ask == .export_running and !app.slot.busyWith(.export_)) {
+    // a exportacao acabou com a pergunta "Sair cancela a exportacao" aberta: a saida continua (com a dos inteiros do
+    // SQLite por responder ela nao acabou)
+    if (app.exit_ask == .export_running and !app.slot.busyWith(.export_) and app.ask_wide == null) {
         app.exit_ask = null;
         app.exitUnlessUnsaved();
     }
@@ -324,6 +270,9 @@ pub fn update(app: *App) void {
     // um trabalho por vez; os pedidos abaixo ficam para depois (e nenhum antes do DuckDB nascer, depois do 1o quadro)
     if (app.slot.busy() or app.db.conn == null) return;
     if (app.exit_ask != null or app.quit) return; // esperando a resposta da pergunta de saida
+    // inteiros que nao cabem no SQLite: nenhum outro trabalho mexe no pedido (slot.req) ate a gravacao recomecar com ele
+    if (app.ask_wide != null) return;
+    if (app.want_wide != null) return app.start(.export_);
     if (app.want_close) {
         app.want_close = false;
         app.closeFile();

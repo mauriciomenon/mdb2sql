@@ -11,6 +11,8 @@
 #include <QFileInfo>
 #include <QMetaObject>
 
+#include <chrono>
+
 namespace mdb2sql {
 
     namespace {
@@ -74,6 +76,50 @@ namespace mdb2sql {
         encerrar();
     }
 
+    void WorkerBanco::interromperPesquisaTermos() {
+        if (pesquisandoTermos_.load(std::memory_order_acquire)) {
+            interromperMotor();
+        }
+    }
+
+    void WorkerBanco::falharAbertura(quint64 geracao, const QString& mensagem) {
+        emit erroBanco(geracao, mensagem);
+        // The previous file stays open: its counts were tied to the generation that just ended.
+        if (motor_) {
+            iniciarContagens(geracao);
+        }
+    }
+
+    void WorkerBanco::retomarBancoAnterior(quint64 geracao) {
+        if (!motor_ || geracao != geracaoBanco_->load(std::memory_order_acquire)) {
+            return;
+        }
+        if (ultimaAbertura_.geracao + 1 == geracao) {
+            anunciarAbertura(geracao); // canceled too late: the new file is already the open one
+        } else {
+            iniciarContagens(geracao);
+        }
+    }
+
+    void WorkerBanco::anunciarAbertura(quint64 geracao) {
+        emit origemBancoAtualizada(geracao, ultimaAbertura_.convertido, ultimaAbertura_.caminhoEfetivo);
+        emit motorAberto(geracao, ultimaAbertura_.motor);
+        emit bancoAberto(geracao, caminhoOriginal_, ultimaAbertura_.entradas);
+        iniciarContagens(geracao);
+    }
+
+    void WorkerBanco::iniciarContagens(quint64 geracao) {
+        QStringList nomes;
+        if (const auto entradas = motor_->listarEntradas()) {
+            for (const EntradaCatalogo& e : *entradas) {
+                nomes.append(e.nome);
+            }
+        }
+        QMetaObject::invokeMethod(
+            this, [this, geracao, nomes] { contarProximo(geracao, nomes, 0); },
+            Qt::QueuedConnection);
+    }
+
     void WorkerBanco::interromperMotor() {
         QMutexLocker lock(&mutexMotor_);
         if (motor_) {
@@ -126,7 +172,7 @@ namespace mdb2sql {
             }
             if (!conv.ok) {
                 QFile::remove(novoTemp);
-                emit erroBanco(geracao, conv.erro);
+                falharAbertura(geracao, conv.erro);
                 return;
             }
             caminhoEfetivo = novoTemp;
@@ -145,7 +191,7 @@ namespace mdb2sql {
             if (!novoTemp.isEmpty()) {
                 QFile::remove(novoTemp);
             }
-            emit erroBanco(geracao, novoMotor->erro());
+            falharAbertura(geracao, novoMotor->erro());
             return;
         }
 
@@ -156,7 +202,15 @@ namespace mdb2sql {
             if (!novoTemp.isEmpty()) {
                 QFile::remove(novoTemp);
             }
-            emit erroBanco(geracao, msg);
+            falharAbertura(geracao, msg);
+            return;
+        }
+
+        if (geracao != geracaoBanco_->load(std::memory_order_acquire)) {
+            novoMotor->fechar(); // canceled while it opened: the previous file stays open
+            if (!novoTemp.isEmpty()) {
+                QFile::remove(novoTemp);
+            }
             return;
         }
 
@@ -181,25 +235,10 @@ namespace mdb2sql {
             descricaoMotor = motor_->nomeMotor();
         }
 
-        if (geracao != geracaoBanco_->load(std::memory_order_acquire)) {
-            return;
+        ultimaAbertura_ = {geracao, ehAccess, caminhoEfetivo, descricaoMotor, *entradas};
+        if (geracao == geracaoBanco_->load(std::memory_order_acquire)) {
+            anunciarAbertura(geracao);
         }
-        emit origemBancoAtualizada(geracao, ehAccess, caminhoEfetivo);
-        emit motorAberto(geracao, descricaoMotor);
-        emit bancoAberto(geracao, caminho, *entradas);
-
-        QStringList nomes;
-        nomes.reserve(entradas->size());
-        for (const EntradaCatalogo& e : *entradas) {
-            nomes.append(e.nome);
-        }
-        if (nomes.isEmpty()) {
-            emit contagensConcluidas(geracao);
-            return;
-        }
-        QMetaObject::invokeMethod(
-            this, [this, geracao, nomes] { contarProximo(geracao, nomes, 0); },
-            Qt::QueuedConnection);
     }
 
     void WorkerBanco::fecharBanco(quint64 geracao) {
@@ -251,7 +290,7 @@ namespace mdb2sql {
         }
         if (!motor_) {
             emit erroPagina(geracaoBanco, geracaoPagina, consulta.tabela,
-                            QStringLiteral("Nenhum banco aberto"));
+                            kNenhumBancoAberto.toString());
             return;
         }
         const auto pagina = motor_->paginaTabela(consulta);
@@ -274,7 +313,7 @@ namespace mdb2sql {
         }
         if (!motor_) {
             emit erroEsquema(geracaoBanco, geracaoEsquema, tabela,
-                             QStringLiteral("Nenhum banco aberto"));
+                             kNenhumBancoAberto.toString());
             return;
         }
         const auto cols = motor_->esquemaTabela(tabela);
@@ -296,7 +335,7 @@ namespace mdb2sql {
             return;
         }
         if (!motor_) {
-            emit erroSql(geracaoBanco, geracaoSql, QStringLiteral("Nenhum banco aberto"));
+            emit erroSql(geracaoBanco, geracaoSql, kNenhumBancoAberto.toString());
             return;
         }
         QElapsedTimer cronometro;
@@ -327,8 +366,10 @@ namespace mdb2sql {
             return geracaoBanco != geracaoBanco_->load(std::memory_order_acquire) ||
                    geracaoTermos != geracaoTermos_->load(std::memory_order_acquire);
         };
+        pesquisandoTermos_.store(true, std::memory_order_release);
         const ResultadoPesquisaTermos res =
             mdb2sql::pesquisarEtapasTermos(*motor_, etapas, tabelaRestrita, cancelCheck);
+        pesquisandoTermos_.store(false, std::memory_order_release);
         const qint64 ms = cronometro.elapsed();
         if (res.cancelado || cancelCheck()) {
             return;
@@ -351,18 +392,18 @@ namespace mdb2sql {
         }
         if (token.cancelado()) {
             emit exportacaoConcluida(geracaoBanco, destino, false,
-                                     QStringLiteral("Exportacao cancelada."));
+                                     kExportacaoCancelada.toString());
             return;
         }
         if (!motor_) {
             emit exportacaoConcluida(geracaoBanco, destino, false,
-                                     QStringLiteral("Nenhum banco aberto"));
+                                     kNenhumBancoAberto.toString());
             return;
         }
         if (destinoConflitaComOrigem(destino)) {
             emit exportacaoConcluida(
                 geracaoBanco, destino, false,
-                QStringLiteral("Nao e possivel sobrescrever o arquivo atualmente aberto."));
+                kDestinoAberto.toString());
             return;
         }
         auto cur = abrirCursor();
@@ -380,20 +421,20 @@ namespace mdb2sql {
                                              const TokenCancelamento& token, QString* erroOut) {
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Exportacao cancelada.");
+                *erroOut = kExportacaoCancelada.toString();
             }
             return false;
         }
         if (!motor_) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Nenhum banco aberto");
+                *erroOut = kNenhumBancoAberto.toString();
             }
             return false;
         }
         if (destinoConflitaComOrigem(destino)) {
             if (erroOut) {
                 *erroOut =
-                    QStringLiteral("Nao e possivel sobrescrever o arquivo atualmente aberto.");
+                    kDestinoAberto.toString();
             }
             return false;
         }
@@ -416,6 +457,15 @@ namespace mdb2sql {
                                  [this, &consulta] { return motor_->abrirCursorConsulta(consulta); });
     }
 
+    void WorkerBanco::exportarTermosTabela(quint64 geracaoBanco,
+                                           const QList<EtapaPesquisaTermos>& etapas,
+                                           const QString& tabela, const QString& destino,
+                                           const TokenCancelamento& token) {
+        executarExportacaoCursor(geracaoBanco, tabela, destino, token, [this, &etapas, &tabela, &token] {
+            return abrirCursorTermos(*motor_, etapas, tabela, token);
+        });
+    }
+
     void WorkerBanco::exportarSqlCsv(quint64 geracaoBanco, const QString& sql,
                                      const QString& destino, const TokenCancelamento& token) {
         executarExportacaoCursor(geracaoBanco, QStringLiteral("consulta_sql"), destino, token,
@@ -429,13 +479,13 @@ namespace mdb2sql {
         }
         if (token.cancelado()) {
             emit exportacaoConcluida(geracaoBanco, destino, false,
-                                     QStringLiteral("Exportacao cancelada."));
+                                     kExportacaoCancelada.toString());
             return false;
         }
         if (destinoConflitaComOrigem(destino)) {
             emit exportacaoConcluida(
                 geracaoBanco, destino, false,
-                QStringLiteral("Nao e possivel sobrescrever o arquivo atualmente aberto."));
+                kDestinoAberto.toString());
             return false;
         }
         return true;
@@ -482,12 +532,12 @@ namespace mdb2sql {
         }
         if (token.cancelado()) {
             emit exportacaoConcluida(geracaoBanco, pastaDestino, false,
-                                     QStringLiteral("Exportacao cancelada."));
+                                     kExportacaoCancelada.toString());
             return;
         }
         if (!motor_) {
             emit exportacaoConcluida(geracaoBanco, pastaDestino, false,
-                                     QStringLiteral("Nenhum banco aberto"));
+                                     kNenhumBancoAberto.toString());
             return;
         }
         const auto prog = [this, geracaoBanco](int atual, int total, const QString& item) {
@@ -516,7 +566,6 @@ namespace mdb2sql {
         worker_->moveToThread(&thread_);
         connect(&thread_, &QThread::finished, worker_, &WorkerBanco::encerrar,
                 Qt::DirectConnection);
-        connect(&thread_, &QThread::finished, worker_, &QObject::deleteLater);
 
         connect(worker_, &WorkerBanco::progressoConversao, this,
                 [this](quint64 gen, int atual, int total, const QString& tabela) {
@@ -637,15 +686,24 @@ namespace mdb2sql {
     }
 
     ControladorBanco::~ControladorBanco() {
+        (void)encerrar(QDeadlineTimer(QDeadlineTimer::Forever));
+        delete worker_;
+    }
+
+    bool ControladorBanco::encerrar(QDeadlineTimer prazo) {
         cancelarExportacao();
         geracaoBanco_.fetch_add(1, std::memory_order_acq_rel);
         geracaoPagina_.fetch_add(1, std::memory_order_acq_rel);
         geracaoTermos_.fetch_add(1, std::memory_order_acq_rel);
-        if (worker_) {
+        thread_.quit();
+        // An interrupt that lands between two queries is lost: repeat it until the thread ends.
+        while (!thread_.wait(QDeadlineTimer(std::chrono::milliseconds(50)))) {
+            if (prazo.hasExpired()) {
+                return false;
+            }
             worker_->interromperMotor();
         }
-        thread_.quit();
-        thread_.wait();
+        return true;
     }
 
     quint64 ControladorBanco::abrirBanco(const QString& caminho) {
@@ -659,6 +717,12 @@ namespace mdb2sql {
             worker_, [w = worker_, gen, caminho] { w->abrirBanco(gen, caminho); },
             Qt::QueuedConnection);
         return gen;
+    }
+
+    void ControladorBanco::cancelarAbertura() {
+        const quint64 gen = geracaoBanco_.fetch_add(1, std::memory_order_acq_rel) + 1;
+        QMetaObject::invokeMethod(
+            worker_, [w = worker_, gen] { w->retomarBancoAnterior(gen); }, Qt::QueuedConnection);
     }
 
     void ControladorBanco::fecharBanco() {
@@ -724,98 +788,83 @@ namespace mdb2sql {
         return pesquisarEtapasTermos({{texto, opcoes}}, tabelaRestrita);
     }
 
-    TokenCancelamento ControladorBanco::criarTokenExportacao() {
+    void ControladorBanco::iniciarExportacao(TrabalhoExportacao trabalho, EscolhaInteiro escolha) {
+        const quint64 genBanco = geracaoBanco_.load(std::memory_order_acquire);
         tokensExportacao_.removeIf(
             [](const TokenCancelamento& tok) { return tok.cancelado(); });
-        TokenCancelamento novo = TokenCancelamento::criar();
-        tokensExportacao_.append(novo);
-        return novo;
+        const TokenCancelamento token = TokenCancelamento::criar(escolha);
+        tokensExportacao_.append(token);
+        ultimaExportacao_ = trabalho;
+        ultimoToken_ = token;
+        QMetaObject::invokeMethod(
+            worker_,
+            [w = worker_, genBanco, token, trabalho = std::move(trabalho)] { trabalho(*w, genBanco, token); },
+            Qt::QueuedConnection);
+    }
+
+    QList<InteiroLargo> ControladorBanco::inteirosSemEscolha() const {
+        const InteirosLargos* largos = ultimoToken_.inteirosLargos();
+        return largos ? largos->colunas : QList<InteiroLargo>{};
+    }
+
+    void ControladorBanco::repetirExportacao(EscolhaInteiro escolha) {
+        iniciarExportacao(ultimaExportacao_, escolha);
     }
 
     void ControladorBanco::cancelarPesquisaTermos() {
         geracaoTermos_.fetch_add(1, std::memory_order_acq_rel);
-        if (worker_) {
-            worker_->interromperMotor();
-        }
+        worker_->interromperPesquisaTermos(); // never the export or the page that may be running
+    }
+
+    void ControladorBanco::exportarTermosTabela(const QList<EtapaPesquisaTermos>& etapas,
+                                                const QString& tabela, const QString& destino) {
+        iniciarExportacao([etapas, tabela, destino](WorkerBanco& w, quint64 geracao, const TokenCancelamento& token) {
+            w.exportarTermosTabela(geracao, etapas, tabela, destino, token);
+        });
     }
 
     void ControladorBanco::exportarTabelaCsv(const ConsultaPagina& consulta,
                                              const QString& destino) {
-        const quint64 genBanco = geracaoBanco_.load(std::memory_order_acquire);
-        const TokenCancelamento token = criarTokenExportacao();
-        QMetaObject::invokeMethod(
-            worker_,
-            [w = worker_, genBanco, consulta, destino, token] {
-                w->exportarTabelaCsv(genBanco, consulta, destino, token);
-            },
-            Qt::QueuedConnection);
+        iniciarExportacao([consulta, destino](WorkerBanco& w, quint64 geracao, const TokenCancelamento& token) {
+            w.exportarTabelaCsv(geracao, consulta, destino, token);
+        });
     }
 
     void ControladorBanco::exportarSqlCsv(const QString& sql, const QString& destino) {
-        const quint64 genBanco = geracaoBanco_.load(std::memory_order_acquire);
-        const TokenCancelamento token = criarTokenExportacao();
-        QMetaObject::invokeMethod(
-            worker_,
-            [w = worker_, genBanco, sql, destino, token] {
-                w->exportarSqlCsv(genBanco, sql, destino, token);
-            },
-            Qt::QueuedConnection);
+        iniciarExportacao([sql, destino](WorkerBanco& w, quint64 geracao, const TokenCancelamento& token) {
+            w.exportarSqlCsv(geracao, sql, destino, token);
+        });
     }
 
     void ControladorBanco::exportarPaginaCsv(const PaginaDados& pagina, const QString& destino) {
-        const quint64 genBanco = geracaoBanco_.load(std::memory_order_acquire);
-        const TokenCancelamento token = criarTokenExportacao();
-        QMetaObject::invokeMethod(
-            worker_,
-            [w = worker_, genBanco, pagina, destino, token] {
-                w->exportarPaginaCsv(genBanco, pagina, destino, token);
-            },
-            Qt::QueuedConnection);
+        iniciarExportacao([pagina, destino](WorkerBanco& w, quint64 geracao, const TokenCancelamento& token) {
+            w.exportarPaginaCsv(geracao, pagina, destino, token);
+        });
     }
 
     void ControladorBanco::exportarPaginasXlsx(const QList<QPair<QString, PaginaDados>>& abas,
                                                const QString& destino) {
-        const quint64 genBanco = geracaoBanco_.load(std::memory_order_acquire);
-        const TokenCancelamento token = criarTokenExportacao();
-        QMetaObject::invokeMethod(
-            worker_,
-            [w = worker_, genBanco, abas, destino, token] {
-                w->exportarPaginasXlsx(genBanco, abas, destino, token);
-            },
-            Qt::QueuedConnection);
+        iniciarExportacao([abas, destino](WorkerBanco& w, quint64 geracao, const TokenCancelamento& token) {
+            w.exportarPaginasXlsx(geracao, abas, destino, token);
+        });
     }
 
     void ControladorBanco::exportarBancoArquivo(const QString& destino) {
-        const quint64 genBanco = geracaoBanco_.load(std::memory_order_acquire);
-        const TokenCancelamento token = criarTokenExportacao();
-        QMetaObject::invokeMethod(
-            worker_,
-            [w = worker_, genBanco, destino, token] {
-                w->exportarBancoArquivo(genBanco, destino, token);
-            },
-            Qt::QueuedConnection);
+        iniciarExportacao([destino](WorkerBanco& w, quint64 geracao, const TokenCancelamento& token) {
+            w.exportarBancoArquivo(geracao, destino, token);
+        });
     }
 
     void ControladorBanco::exportarBancoPastaCsv(const QString& pastaDestino) {
-        const quint64 genBanco = geracaoBanco_.load(std::memory_order_acquire);
-        const TokenCancelamento token = criarTokenExportacao();
-        QMetaObject::invokeMethod(
-            worker_,
-            [w = worker_, genBanco, pastaDestino, token] {
-                w->exportarBancoPastaCsv(genBanco, pastaDestino, token);
-            },
-            Qt::QueuedConnection);
+        iniciarExportacao([pastaDestino](WorkerBanco& w, quint64 geracao, const TokenCancelamento& token) {
+            w.exportarBancoPastaCsv(geracao, pastaDestino, token);
+        });
     }
 
     void ControladorBanco::salvarCopiaSqlite(const QString& destino) {
-        const quint64 genBanco = geracaoBanco_.load(std::memory_order_acquire);
-        const TokenCancelamento token = criarTokenExportacao();
-        QMetaObject::invokeMethod(
-            worker_,
-            [w = worker_, genBanco, destino, token] {
-                w->salvarCopiaSqlite(genBanco, destino, token);
-            },
-            Qt::QueuedConnection);
+        iniciarExportacao([destino](WorkerBanco& w, quint64 geracao, const TokenCancelamento& token) {
+            w.salvarCopiaSqlite(geracao, destino, token);
+        });
     }
 
     void ControladorBanco::cancelarExportacao() {

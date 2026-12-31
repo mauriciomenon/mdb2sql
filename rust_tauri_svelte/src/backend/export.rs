@@ -6,8 +6,8 @@
 // NIVEL TECNICO: every writer goes to a unique "<file>.<pid>-<n>.partial" renamed at the end, so a cancel or
 // an error never leaves a half-written file under the chosen name. progress() returns Err to cancel.
 
-use super::db_manager::{ident, json_text, list_tables, literal, value_to_json};
-use super::sqlite_io;
+use super::db_manager::{ident, json_text, list_tables, literal, short_f64, value_to_json};
+use super::sqlite_io::{self, Wide};
 use duckdb::Connection;
 use duckdb::types::ValueRef;
 use rust_xlsxwriter::{ExcelDateTime, Format, Workbook, Worksheet, XlsxError};
@@ -141,7 +141,7 @@ fn write_cell(ws: &mut Worksheet, row: u32, col: u16, value: ValueRef, date: &Fo
         ValueRef::UBigInt(i) => ws.write_number(row, col, i as f64),
         ValueRef::HugeInt(i) => ws.write_number(row, col, i as f64),
         ValueRef::UHugeInt(i) => ws.write_number(row, col, i as f64),
-        ValueRef::Float(f) if f.is_finite() => ws.write_number(row, col, f),
+        ValueRef::Float(f) if f.is_finite() => ws.write_number(row, col, short_f64(f)),
         ValueRef::Double(f) if f.is_finite() => ws.write_number(row, col, f),
         ValueRef::Decimal(d) => match d.to_string().parse::<f64>() {
             Ok(f) => ws.write_number(row, col, f),
@@ -328,12 +328,12 @@ fn write_error(path: &Path, e: std::io::Error) -> String {
 }
 
 // NIVEL BASICO: Banco inteiro (Arquivo > Salvar): format = "duckdb", "sqlite" ou "xlsx"
-pub fn export_database(conn: &Connection, format: &str, path: &Path, progress: Progress) -> Result<Summary, String> {
-    write_tables(conn, &list_tables(conn)?, format, path, progress)
+pub fn export_database(conn: &Connection, format: &str, wide: Option<Wide>, path: &Path, progress: Progress) -> Result<Summary, String> {
+    write_tables(conn, &list_tables(conn)?, format, wide, path, progress)
 }
 
-// NIVEL BASICO: Estas tabelas (ou views) da conexao num arquivo: format = "duckdb", "sqlite" ou "xlsx"
-pub fn write_tables(conn: &Connection, tables: &[String], format: &str, path: &Path, progress: Progress) -> Result<Summary, String> {
+// NIVEL BASICO: Estas tabelas (ou views) da conexao num arquivo: format = "duckdb", "sqlite" ou "xlsx"; wide so vale no sqlite
+pub fn write_tables(conn: &Connection, tables: &[String], format: &str, wide: Option<Wide>, path: &Path, progress: Progress) -> Result<Summary, String> {
     let n = tables.len();
     if format == "xlsx" {
         let sources: Vec<Source> = tables.iter().map(|t| Source::Table(t.clone())).collect();
@@ -352,7 +352,7 @@ pub fn write_tables(conn: &Connection, tables: &[String], format: &str, path: &P
             let detached = conn.execute_batch("DETACH mdb2sql_out").map_err(|e| e.to_string());
             copied.and(detached).map(|_| Summary { count: n, sheets: None })
         }
-        "sqlite" => sqlite_io::export(conn, tables, partial, progress).map(|_| Summary { count: n, sheets: None }),
+        "sqlite" => sqlite_io::export(conn, tables, partial, wide, progress).map(|_| Summary { count: n, sheets: None }),
         other => Err(format!("Unknown export format: {other}")),
     })
 }
@@ -428,7 +428,7 @@ pub fn export_folder(conn: &Connection, tables: &[String], dir: &Path, progress:
         });
         if moved.is_err() {
             // tenta todos os arquivos, sem parar no primeiro que falhar
-            let undone = placed.iter().map(|file| std::fs::remove_file(file)).chain(saved.iter().map(|file| std::fs::rename(old(file), file)));
+            let undone = placed.iter().map(std::fs::remove_file).chain(saved.iter().map(|file| std::fs::rename(old(file), file)));
             kept = undone.fold(false, |failed, step| failed | step.is_err());
         }
         // na linha de baixo da frase do erro: onde ficaram os arquivos antigos

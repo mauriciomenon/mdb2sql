@@ -1,6 +1,9 @@
 // QtTest suite for ControladorBanco / WorkerBanco on a real QThread.
 #include "infra/WorkerBanco.h"
 
+#include "AuxiliarTestes.h"
+
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -8,6 +11,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
+
+using mdb2sql::testes::esperarWorker;
 
 namespace {
 
@@ -79,6 +84,41 @@ private slots:
         }
         QCOMPARE(okCount, 4);
         QCOMPARE(errCount, 1);
+    }
+
+    // The file opened before the cancel reached the worker: the window is told which file is open, never the old name
+    // over the data of the new one.
+    void cancelamentoTardioAnunciaOBancoQueFicouAberto() {
+        QTemporaryDir dir;
+        QString dbA;
+        QString dbB;
+        criarBancoWorker(dir, QStringLiteral("a.sqlite"), 3, false, dbA);
+        criarBancoWorker(dir, QStringLiteral("b.sqlite"), 2, false, dbB);
+
+        mdb2sql::ControladorBanco ctrl;
+        QSignalSpy spyAberto(&ctrl, &mdb2sql::ControladorBanco::bancoAberto);
+        ctrl.abrirBanco(dbA);
+        QVERIFY(spyAberto.wait(5000));
+
+        ctrl.abrirBanco(dbB);
+        esperarWorker(ctrl); // b.sqlite is open
+        ctrl.cancelarAbertura();
+        QTRY_COMPARE_WITH_TIMEOUT(spyAberto.count(), 2, 5000);
+        QCOMPARE(spyAberto.last().at(0).toString(), dbB);
+
+        QSemaphore porta;
+        auto* trava = new QObject; // holds the worker until the cancel is in: b.sqlite goes on and nothing is announced
+        trava->moveToThread(ctrl.threadWorker());
+        QMetaObject::invokeMethod(trava, [&porta, trava] {
+            porta.acquire();
+            trava->deleteLater();
+        }, Qt::QueuedConnection);
+        ctrl.abrirBanco(dbA);
+        ctrl.cancelarAbertura();
+        porta.release();
+        esperarWorker(ctrl);
+        QCoreApplication::processEvents();
+        QCOMPARE(spyAberto.count(), 2);
     }
 
     void trocaRapidaDeBancoEPaginaDescartaObsoletas() {

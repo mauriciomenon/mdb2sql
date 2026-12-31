@@ -46,14 +46,12 @@ pub fn drawTerms(app: *App) void {
     const bw = sameWidth();
     _ = ig.igBeginChild_Str("##terms_page", .{ .x = 0, .y = 0 }, 0, 0);
     defer ig.igEndChild();
-    // mockup v8: a linha do rotulo 15 px abaixo da barra das abas (a linha de 1 px + 14); a caixa 6 px abaixo dela
+    // mockup v8: a linha do Exato | Contem 15 px abaixo da barra das abas (a linha de 1 px + 14); a caixa 6 px abaixo dela
     ig.igDummy(.{ .x = 0, .y = px(3) }); // + o espacamento depois das abas e o deste item: 15 px
-    // pedido 102 (dono 16/12), numa linha: o rotulo numa caixa so de leitura da altura do par (~14h), Exato | Contem (o
+    // pedido 102 (dono 16/12) e 29/12 (sem o rotulo "Termos para pesquisa"), numa linha: Exato | Contem (o
     // par colado do escopo da aba Dados; o modo desta pesquisa, o mesmo das Preferencias...) e, encostados a direita, a
     // ajuda no tom da dica e o ? do "Como a pesquisa compara". Na janela estreita a ajuda e o ? descem inteiros para a
     // linha de baixo (nada cortado)
-    widgets.labelBox(tr("terms_label"));
-    ig.igSameLine(0, -1);
     const match_l = [_][:0]const u8{ tr("match_whole"), tr("match_contains") };
     ig.igBeginGroup(); // a dica vale para o par inteiro
     if (segmented(1, &match_l, @intFromBool(app.terms_match == .contains), null)) |i| app.terms_match = if (i == 0) .whole else .contains;
@@ -76,7 +74,7 @@ pub fn drawTerms(app: *App) void {
     const two_rows = ig.igGetContentRegionAvail().x < 4 * bw + 3 * gap; // janela estreita: as acoes em 2 linhas
     const rows: f32 = if (two_rows) 2 else 1;
     // "N linhas de entrada · Exato · Todas as tabelas" (1.5.0: o modo em uso): na janela estreita quebra e a
-    // linha cresce (cubic 4906793654: contada como 1, a aba rolava)
+    // linha cresce (contada como 1, a aba rolava)
     var lb: [64]u8 = undefined;
     var mb: [200]u8 = undefined;
     const mode = i18n.fmt(&mb, "terms_mode", .{
@@ -140,7 +138,7 @@ pub fn drawTerms(app: *App) void {
     ig.igSameLine(0, -1);
     if (sizedButton(tr("btn_save"), bw, true)) app.want_export = .terms_xlsx;
     ig.igEndDisabled();
-    widgets.pushMenuBox(); // o menu do Tauri, como o Exportar da barra (app.zig; cubic 4906793669)
+    widgets.pushMenuBox(); // o menu do Tauri, como o Exportar da barra (app.zig)
     widgets.pushPanelBorder();
     const save_open = ig.igBeginPopup("##terms_save", 0);
     widgets.popMenuBox();
@@ -334,7 +332,7 @@ fn emptyResult(app: *App) void {
     emptyFrames(app);
 }
 
-// A lista e a grade vazias na moldura: antes de pesquisar e numa pesquisa que nao achou tabela (Copilot 4910034584)
+// A lista e a grade vazias na moldura: antes de pesquisar e numa pesquisa que nao achou tabela (PR 34)
 fn emptyFrames(app: *App) void {
     const st = ig.igGetStyle();
     const h = @max(ig.igGetFrameHeight() * 3, ig.igGetContentRegionAvail().y - (ig.igGetFrameHeight() + st.*.ItemSpacing.y));

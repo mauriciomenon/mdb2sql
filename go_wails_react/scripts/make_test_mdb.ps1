@@ -1,4 +1,4 @@
-# Gera backend\testdata\types.mdb, o .mdb pequeno dos testes (gerado aqui: os arquivos do mdbtestdata nao tem licenca).
+﻿# Gera backend\testdata\types.mdb, o .mdb pequeno dos testes (gerado aqui: os arquivos do mdbtestdata nao tem licenca).
 # So Windows 64 bits com o Access Database Engine (ACE OLEDB). O arquivo gerado e versionado; rodar de novo so para
 # mudar o conteudo: pwsh -NoProfile -File scripts\make_test_mdb.ps1
 $ErrorActionPreference = 'Stop'

@@ -1,11 +1,14 @@
 #include "infra/ClausulasSql.h"
 
 #include "dominio/Formatacao.h"
+#include "infra/GravadorSqlite.h"
 
 #include <QByteArray>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QSet>
+#include <QSqlError>
 
 #include <algorithm>
 
@@ -18,8 +21,62 @@ namespace mdb2sql {
         constexpr qsizetype kMaxPrefixoErroDuckDb = 24;
         constexpr QLatin1Char kBarraInvertida(char(0x5C));
         constexpr QLatin1Char kQuebraLinha(char(0x0A));
+        constexpr char16_t kPrimeiraLetraAcentuada = 0x00C0; // Latin-1 Supplement
+        constexpr char16_t kUltimaLetraAcentuada = 0x017F;   // Latin Extended-A
+
+        // a -> "aAàáâã...": the letter with every case and accent, for a GLOB class.
+        const QHash<QChar, QString>& variantesPorLetra() {
+            static const QHash<QChar, QString> tabela = [] {
+                QHash<QChar, QString> t;
+                for (char16_t u = kPrimeiraLetraAcentuada; u <= kUltimaLetraAcentuada; ++u) {
+                    const QString base = normalizarTexto(QString(QChar(u)));
+                    if (base.size() == 1 && base.at(0).isLetter() && base.at(0).unicode() < 0x80) {
+                        t[base.at(0)].append(QChar(u));
+                    }
+                }
+                return t;
+            }();
+            return tabela;
+        }
+
+        // SQLite has no accent folding: "acao" becomes *[aAàá...][cCçć...][aAàá...][oOòó...]*.
+        QString padraoGlobSemAcento(const QString& palavraNormalizada) {
+            QString padrao = QStringLiteral("*");
+            for (const QChar ch : palavraNormalizada) {
+                if (ch.isLetter()) {
+                    padrao += QLatin1Char('[') + QString(ch) + QString(ch.toUpper()) +
+                              variantesPorLetra().value(ch) + QLatin1Char(']');
+                } else if (ch == QLatin1Char('*') || ch == QLatin1Char('?') ||
+                           ch == QLatin1Char('[')) {
+                    padrao += QLatin1Char('[') + QString(ch) + QLatin1Char(']');
+                } else {
+                    padrao += ch;
+                }
+            }
+            return padrao + QLatin1Char('*');
+        }
+
+        // The text of a cell as the grid shows it: true and false in a BOOLEAN, every decimal of a DECIMAL(p,s).
+        QString textoDaCelulaSqlite(const ColunaEsquema& col) {
+            const QString citada = citarIdentificadorSql(col.nome);
+            const QString texto = QStringLiteral("CAST(%1 AS TEXT)").arg(citada);
+            if (ehTipoBooleanoSqlite(col.tipo)) {
+                return QStringLiteral("CASE %1 WHEN 1 THEN 'true' WHEN 0 THEN 'false' ELSE %2 END").arg(citada, texto);
+            }
+            const int casas = casasDecimais(col.tipo);
+            return casas < 0 ? texto : textoDecimalSqlite(citada, casas);
+        }
 
     } // namespace
+
+    QString textoDecimalSqlite(const QString& colunaCitada, int casas) {
+        if (casas == 0) {
+            return QStringLiteral("CAST(%1 AS TEXT)").arg(colunaCitada);
+        }
+        return QStringLiteral("CASE typeof(%1) WHEN 'integer' THEN %1 || '.%2' WHEN 'real' THEN CASE WHEN round(%1, %3) = %1 "
+                              "THEN printf('%.*f', %3, %1) ELSE CAST(%1 AS TEXT) END ELSE %1 END")
+            .arg(colunaCitada, QString(casas, QLatin1Char('0')), QString::number(casas));
+    }
 
     int limitarTamanhoPagina(int valor, int padrao) {
         if (valor <= 0) {
@@ -48,12 +105,12 @@ namespace mdb2sql {
             colunasValidas.insert(col.nome);
         }
         if (!req.colunaOrdem.isEmpty() && !colunasValidas.contains(req.colunaOrdem)) {
-            erroOut = QStringLiteral("Coluna de ordenacao invalida: %1").arg(req.colunaOrdem);
+            erroOut = QStringLiteral("Coluna de ordenação inválida: %1").arg(req.colunaOrdem);
             return false;
         }
         for (const FiltroValor& filtro : req.filtros) {
             if (!colunasValidas.contains(filtro.coluna)) {
-                erroOut = QStringLiteral("Coluna de filtro invalida: %1").arg(filtro.coluna);
+                erroOut = QStringLiteral("Coluna de filtro inválida: %1").arg(filtro.coluna);
                 return false;
             }
         }
@@ -83,26 +140,44 @@ namespace mdb2sql {
             }
         }
 
+        // The rule of every stack: one cell holds all the words, in any order, without case or accents.
         const QStringList palavras =
-            req.busca.trimmed().split(QStringLiteral(" "), Qt::SkipEmptyParts);
+            req.busca.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
         if (!palavras.isEmpty() && !esquema.isEmpty()) {
-            const QString escapeStr(kBarraInvertida);
-            const QString tmplCol =
+            // SQLite: LIKE settles the ASCII cells; only a cell with other letters pays for the GLOB classes.
+            const QString modelo =
                 dialetoDuckDb
-                    ? QStringLiteral("(UPPER(typeof(%1)) != 'BLOB' AND COALESCE(CAST(%1 AS VARCHAR), "
-                                     "'') ILIKE ? ESCAPE '%2')")
-                    : QStringLiteral("(typeof(%1) != 'blob' AND COALESCE(CAST(%1 AS TEXT), '') "
-                                     "LIKE ? ESCAPE '%2')");
-            for (const QString& palavra : palavras) {
-                QStringList porColuna;
-                const QString padrao = QStringLiteral("%%1%").arg(escaparPadraoLike(palavra));
-                for (const ColunaEsquema& col : esquema) {
-                    porColuna.append(tmplCol.arg(citarIdentificadorSql(col.nome), escapeStr));
-                    out.parametros.append(padrao);
+                    ? QStringLiteral("contains(lower(strip_accents(CAST(%1 AS VARCHAR))), "
+                                     "lower(strip_accents(?)))")
+                    : QStringLiteral("((%1) LIKE ? ESCAPE '%2' OR ((%1) GLOB '*[^ -~]*' AND (%1) GLOB ?))");
+            QStringList celulas;
+            for (const ColunaEsquema& col : esquema) {
+                const QString citada = citarIdentificadorSql(col.nome);
+                if (dialetoDuckDb && col.tipo.compare(QLatin1StringView("BLOB"),
+                                                      Qt::CaseInsensitive) == 0) {
+                    continue;
                 }
-                condicoes.append(
-                    QStringLiteral("(%1)").arg(porColuna.join(QStringLiteral(" OR "))));
+                QStringList partes;
+                if (!dialetoDuckDb) {
+                    partes.append(QStringLiteral("typeof(%1) != 'blob'").arg(citada));
+                }
+                for (const QString& palavra : palavras) {
+                    partes.append(dialetoDuckDb ? modelo.arg(citada)
+                                                : modelo.arg(textoDaCelulaSqlite(col), QString(kBarraInvertida)));
+                    if (dialetoDuckDb) {
+                        out.parametros.append(palavra);
+                    } else {
+                        const QString normal = normalizarTexto(palavra);
+                        out.parametros.append(QLatin1Char('%') + escaparPadraoLike(normal) +
+                                              QLatin1Char('%'));
+                        out.parametros.append(padraoGlobSemAcento(normal));
+                    }
+                }
+                celulas.append(QStringLiteral("(%1)").arg(partes.join(QStringLiteral(" AND "))));
             }
+            condicoes.append(celulas.isEmpty()
+                                 ? QStringLiteral("1 = 0")
+                                 : QStringLiteral("(%1)").arg(celulas.join(QStringLiteral(" OR "))));
         }
 
         out.whereSql = condicoes.isEmpty()
@@ -145,6 +220,10 @@ namespace mdb2sql {
             return FormatoArquivoBanco::Sqlite;
         }
         return FormatoArquivoBanco::Desconhecido;
+    }
+
+    QString textoDoErro(const QSqlError& erro) {
+        return resumirErroMotor(erro.databaseText().isEmpty() ? erro.text() : erro.databaseText());
     }
 
     QString resumirErroMotor(const QString& mensagem) {

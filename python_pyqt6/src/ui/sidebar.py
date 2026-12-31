@@ -61,6 +61,7 @@ class Sidebar:
         # os titulos descrevem a lista para o leitor de tela (Table Rows), como o aria-describedby do Go e do Rust
         self._t(lambda text: self.table_list.setAccessibleDescription(f"{text} {tr('tables.column_rows')}"), "tables.column_table")
         self.table_list.header().setFixedHeight(theme.HEADER_H)
+        self.table_list.headerItem().setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)  # como os numeros
         self.table_list.setRootIsDecorated(False)
         self.table_list.setAlternatingRowColors(True)  # listras como a grade e as outras 3 (revisao 07/12)
         self.table_list.setUniformRowHeights(True)

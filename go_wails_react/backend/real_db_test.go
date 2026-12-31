@@ -62,7 +62,7 @@ func TestRealDB_OpenAllFormats(t *testing.T) {
 	skipShort(t)
 	dir, bases := realDBDir(t), realDBBases()
 	if len(bases) == 0 {
-		t.Skip("MDB2SQL_TEST_DB_BASES not set")
+		t.Fatal("MDB2SQL_TEST_DB_DIR is set: also set MDB2SQL_TEST_DB_BASES (file names without .accdb, separated by commas)")
 	}
 	bigTable, keyCol, numCol, textCol := os.Getenv("MDB2SQL_TEST_BIG_TABLE"), os.Getenv("MDB2SQL_TEST_KEY_COL"), os.Getenv("MDB2SQL_TEST_NUM_COL"), os.Getenv("MDB2SQL_TEST_TEXT_COL")
 	for _, base := range bases {
@@ -229,7 +229,7 @@ func TestRealDB_NwindCurrencyIsNumeric(t *testing.T) {
 		}
 		duck := queryText(t, m, `SELECT count(*), round(sum(UnitPrice), 2), (SELECT string_agg(CAST(UnitPrice AS VARCHAR), ',')
 			FROM (SELECT UnitPrice FROM Products ORDER BY UnitPrice DESC LIMIT 3)) FROM Products WHERE UnitPrice > 20`)
-		if g := strings.Join(duck[0], "|"); g != "37|1695.11|263.5,123.79,97.0" {
+		if g := strings.Join(duck[0], "|"); g != "37|1695.11|263.5000,123.7900,97.0000" { // Currency reads as DECIMAL(19,4) since 1.5.1
 			t.Errorf("%s, SQL tab: %s", what, g)
 		}
 		t.Logf("%s: sqlite %s; SQL tab %s", what, got, strings.Join(duck[0], "|"))
@@ -263,7 +263,7 @@ func TestRealDB_ExportRoundTrip(t *testing.T) {
 	skipShort(t)
 	dir, bases := realDBDir(t), realDBBases()
 	if len(bases) == 0 {
-		t.Skip("MDB2SQL_TEST_DB_BASES not set")
+		t.Fatal("MDB2SQL_TEST_DB_DIR is set: also set MDB2SQL_TEST_DB_BASES (file names without .accdb, separated by commas)")
 	}
 	m := NewDBManager()
 	defer m.Close()

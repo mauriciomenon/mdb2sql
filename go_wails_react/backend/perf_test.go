@@ -30,7 +30,7 @@ func TestPerfAccessOpen(t *testing.T) {
 	}
 	dir, bases := realDBDir(t), realDBBases()
 	if len(bases) == 0 {
-		t.Skip("MDB2SQL_TEST_DB_BASES not set")
+		t.Fatal("MDB2SQL_TEST_DB_DIR is set: also set MDB2SQL_TEST_DB_BASES (file names without .accdb, separated by commas)")
 	}
 	readers, noProgress := []string{"mdbtools"}, func(int, int, string) {}
 	if odbcInstalled() {

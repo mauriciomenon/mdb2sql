@@ -147,6 +147,29 @@ def test_export_database_keeps_tables_and_rows(manager: DBManager, tmp_path: Pat
         assert "export_db" not in {row[0] for row in cursor.execute("SHOW DATABASES").fetchall()}
 
 
+def test_sqlite_big_integers_stay_numbers_when_they_fit(tmp_path: Path) -> None:
+    # sum() de inteiros da HUGEINT: ia sempre como TEXT e no SQLite "3" > "100". O que passa de 64 bits para a gravacao,
+    # que recomeca com a escolha: o maior valor aceito ou o texto exato (dono 28/12)
+    src, out = tmp_path / "big.duckdb", tmp_path / "big.sqlite"
+    with duckdb.connect(str(src)) as conn:
+        conn.execute("CREATE TABLE t (h HUGEINT, u UBIGINT, big HUGEINT)")
+        conn.execute("INSERT INTO t VALUES (100, 9223372036854775807, 9223372036854775809), (20, 1, 2), (3, NULL, NULL)")
+    with DBManager(str(src)) as manager:
+        with pytest.raises(export.WideIntegers) as asked:
+            export_database(manager, out, _noop)
+        assert asked.value.columns == [("t", "big", 1, 9223372036854775809)]
+        assert [p.name for p in tmp_path.iterdir()] == ["big.duckdb"]
+        for wide, kind, saved in (("limit", "INTEGER", 2**63 - 1), ("text", "TEXT", "9223372036854775809")):
+            export_database(manager, out, _noop, wide=wide)
+            lite = sqlite3.connect(out)
+            try:
+                assert [r[2] for r in lite.execute("PRAGMA table_info(t)")] == ["INTEGER", "INTEGER", kind]
+                assert lite.execute("SELECT h FROM t ORDER BY h").fetchall() == [(3,), (20,), (100,)]
+                assert lite.execute("SELECT u, big FROM t WHERE h = 100").fetchone() == (2**63 - 1, saved)
+            finally:
+                lite.close()
+
+
 def test_export_database_xlsx_one_sheet_per_table_and_split(manager: DBManager, tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(export, "MAX_SHEET_ROWS", 2)  # 3 linhas de people viram 2 abas
     out = tmp_path / "all.xlsx"
@@ -330,7 +353,7 @@ def _previous(path: Path) -> Path:
 
 
 def test_failed_or_cancelled_export_keeps_previous_file(manager: DBManager, tmp_path: Path) -> None:
-    # auditoria externa item 1: erro ou cancelamento nao pode apagar o arquivo que ja existia com esse nome
+    # auditoria item 1: erro ou cancelamento nao pode apagar o arquivo que ja existia com esse nome
     cancel = threading.Event()
     cancel.set()
     for suffix in (".duckdb", ".sqlite", ".xlsx"):
@@ -353,7 +376,7 @@ def test_failed_or_cancelled_export_keeps_previous_file(manager: DBManager, tmp_
 
 
 def test_cancel_during_last_table_or_chunk_is_a_cancel(manager: DBManager, tmp_path: Path) -> None:
-    # auditoria externa item 9: Cancelar durante a ultima tabela terminava como sucesso
+    # auditoria item 9: Cancelar durante a ultima tabela terminava como sucesso
     for suffix in (".duckdb", ".sqlite", ".xlsx"):
         cancel = threading.Event()
         out = _previous(tmp_path / f"last{suffix}")
@@ -376,11 +399,11 @@ def test_cancel_during_last_table_or_chunk_is_a_cancel(manager: DBManager, tmp_p
 def test_schema_exports_use_the_screen_titles(manager: DBManager, tmp_path: Path) -> None:
     # esquema da tabela (como a aba Esquema) e do banco inteiro, na ordem da lista de tabelas e das colunas
     out = tmp_path / "people_schema.csv"
-    query, params = export.table_schema_query("people")
+    query, params = export.schema_export_query(manager, ["people"], by_table=False)
     export_result(manager, query, "people_schema", out, _noop, params=params)
     assert out.read_text(encoding="utf-8-sig").splitlines() == [
         "Column,Type,Nullable", "id,INTEGER,No", "name,VARCHAR,Yes", "score,DOUBLE,Yes"]
-    query, params = export.database_schema_query(manager.list_tables())
+    query, params = export.schema_export_query(manager, manager.list_tables())
     assert [tuple(r.values()) for r in manager.fetch_rows(query, params)] == [
         ("empty_table", "code", "INTEGER", "Yes"), ("empty_table", "label", "VARCHAR", "Yes"),
         ("people", "id", "INTEGER", "No"), ("people", "name", "VARCHAR", "Yes"), ("people", "score", "DOUBLE", "Yes")]

@@ -106,7 +106,7 @@ function mount(lang, more = {}) {
         GetRowCount: async (_t, _f, search) => (search ? 1234567 : 2000000),
         GetTableSchema: async () => [{ name: 'ID', type: 'INTEGER', null: 'NO' }, { name: 'NAME', type: 'TEXT', null: 'YES' }],
         GetBootstrap: async () => ({ language: lang, searchScope: 'table' }),
-        GetAppInfo: async () => ({ version: '1.5.9', commit: '0123456789abcdef0123456789abcdef01234567', go: '1.26.11', wails: '2.13.0', duckdb: 'v2.0.0' }),
+        GetAppInfo: async () => ({ version: '1.2.3', commit: '0123456789abcdef0123456789abcdef01234567', go: '1.26.11', wails: '2.13.0', duckdb: 'v2.0.0' }),
         ...more,
       },
     },
@@ -131,6 +131,8 @@ function pick(button, ...path) {
 
 const dialog = (name) => screen.findByRole('dialog', { name });
 
+const WIDE_COLUMNS = Array(7).fill({ table: 'medidores', column: 'acumulado', count: 2, value: '-170141183460469231731687303715884105728', limit: '-9223372036854775808' });
+
 describe('dialog layout in Edge', () => {
   afterEach(cleanup);
 
@@ -146,6 +148,25 @@ describe('dialog layout in Edge', () => {
     const found = problems(await dialog(t('exportAsk.title')));
     await page.viewport(1280, 800);
     expect(found).toEqual([]);
+  });
+
+  // owner 28/12: the question about integers beyond SQLite's 64 bits, 7 columns (5 listed), each "value → limit" on one line
+  it.each(LANGS.flatMap((l) => [[l, 1280], [l, 720]]))('the question about integers beyond the SQLite limit (%s, %i px)', async (lang, width) => {
+    const t = (key, ...args) => translate(lang, key, ...args);
+    await page.viewport(width, 800);
+    let wide;
+    window.runtime = { EventsOn: (name, cb) => (name === 'wide-ask' && (wide = cb), () => {}) };
+    mount(lang);
+    await open(t);
+    act(() => {
+      wide(WIDE_COLUMNS);
+    });
+    const box = await dialog(t('wide.title'));
+    const p = box.querySelector('p');
+    const seen = [problems(box), Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight)), document.activeElement.querySelector('.sized > span').textContent];
+    delete window.runtime;
+    await page.viewport(1280, 800);
+    expect(seen).toEqual([[], 13, t('wide.limit')]); // the sentence, the blank line, 5 x 2 lines and "2 more"
   });
 
   it('About, Columns, the two Preferences, the progress window and the questions on exit', async () => {
@@ -187,8 +208,8 @@ describe('dialog layout in Edge', () => {
   // 16h30 the two questions on exit too (they were without the strip and the title); the dialog rules of problems() hold
   it.each(['light', 'dark'])('draws every dialog with the title strip of a window, the exit questions too (%s)', async (theme) => {
     const t = (key, ...args) => translate('en', key, ...args);
-    let finish, replace;
-    window.runtime = { EventsOn: (name, cb) => (name === 'replace-ask' && (replace = cb), () => {}) };
+    let finish, replace, wide;
+    window.runtime = { EventsOn: (name, cb) => (name === 'replace-ask' ? (replace = cb) : name === 'wide-ask' && (wide = cb), () => {}) };
     const display = { text: 'X11 unavailable; using Wayland.', missing: 'X server not set (DISPLAY)', distro: 'Debian', command: 'sudo apt install xwayland', help: 'https://x' };
     mount('en', {
       GetBootstrap: async () => ({ language: 'en', searchScope: 'table', theme, display }),
@@ -230,6 +251,11 @@ describe('dialog layout in Edge', () => {
       replace(t('exportAsk.title'), 'query.csv already exists. Replace it?'); // Go waits for the answer: no promise to act
     });
     await check(await dialog(t('exportAsk.title')), 'replace question');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    act(() => {
+      wide(WIDE_COLUMNS);
+    });
+    await check(await dialog(t('wide.title')), 'integers beyond the SQLite limit');
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     fireEvent.change(screen.getByLabelText(t('search.label')), { target: { value: '1' } });
@@ -345,8 +371,8 @@ describe('dialog layout in Edge', () => {
     // the varredura of 01/12: at 720 the Save of the result actions went past the right edge and the tab scrolled sideways
     const right = Math.max(...[...document.querySelectorAll('.terms-actions button')].map((b) => b.getBoundingClientRect().right));
     const sideways = terms.scrollWidth > terms.clientWidth || right > terms.getBoundingClientRect().right + 0.5;
-    // 1.5.0: the label is one line at 1264 (owner 16/12 14h: in its 29 px box) and, when it wraps in a narrow window, stays above the box
-    const label = document.querySelector('.terms-label').getBoundingClientRect();
+    // the pair of the line over the box (owner 29/12: no label before it) is 29 px high and above the box
+    const label = document.querySelector('.terms-head .tabs').getBoundingClientRect();
     const labelBad = label.bottom > document.querySelector('.terms-text').getBoundingClientRect().top + 0.5 || (width === 1264 && label.height > 29.5);
     await page.viewport(1280, 800);
     expect([below.filter((d) => d > 0.5), sideways, labelBad]).toEqual([[], false, false]);
@@ -393,11 +419,10 @@ describe('dialog layout in Edge', () => {
     const muted = ['.terms-help', '.terms-rules'].map((s) => getComputedStyle(document.querySelector(s)).color);
     const hit = document.elementFromPoint(rules.left + 10, rules.top + 10) === document.querySelector('.terms-text');
     const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), help.right <= head.right, box.top >= head.bottom, rules.left > box.left && rules.top > box.top, hit, muted];
-    // owner 16/12 14h: the label in a field box as high as the pair (its border, the 14 px text in normal weight); the ?
+    // owner 29/12: the pair starts the line, at the left edge of the box (14 px text); owner 16/12 14h: the ?
     // a 19 px circle (1lh), muted, in the thin mark color under the mouse; 14h10: the two blocks side by side, one width
-    const [label, circle, first, second] = ['.terms-label', '.terms-how svg', '.terms-rule', '.terms-mode + .terms-mode > .terms-rule'].map((s) => document.querySelector(s).getBoundingClientRect());
-    const ls = getComputedStyle(document.querySelector('.terms-label'));
-    const look = [Math.round(label.height), Math.round(pair.height), ls.borderTopColor, ls.fontSize, getComputedStyle(document.querySelector('.terms-rules')).fontWeight, Math.round(circle.width), Math.round(circle.height), ls.backgroundColor, getComputedStyle(document.querySelector('.terms-rule')).borderTopColor]; // owner 17/12: the label only the border, no background; no frame around a mode
+    const [circle, first, second] = ['.terms-how svg', '.terms-rule', '.terms-mode + .terms-mode > .terms-rule'].map((s) => document.querySelector(s).getBoundingClientRect());
+    const look = [Math.round(pair.height), Math.round(pair.left - box.left), getComputedStyle(document.querySelector('.terms-head .tabs button')).fontSize, getComputedStyle(document.querySelector('.terms-rules')).fontWeight, Math.round(circle.width), Math.round(circle.height), getComputedStyle(document.querySelector('.terms-rule')).borderTopColor]; // owner 17/12: the label only the border, no background; no frame around a mode
     // owner 16/12 ~14h58, the spacing of the theme: the padding of the fields (4 and 12 px) inside each frame and from the box
     // to the frames, 12 px between the example columns, 8 px between the frames, 3 examples a mode (owner 17/12, 10 parts); nothing cut at
     // 1264 in the 3 languages (inside the border and the 12 px padding); at 720 only the frame of the chosen mode, whole in
@@ -428,7 +453,7 @@ describe('dialog layout in Edge', () => {
     const found = problems(await dialog(t('terms.how')));
     await page.viewport(1280, 800);
     const fit = !alone ? [true, true, 8, false] : [true, true, width === 720];
-    expect([shape, found, look, sides, hovered]).toEqual([[width > 720, 0, true, true, true, true, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)']], [], [29, 29, 'rgb(134, 144, 160)', '14px', '400', 19, 19, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'], [...fit, [13, 4, 12, 12], 10, true, false], 'rgb(26, 95, 180)']);
+    expect([shape, found, look, sides, hovered]).toEqual([[width > 720 || lang === 'en', 0, true, true, true, true, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)']], [], [29, 0, '14px', '400', 19, 19, 'rgba(0, 0, 0, 0)'], [...fit, [13, 4, 12, 12], 10, true, false], 'rgb(26, 95, 180)']);
   });
 
   // owner 16/12 (request 100): the way back to the All tables list sits inside the search box at the right, left of its
@@ -444,7 +469,7 @@ describe('dialog layout in Edge', () => {
     fireEvent.click(await screen.findByRole('button', { name: t('hits.item', 'RANGER_SOACCU', 1) }));
     const back = await screen.findByRole('button', { name: t('search.back') });
     const [b, s, icon] = [back, search, back.querySelector('svg')].map((e) => e.getBoundingClientRect());
-    // the arrow (the svg) on the same pixel; the click area 18 x 18 px (cubic PR 35: it was the 10 px arrow)
+    // the arrow (the svg) on the same pixel; the click area 18 x 18 px (PR 35: it was the 10 px arrow)
     expect([Math.round(s.right - icon.right), Math.round(b.top + b.height / 2 - (s.top + s.height / 2)), Math.round(icon.width), [Math.round(b.width), Math.round(b.height)], getComputedStyle(back).color]).toEqual([22, 0, 10, [18, 18], 'rgb(93, 103, 120)']);
     fireEvent.click(back);
     expect(await screen.findByRole('button', { name: t('hits.item', 'RANGER_SOACCU', 1) })).toBeTruthy();
@@ -480,7 +505,7 @@ describe('dialog layout in Edge', () => {
   });
 
   // 1.5.3: the found list keeps 220 px with tables found, with none and in a 720 px window, as Python, Rust and Zig (it was
-  // the width of the names up to 35%: 144 px at 720, collapsed with no table found; cubic 4907307733)
+  // the width of the names up to 35%: 144 px at 720, collapsed with no table found)
   it('keeps the found list of the Advanced Search 220 px wide with and without tables found', async () => {
     const t = (key, ...args) => translate('en', key, ...args);
     const found = { terms: ['A'], repeated: 0, hits: [{ term: 'A', table: 'RANGER_SOACCU', rows: 1 }], tables: [{ table: 'RANGER_SOACCU', rows: 1 }], notFound: [] };
@@ -582,7 +607,7 @@ describe('dialog layout in Edge', () => {
     await page.viewport(1280, 800);
   });
 
-  // 1.5.3 (cubic, PR 34): the status bar menu measured inside the window like the other context menus (it kept a fixed
+  // 1.5.3 (PR 34): the status bar menu measured inside the window like the other context menus (it kept a fixed
   // 220 px margin, wider than its 150 px box, and opened far from a click near the right edge)
   it('opens the status bar menu above a click near the right edge, 4 px from that edge', async () => {
     const t = (key, ...args) => translate('en', key, ...args);
@@ -605,7 +630,7 @@ describe('dialog layout in Edge', () => {
     expect([['Current table', 'All tables', 'Rows', 'Columns', 'Next page', 'Show the log'].filter((n) => !seen.includes(n)), rings]).toEqual([[], new Set([1])]);
   });
 
-  // cubic 4906793605 (PR 32, Tauri): the window has no minimum size; the 580 px exit question stays inside a 560 px one
+  // PR 32, Tauri: the window has no minimum size; the 580 px exit question stays inside a 560 px one
   it('keeps the exit question inside a narrow window', async () => {
     const t = (key, ...args) => translate('en', key, ...args);
     await page.viewport(560, 800);
@@ -655,14 +680,14 @@ describe('dialog layout in Edge', () => {
     delete window.runtime;
     const width = Math.round(box.getBoundingClientRect().width);
     expect([sizes.size, width >= 502 && width <= 682]).toEqual([1, true]);
-    expect(widestText(['iiiiiiii', 'MMMM'])).toBe('MMMM'); // in pixels, not letters (cubic, PR 36)
+    expect(widestText(['iiiiiiii', 'MMMM'])).toBe('MMMM'); // in pixels, not letters (PR 36)
   });
 
   // owner 17/12 ("tudo pelo Rust"; rows 5, 13, 15, 16 and 24 of the differences), the numbers of Rust in Edge on these pages
   // (1280 x 800 and 720 x 800 windows): the label and Exact | Contains with the 10 px sides; the text boxes (SQL too) with the padding of
   // the fields; the mode line breaks only between its items; at 704 px no scroll bar; How the search compares 640 px inside
   // its edges, the table cells 3 x 10, 8 px around the table and the list, 16 to Close; the Preferences tabs 30 px
-  it.each([['pt-BR', 1264, [156, 126], 682], ['es', 704, [162, 139], 672]])('lays out the Advanced Search, How the search compares and the Preferences tabs as Rust (%s, %i px)', async (lang, width, head, howWidth) => {
+  it.each([['pt-BR', 1264, 126, 682], ['es', 704, 139, 672]])('lays out the Advanced Search, How the search compares and the Preferences tabs as Rust (%s, %i px)', async (lang, width, head, howWidth) => {
     const t = (key, ...args) => translate(lang, key, ...args);
     await page.viewport(width, 761);
     mount(lang);
@@ -671,10 +696,10 @@ describe('dialog layout in Edge', () => {
     fireEvent.click(screen.getByRole('tab', { name: t('tab.sql') }));
     const sqlPad = getComputedStyle(document.querySelector('.sql-bar textarea')).padding;
     fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
-    const [tab, box, label, pair] =['.terms', '.terms-box', '.terms-label', '.terms-head .tabs'].map((s) => document.querySelector(s));
+    const [tab, box, pair] = ['.terms', '.terms-box', '.terms-head .tabs'].map((s) => document.querySelector(s));
     const items = [...document.querySelectorAll('.terms-bar .info > span')];
     const terms = [
-      [label, pair].map((e) => Math.round(e.getBoundingClientRect().width)),
+      Math.round(pair.getBoundingClientRect().width),
       [...['.terms-text', '.terms-missing textarea'].map((s) => getComputedStyle(document.querySelector(s)).padding), sqlPad],
       items.map((s, i) => s.getClientRects().length === 1 && s.textContent.endsWith('·') === i < items.length - 1),
       [tab.scrollHeight <= tab.clientHeight, tab.clientWidth === Math.round(box.getBoundingClientRect().width)],

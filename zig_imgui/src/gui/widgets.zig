@@ -278,19 +278,6 @@ pub fn chevron(dl: *ig.ImDrawList, min: ig.ImVec2, max: ig.ImVec2, up: bool, col
     ig.ImDrawList_PathStroke(dl, col, px(1.25), 0);
 }
 
-// Texto numa caixa so de leitura, da altura dos controles (dono 16/12 ~14h: o rotulo "Termos para pesquisa", da altura
-// do par Exato | Contem ao lado): a borda de controle das caixas de texto e o texto onde o de uma caixa fica; dono 17/12:
-// so a borda, no fundo da aba (sem o fundo das caixas: nao e botao)
-pub fn labelBox(s: [:0]const u8) void {
-    const st = ig.igGetStyle();
-    const at = ig.igGetCursorScreenPos();
-    const max: ig.ImVec2 = .{ .x = at.x + textWidth(s) + 2 * st.*.FramePadding.x, .y = at.y + ig.igGetFrameHeight() };
-    ig.igDummy(.{ .x = max.x - at.x, .y = max.y - at.y });
-    const dl = ig.igGetWindowDrawList();
-    ig.ImDrawList_AddRect(dl, at, max, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);
-    ig.ImDrawList_AddText_Vec2(dl, .{ .x = at.x + st.*.FramePadding.x, .y = at.y + st.*.FramePadding.y }, ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1), s.ptr, s.ptr + s.len);
-}
-
 // Icone desenhado, sem moldura (dono 16/12: o ? da Pesquisa Avancada e a seta de voltar da busca): `figure` o faz no meio
 // do botao de `w` px de largura, na cor apagada da dica (sob o mouse ou com o foco no traco fino `mark`, como as outras 3).
 // O Tab chega nele (EnableNav) e Enter ou Espaco o aciona; a dica e `tip`. `rest`: a cor fora do mouse e do foco no
@@ -429,7 +416,7 @@ fn menuEntry(label: [*:0]const u8, shortcut: ?[*:0]const u8, kind: u2, enabled: 
     const end = ig.igFindRenderedTextEnd(label, null);
     // a largura da linha (texto, vao e atalho ou seta) e a do menu do Tauri: a caixa e a da maior linha. O item do
     // ImGui pede a soma das colunas dele, que sai. A janela e pega antes do BeginMenu: com o submenu aberto ele ja e a
-    // janela atual (cubic 4906793657)
+    // janela atual
     const tail: f32 = if (shortcut) |s| ig.igCalcTextSize(s, null, false, -1).x else if (sub) px(12.05) else 0;
     const row_end = x + ig.igCalcTextSize(label, end, false, -1).x + if (tail > 0) px(menu_gap) + tail else 0;
     const win = shim_current_window();
@@ -569,7 +556,7 @@ pub var dialog_x: ?[2]dbm.screen.Rect = null; // a tinta do x e a area de clique
 // spec_x_prefs (dono 16/12, a amostra aprovada do questionario 108): o ✕ (U+2715, da fonte de simbolos juntada a da
 // interface: main.symbol_glyphs) na letra do texto, a tinta a 10 px da borda de dentro da direita e o meio dela 16 px
 // abaixo da borda de cima (o meio da faixa); o clique com 24 px de altura e 8 px dos lados da tinta, como o padding do
-// botao do Rust (robo do PR 34)
+// botao do Rust (PR 34)
 const x_glyph = "\u{2715}";
 const dialog_x_pad: f32 = 8;
 pub const dialog_x_right: f32 = 10;

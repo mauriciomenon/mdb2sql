@@ -99,6 +99,12 @@ namespace mdb2sql {
                                            const TokenCancelamento& token = {},
                                            const CallbackProgressoExportacao& progresso = {},
                                            QString* erro = nullptr);
+    // Writes every table and view of any engine into a new SQLite file with declared types.
+    [[nodiscard]] bool gravarBancoEmSqlite(IMotorBanco& motor, const QString& destino,
+                                           const TokenCancelamento& token = {},
+                                           const CallbackProgressoExportacao& progresso = {},
+                                           QString* erro = nullptr);
+
     [[nodiscard]] bool exportarBancoSqlite(IMotorBanco& motor, const QString& destino,
                                            const TokenCancelamento& token = {},
                                            const CallbackProgressoExportacao& progresso = {},

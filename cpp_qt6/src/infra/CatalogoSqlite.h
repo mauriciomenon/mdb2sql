@@ -14,8 +14,12 @@
 #include <optional>
 
 class QSqlQuery;
+class QSqlRecord;
 
 namespace mdb2sql {
+
+    // Version of the SQLite library in use; empty without the Qt driver.
+    [[nodiscard]] QString versaoSqlite();
 
     class CatalogoSqlite final : public IMotorBanco {
     public:
@@ -38,7 +42,7 @@ namespace mdb2sql {
         // Counts rows of a single table or view. Broken views fail in isolation.
         [[nodiscard]] ResultadoContagem contarTabela(const QString& nome) override;
 
-        // Returns column metadata via pragma_table_info(?).
+        // Returns column metadata via pragma_table_xinfo(?).
         [[nodiscard]] std::optional<QList<ColunaEsquema>>
         esquemaTabela(const QString& nome) override;
 
@@ -70,6 +74,7 @@ namespace mdb2sql {
                                                 QList<ColunaEsquema>* esquemaOut = nullptr);
 
     private:
+        [[nodiscard]] QList<ColunaEsquema> colunasDaConsulta(const QSqlRecord& rec);
         [[nodiscard]] bool abrirConsultaComEsquema(const ConsultaPagina& consulta,
                                                    const QList<ColunaEsquema>& esquema,
                                                    QSqlQuery& outQuery, QStringList* colunasOut);

@@ -100,7 +100,7 @@ pub fn restoreApplied(app: *App) void {
     copyFilters(app.gpa, &app.filters, app.applied_filters.items);
     app.sort_col = app.applied_sort_col;
     app.sort_desc = app.applied_sort_desc;
-    // revisao 16/12 (OC-2, cubic 4950205935): Linhas volta a escolha das linhas da tela e a pagina e a da 1a linha delas
+    // revisao 16/12 (OC-2): Linhas volta a escolha das linhas da tela e a pagina e a da 1a linha delas
     // com as linhas que o proximo pedido usa (o limite novo com a pagina das linhas antigas pulava linhas)
     const back = dbm.screen.reloadFailed(app.shown_limit, app.shown_offset, app.fit_data);
     app.limit = back.limit;

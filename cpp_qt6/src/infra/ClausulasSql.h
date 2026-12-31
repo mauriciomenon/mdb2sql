@@ -7,6 +7,8 @@
 #include <QString>
 #include <QVariantList>
 
+class QSqlError;
+
 namespace mdb2sql {
 
     enum class FormatoArquivoBanco {
@@ -30,10 +32,16 @@ namespace mdb2sql {
                                              const QList<ColunaEsquema>& esquema, bool dialetoDuckDb,
                                              ClausulasTabela& out, QString& erroOut);
 
+    // SQL of the exact text of a DECIMAL(p,s) cell of SQLite: every declared decimal, and more when the value has more.
+    [[nodiscard]] QString textoDecimalSqlite(const QString& colunaCitada, int casas);
+
     // Inspects file magic bytes ("SQLite format 3\0", offset-8 "DUCK") and extension (.mdb/.accdb/.duckdb/.sqlite).
     [[nodiscard]] FormatoArquivoBanco detectarFormatoArquivoBanco(const QString& caminho);
 
     // Strips DuckDB "<Kind> Error: " prefix and "LINE 1: ..." pointer for status bar parity.
     [[nodiscard]] QString resumirErroMotor(const QString& mensagem);
+
+    // What SQLite said, without the "Unable to execute statement" the Qt driver adds to it.
+    [[nodiscard]] QString textoDoErro(const QSqlError& erro);
 
 } // namespace mdb2sql

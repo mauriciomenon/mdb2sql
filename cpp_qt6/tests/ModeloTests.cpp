@@ -1,5 +1,6 @@
 // QtTest suite for ModeloPaginaTabela, ModeloListaTabelas and multi-word proxy filter
 // verified with QAbstractItemModelTester.
+#include "dominio/Formatacao.h"
 #include "modelos/ModeloListaTabelas.h"
 #include "modelos/ModeloPaginaTabela.h"
 
@@ -14,6 +15,14 @@ class ModeloTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void singleDoAccessFicaComONumeroMaisCurto() {
+        QCOMPARE(mdb2sql::doubleDoSingle(0.1F), 0.1);
+        QCOMPARE(mdb2sql::doubleDoSingle(-3.14159F), -3.14159);
+        QCOMPARE(mdb2sql::doubleDoSingle(1.2345678F), 1.2345678); // 7 digits would change the value
+        QCOMPARE(mdb2sql::doubleDoSingle(16777216.0F), 16777216.0);
+        QCOMPARE(mdb2sql::doubleDoSingle(1e-20F), 1e-20);
+    }
+
     void modeloPaginaPassaModelTesterEFormataValores() {
         mdb2sql::ModeloPaginaTabela modelo;
         QAbstractItemModelTester tester(&modelo, QAbstractItemModelTester::FailureReportingMode::Fatal);
@@ -44,9 +53,10 @@ private slots:
         QCOMPARE(modelo.data(modelo.index(0, 1), Qt::DisplayRole).toString(), QString());
         QVERIFY(modelo.data(modelo.index(0, 1), mdb2sql::ModeloPaginaTabela::EhNuloRole).toBool());
 
-        // BLOB formatted safely
-        QCOMPARE(modelo.data(modelo.index(0, 2), Qt::DisplayRole).toString(),
-                 QStringLiteral("<BLOB 4 bytes>"));
+        // BLOB: readable text as it is, anything else in hexadecimal
+        QCOMPARE(modelo.data(modelo.index(0, 2), Qt::DisplayRole).toString(), QStringLiteral("abcd"));
+        QCOMPARE(mdb2sql::textoDeBytes(QByteArray("\x01\xab", 2)), QStringLiteral("01AB"));
+        QCOMPARE(mdb2sql::textoDeBytes(QByteArray("\xff", 1)), QStringLiteral("FF"));
 
         // Vertical header reflects offset (1-based)
         QCOMPARE(modelo.headerData(0, Qt::Vertical, Qt::DisplayRole).toString(),
@@ -117,7 +127,7 @@ private slots:
                      .data(mdb2sql::ModeloListaTabelas::NomeTabelaRole)
                      .toString(),
                  QStringLiteral("customers_main"));
-        QCOMPARE(modelo.data(modelo.index(2, 1), Qt::DisplayRole).toString(), QStringLiteral("!"));
+        QCOMPARE(modelo.data(modelo.index(2, 1), Qt::DisplayRole).toString(), QString());
         QCOMPARE(modelo.data(modelo.index(2, 1), Qt::ToolTipRole).toString(),
                  QStringLiteral("no such table: x"));
 

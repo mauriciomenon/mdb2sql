@@ -147,12 +147,10 @@ h2 {
   overflow-wrap: anywhere;
 }
 
-/* the sizes of the Zig version (owner 26/11; the font stays): buttons and fields 29 px high with the border; .read-field: a
-   text in the box of a field that takes no input (owner 16/12 14h: the label of the Advanced Search) */
+/* the sizes of the Zig version (owner 26/11; the font stays): buttons and fields 29 px high with the border */
 button,
 select,
-input,
-.read-field {
+input {
   font: inherit;
   line-height: 19px;
   color: inherit;
@@ -160,11 +158,6 @@ input,
   border: 1px solid var(--control-border);
   border-radius: 4px;
   padding: var(--field-pad-y) var(--field-pad-x);
-}
-
-/* owner 17/12: the read-only box only draws its border, on the background of the tab (it is no button) */
-.read-field {
-  background: none;
 }
 
 button {

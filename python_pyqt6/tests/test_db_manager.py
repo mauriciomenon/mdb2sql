@@ -184,7 +184,7 @@ def test_sqlite_without_casts_is_read_directly_without_views(tmp_path: Path) -> 
     # as tabelas internas do SQLite (sqlite_sequence do AUTOINCREMENT) ficam fora da lista e do esquema exportado
     import sqlite3
 
-    from backend.export import database_schema_query
+    from backend.export import schema_export_query
 
     db_file = tmp_path / "plain.sqlite"
     lite = sqlite3.connect(db_file)
@@ -199,17 +199,33 @@ def test_sqlite_without_casts_is_read_directly_without_views(tmp_path: Path) -> 
     try:
         assert _views(manager) == []
         assert manager.list_tables() == ["a", "b", "c"]
-        assert [row["Table"] for row in manager.fetch_rows(*database_schema_query(manager.list_tables()))] == ["a", "b", "b", "c"]
+        exported = manager.fetch_rows(*schema_export_query(manager, manager.list_tables()))
+        assert [tuple(row.values()) for row in exported] == [
+            ("a", "x", "REAL", "Yes"), ("b", "id", "INTEGER", "No"), ("b", "name", "TEXT", "Yes"), ("c", "n", "INTEGER", "Yes")]
         assert manager.query_table("b", keyed=True) == [{MARK_KEY: 1, "id": 1, "name": "Ana"},
                                                         {MARK_KEY: 2, "id": 2, "name": "Bruno"}]
-        # o NOT NULL do arquivo aparece (pela view todo campo saia como "aceita nulo"), como no Go e no Zig
-        assert manager.get_table_schema("b") == [{"column_name": "id", "column_type": "BIGINT", "null": "NO"},
-                                                 {"column_name": "name", "column_type": "VARCHAR", "null": "YES"}]
+        # o tipo e o NOT NULL do arquivo (o DuckDB da BIGINT e VARCHAR), como no C++ (dono 29/12)
+        assert manager.get_table_schema("b") == [{"column_name": "id", "column_type": "INTEGER", "null": "NO"},
+                                                 {"column_name": "name", "column_type": "TEXT", "null": "YES"}]
         assert {table: manager.table_columns()[table] for table in "ab"} == {"a": ["x"], "b": ["id", "name"]}
         assert manager.column_types()["a"] == {"x": "DOUBLE"}
         assert manager.search_tables("bruno") == [("b", 1)]
         assert manager.execute_query("SELECT count(*) AS n FROM b")[1] == [{"n": 2}]
         assert manager.table_counts() == {"a": 0, "b": 2, "c": 1}
+    finally:
+        manager.release()
+
+
+def test_schema_of_a_sqlite_file_follows_the_column_order(tmp_path: Path) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    names = [f"c{i}" for i in range(12)]  # a coluna 10 depois da 9, nao da 1
+    with closing(sqlite3.connect(tmp_path / "wide.sqlite")) as lite:
+        lite.execute(f"CREATE TABLE t ({', '.join(names)})")  # sem tipo declarado: vazio, como no arquivo
+    manager = DBManager(str(tmp_path / "wide.sqlite"))
+    try:
+        assert [tuple(c.values()) for c in manager.get_table_schema("t")] == [(name, "", "YES") for name in names]
     finally:
         manager.release()
 
@@ -223,7 +239,7 @@ def test_sqlite_with_a_cast_or_a_view_gets_one_view_per_table(tmp_path: Path) ->
     lite = sqlite3.connect(db_file)
     lite.execute("CREATE TABLE plain (id INTEGER)")
     lite.execute("INSERT INTO plain VALUES (7)")
-    lite.execute("CREATE TABLE money (price DECIMAL(19,4), ok BOOLEAN)")
+    lite.execute("CREATE TABLE money (price DECIMAL(19,4) NOT NULL, ok BOOLEAN)")
     lite.execute("INSERT INTO money VALUES ('12.3400', 1)")
     lite.execute("CREATE VIEW v AS SELECT id FROM plain")
     lite.commit()
@@ -234,6 +250,7 @@ def test_sqlite_with_a_cast_or_a_view_gets_one_view_per_table(tmp_path: Path) ->
         assert manager.list_tables() == ["money", "plain", "v"]
         assert manager.query_table("money") == [{"price": Decimal("12.3400"), "ok": True}]
         assert manager.column_types()["money"] == {"price": "DECIMAL(19,4)", "ok": "BOOLEAN"}
+        assert [tuple(c.values()) for c in manager.get_table_schema("money")] == [("price", "DECIMAL(19,4)", "NO"), ("ok", "BOOLEAN", "YES")]
         assert manager.table_columns() == {"money": ["price", "ok"], "plain": ["id"], "v": ["id"]}
         assert manager.query_table("v") == [{"id": 7}]
     finally:
@@ -256,10 +273,10 @@ def test_a_sqlite_view_over_a_dropped_table_does_not_stop_the_file(tmp_path: Pat
         assert (manager.query_table("boa"), manager.table_columns()) == ([{"id": 1}], {"boa": ["id"]})
         with pytest.raises(ValueError, match="no such table: main.apagada"):
             manager.query_table("quebrada")
-        # as pesquisas em todas as tabelas passam pela view quebrada e acham nas outras (cubic, PR 36)
+        # as pesquisas em todas as tabelas passam pela view quebrada e acham nas outras (PR 36)
         found = search_terms(manager, ["1"], False, manager.list_tables(), lambda *_: None)
         assert (manager.search_tables("1"), [table for table, _ in found["hits"]]) == ([("boa", 1)], ["boa"])
-        # a exportacao do arquivo inteiro para num erro, como nas outras 3 (o README diz; cubic, PR 36); aqui o do DuckDB
+        # a exportacao do arquivo inteiro para num erro, como nas outras 3 (o README diz; PR 36); aqui o do DuckDB
         for name in ("todas.xlsx", "todas.duckdb"):
             with pytest.raises(duckdb.CatalogException, match="quebrada does not exist"):
                 export_database(manager, tmp_path / name, lambda *_: None)
@@ -289,7 +306,7 @@ WRITES = ("CREATE TABLE made (a INT)", "CREATE TEMP TABLE made AS SELECT 1", "CR
           "EXPLAIN ANALYZE COPY people TO 'made.csv'", "explain analyse copy (select 1) to 'made2.csv'",
           "EXPLAIN (ANALYZE) COPY people TO 'made3.csv'", "EXPLAIN ANALYZE SELECT 1; SELECT 2",
           "EXPLAIN ANALYZE /* x */ COPY people TO 'made4.csv'", "EXPLAIN (FORMAT 'json') SELECT 1",
-          "EXPLAIN ANALYZE (FORMAT JSON) COPY people TO 'made5.csv'")  # cubic 1.5.1: o texto de dentro nao e comando
+          "EXPLAIN ANALYZE (FORMAT JSON) COPY people TO 'made5.csv'")  # 1.5.1: o texto de dentro nao e comando
 # o tipo e de leitura (EXPLAIN, PRAGMA), mas rodariam uma escrita: o motor recusa (transacao so de leitura)
 ENGINE_REFUSED = ("EXPLAIN ANALYZE CREATE TABLE made AS SELECT 1", "EXPLAIN ANALYZE DELETE FROM people",
                   "IMPORT DATABASE 'made'", "CREATE TABLE made AS PIVOT people ON name USING count(*)")

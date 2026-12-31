@@ -400,8 +400,9 @@ fn loadCsv(db: *Db, table: Table, csv_path: []const u8, sql: *std.ArrayList(u8))
             if (i > 0) try sql.appendSlice(gpa, ", ");
             try query.writeLiteral(sql, gpa, col.name);
             try sql.appendSlice(gpa, ": ");
-            // o hex do binario chega como texto e vira BLOB no REPLACE acima
-            try query.writeLiteral(sql, gpa, if (std.mem.eql(u8, col.ty, "BLOB")) "VARCHAR" else col.ty);
+            // o hex do binario chega como texto e vira BLOB no REPLACE acima; o Single, como o texto do mdb-export (0.1)
+            const blob = std.mem.eql(u8, col.ty, "BLOB");
+            try query.writeLiteral(sql, gpa, if (blob) "VARCHAR" else if (std.mem.eql(u8, col.ty, "FLOAT")) "DOUBLE" else col.ty);
         }
         try sql.appendSlice(gpa, "})");
         try sql.append(gpa, 0);
@@ -523,7 +524,18 @@ fn odbcFail(db: *Db, kind: i16, h: SQLHANDLE, what: []const u8) error{Failed} {
 }
 
 // Como cada tipo SQL do driver chega e vira coluna DuckDB
-const Fetch = enum { int, double, bit, text, binary };
+const Fetch = enum { int, double, single, bit, text, binary };
+
+// Single do Access (f32): o numero mais curto que da o mesmo f32 (0.1), nao ele alargado (0.10000000149011612)
+fn shortSingle(v: f32) f64 {
+    var buf: [32]u8 = undefined;
+    return std.fmt.parseFloat(f64, std.fmt.bufPrint(&buf, "{e}", .{v}) catch return v) catch v;
+}
+
+test "Access Single keeps its shortest number" {
+    try std.testing.expectEqual(@as(f64, 0.1), shortSingle(0.1));
+    try std.testing.expectEqual(@as(f64, -3.14159), shortSingle(-3.14159));
+}
 
 fn mapOdbcType(buf: []u8, sql_type: i16, size: usize, digits: i16) struct { []const u8, Fetch } {
     return switch (sql_type) {
@@ -532,7 +544,7 @@ fn mapOdbcType(buf: []u8, sql_type: i16, size: usize, digits: i16) struct { []co
         -6 => .{ "UTINYINT", .int }, // SQL_TINYINT (Byte do Access, 0-255)
         -5 => .{ "BIGINT", .int }, // SQL_BIGINT
         -7 => .{ "BOOLEAN", .bit }, // SQL_BIT
-        7 => .{ "FLOAT", .double }, // SQL_REAL
+        7 => .{ "FLOAT", .single }, // SQL_REAL
         6, 8 => .{ "DOUBLE", .double }, // SQL_FLOAT, SQL_DOUBLE
         2, 3 => blk: { // SQL_NUMERIC, SQL_DECIMAL (Currency e Numeric(19,4)): texto exato evita perda de double
             const ty = numericType(buf, size, @intCast(@max(digits, 0)));
@@ -730,10 +742,10 @@ fn copyTable(db: *Db, stmt: SQLHANDLE, name: []const u8, wide: *std.ArrayList(u1
                     if (!ok(SQLGetData(stmt, col, SQL_C_SBIGINT, &v, 8, &ind))) return odbcFail(db, H_STMT, stmt, name);
                     break :blk if (ind == SQL_NULL_DATA) c.duckdb_append_null(app) else c.duckdb_append_int64(app, v);
                 },
-                .double => blk: {
+                .double, .single => blk: {
                     var v: f64 = 0;
                     if (!ok(SQLGetData(stmt, col, SQL_C_DOUBLE, &v, 8, &ind))) return odbcFail(db, H_STMT, stmt, name);
-                    break :blk if (ind == SQL_NULL_DATA) c.duckdb_append_null(app) else c.duckdb_append_double(app, v);
+                    break :blk if (ind == SQL_NULL_DATA) c.duckdb_append_null(app) else c.duckdb_append_double(app, if (f == .single) shortSingle(@floatCast(v)) else v);
                 },
                 .bit => blk: {
                     var v: u8 = 0;
@@ -997,11 +1009,19 @@ test "versioned .mdb through mdbtools becomes a SQLite file with types and NULLs
     try Io.Dir.cwd().deleteFile(t.io, out.slice());
 }
 
+// Parte opcional da conferencia com um Access real: sem a variavel ela nao roda, e o teste diz isso
+fn optionalEnv(name: []const u8) ?[]u8 {
+    return std.testing.environ.getAlloc(std.testing.allocator, name) catch {
+        std.debug.print("\nnao conferido: {s} nao definida\n", .{name});
+        return null;
+    };
+}
+
 // Com MDB2SQL_TEST_OUT (pasta): exporta o banco convertido para .duckdb, .sqlite e .xlsx e confere as
 // contagens de todas as tabelas reabrindo o .duckdb e o .sqlite (o .xlsx e conferido fora, com openpyxl)
 fn exportAndCompare(db: *Db, total: u64) !void {
     const exporter = @import("exporter.zig");
-    const dir = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_OUT") catch return;
+    const dir = optionalEnv("MDB2SQL_TEST_OUT") orelse return;
     defer t.allocator.free(dir);
     var p: Progress = .{};
     var b: [3][1024]u8 = undefined;
@@ -1044,9 +1064,9 @@ fn checkTypes(db: *Db, reader: []const u8) !void {
         "pragma_table_info(m.name) p WHERE m.type = ''table'' GROUP BY p.type')", &.{});
     defer decl.deinit();
     std.debug.print("{s}: declared types {s}\n", .{ reader, decl.rows[0][0] orelse "" });
-    const want_duck = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TYPES_DUCK") catch return;
+    const want_duck = optionalEnv("MDB2SQL_TEST_TYPES_DUCK") orelse return;
     defer t.allocator.free(want_duck);
-    const want_sqlite = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TYPES_SQLITE") catch return;
+    const want_sqlite = optionalEnv("MDB2SQL_TEST_TYPES_SQLITE") orelse return;
     defer t.allocator.free(want_sqlite);
     try t.expectEqualStrings(want_duck, line.items);
     try t.expectEqualStrings(want_sqlite, decl.rows[0][0].?);
@@ -1083,7 +1103,7 @@ fn reportOfTerms(db: *Db) !void {
     const terms = @import("terms.zig");
     const exporter = @import("exporter.zig");
     const xlsx = @import("xlsx.zig");
-    const list = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_TERMS") catch return;
+    const list = optionalEnv("MDB2SQL_TEST_TERMS") orelse return;
     defer t.allocator.free(list);
     var buf: [64 * 1024]u8 = undefined;
     const text = try std.Io.Dir.cwd().readFile(t.io, list, &buf);
@@ -1128,7 +1148,7 @@ fn reportOfTerms(db: *Db) !void {
 
 // Tabelas e linhas do Access convertido iguais as do conversor de referencia (MDB2SQL_TEST_REF: .sqlite ou .duckdb)
 fn compareWithReference(db: *Db, counts: []const u64) !void {
-    const ref_path = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_REF") catch return;
+    const ref_path = optionalEnv("MDB2SQL_TEST_REF") orelse return;
     defer t.allocator.free(ref_path);
     var ref = dbm.testDb();
     defer ref.close();
@@ -1156,9 +1176,9 @@ fn compareWithReference(db: *Db, counts: []const u64) !void {
 
 // Pesquisa da aba Dados na tabela inteira pelo SQLite convertido: acha termo alem da primeira pagina.
 fn searchBeyondFirstPage(db: *Db) !void {
-    const table = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_SEARCH_TABLE") catch return;
+    const table = optionalEnv("MDB2SQL_TEST_SEARCH_TABLE") orelse return;
     defer t.allocator.free(table);
-    const needle = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_SEARCH_QUERY") catch return;
+    const needle = optionalEnv("MDB2SQL_TEST_SEARCH_QUERY") orelse return;
     defer t.allocator.free(needle);
     try t.expect(query.contains(db.table_names, table));
     var sch = try db.schema(table);
@@ -1206,9 +1226,9 @@ fn numericResult(db: *Db, sql: []const u8, native: bool, out: *std.ArrayList(u8)
 }
 
 fn compareNumericQueries(db: *Db) !void {
-    const raw_queries = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_NUMERIC_SQL") catch return;
+    const raw_queries = optionalEnv("MDB2SQL_TEST_NUMERIC_SQL") orelse return;
     defer t.allocator.free(raw_queries);
-    const ref_path = t.environ.getAlloc(t.allocator, "MDB2SQL_TEST_REF") catch return;
+    const ref_path = optionalEnv("MDB2SQL_TEST_REF") orelse return;
     defer t.allocator.free(ref_path);
     var ref = dbm.testDb();
     defer ref.close();

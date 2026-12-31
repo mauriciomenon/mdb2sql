@@ -1,4 +1,4 @@
-// Collapsible session log panel with timestamped entries, Copy all and Clear buttons.
+// Collapsible session log panel with timestamped entries, Copy all and Clear buttons; the arrow asks to collapse it.
 #pragma once
 
 #include <QWidget>
@@ -18,6 +18,9 @@ namespace mdb2sql {
         void registrar(const QString& nivel, const QString& mensagem);
         void copiarTudo() const;
         void limpar();
+
+    signals:
+        void recolher();
 
     private:
         QPlainTextEdit* areaTexto_ = nullptr;

@@ -86,6 +86,7 @@ class TopBar:
         row = QHBoxLayout(bar)
         # a barra de 48 px centra esta linha (30 px) em qualquer estilo: o campo e os botoes ficam em y=40 (mockup v8)
         row.setContentsMargins(theme.SIDE, 1, theme.SIDE, 0)  # a barra sem margem propria (theme.SHEET, QToolBar)
+        row.setSpacing(theme.BUTTON_GAP)
         row.addWidget(self.path_edit, 1)
         for button in (self.open_button, self.export_button):
             row.addWidget(button)

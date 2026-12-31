@@ -194,9 +194,8 @@ func odbcToDuck(c odbcColumn) (string, valueKind) {
 		return "REAL", kindFloat
 	case 6, 8:
 		return "DOUBLE", kindFloat
-	case 2, 3: // NUMERIC, DECIMAL, CURRENCY (19,4); the driver hands them over as float64
-		// the unscaled value goes as int64: up to 19 digits (Currency is 19,4); wider ones fall back to DOUBLE
-		if t := decimalType(c.size, c.digits); t != "DOUBLE" && c.size <= 19 {
+	case 2, 3: // NUMERIC, DECIMAL, CURRENCY (19,4); the driver hands them over as float64 (see odbcSelect)
+		if t := decimalType(c.size, c.digits); t != "DOUBLE" {
 			return t, kindScaled
 		}
 		return "DOUBLE", kindFloat
@@ -210,6 +209,24 @@ func odbcToDuck(c odbcColumn) (string, valueKind) {
 		return "BLOB", kindBlob
 	}
 	return "VARCHAR", kindText // CHAR, VARCHAR, LONGCHAR (Memo), GUID
+}
+
+// odbcSelect reads the whole table. The driver hands every DECIMAL over as float64, so the whole numbers past the digits a
+// float64 keeps come as text ('' = null). Access refuses an alias equal to a bare column name: the table goes in front
+func odbcSelect(table string, catalog []odbcColumn) string {
+	const float64Digits = 15
+	from := "[" + strings.ReplaceAll(table, "]", "]]") + "]"
+	cols, exact := make([]string, len(catalog)), false
+	for i, c := range catalog {
+		cols[i] = from + ".[" + c.name + "]"
+		if _, kind := odbcToDuck(c); kind == kindScaled && c.digits == 0 && c.size > float64Digits {
+			cols[i], exact = cols[i]+" & '' AS ["+c.name+"]", true
+		}
+	}
+	if !exact {
+		return "SELECT * FROM " + from
+	}
+	return "SELECT " + strings.Join(cols, ", ") + " FROM " + from
 }
 
 // parseScaledDecimal parses an exact decimal string into an unscaled int64 (or *big.Int when wider than int64,
@@ -273,7 +290,10 @@ func scaleBigInt(v *big.Int, scale int) any {
 
 // convertValue turns a value from the odbc driver into what the appender expects for kind
 func convertValue(v any, kind valueKind, scale int) any {
-	if v == nil {
+	if b, ok := v.([]byte); ok && kind == kindScaled {
+		v = string(b)
+	}
+	if v == nil || kind == kindScaled && v == "" {
 		return nil
 	}
 	switch kind {
@@ -415,7 +435,7 @@ func importODBC(ctx context.Context, conn *sql.Conn, path string, progress Progr
 }
 
 func importODBCTable(ctx context.Context, src *sql.DB, conn *sql.Conn, table string, catalog []odbcColumn) error {
-	rows, err := src.QueryContext(ctx, "SELECT * FROM ["+strings.ReplaceAll(table, "]", "]]")+"]")
+	rows, err := src.QueryContext(ctx, odbcSelect(table, catalog))
 	if err != nil {
 		return err
 	}

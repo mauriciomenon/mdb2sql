@@ -1,4 +1,4 @@
-# MDB2SQL (Go + Wails + React) 1.5.8
+# MDB2SQL (Go + Wails + React) 1.5.10
 
 Program to open, browse and convert databases: Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`,
 `.sqlite3`, `.db`) and DuckDB (`.duckdb`). Access files open without Microsoft Access or any driver installed
@@ -7,21 +7,20 @@ tables, shows data and schema, searches the whole table, runs SQL, and exports t
 DuckDB or Excel, or one table / one query result to CSV or Excel. It never changes the file it opens.
 Portuguese (Brazil) (default), English and Spanish.
 
-Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `go_wails_react-v1.5.8`. Windows 11, 64-bit, three files with the same program (`<commit>` in the names is the
+Release `go_wails_react-v1.5.10`. Windows 11, 64-bit, three files with the same program (`<commit>` in the names is the
 first 12 characters of the commit of the build):
 
 | File | What it is | When to use |
 | --- | --- | --- |
-| `mdb2sql-1.5.8-<commit>-w11-amd64-go-wails-react.exe` | single executable, nothing to install | copy anywhere and double-click |
-| `mdb2sql-1.5.8-<commit>-w11-amd64-go-wails-react.zip` | folder with `mdb2sql.exe`, `LEIAME.txt` and `LICENSE` | unzip to a folder (USB stick, shared drive) |
-| `mdb2sql-1.5.8-<commit>-w11-amd64-go-wails-react-installer.exe` | NSIS installer: `Program Files\Mauricio Menon\MDB2SQL`, Start menu and desktop shortcuts, uninstaller | permanent install; asks for administrator rights |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-go-wails-react.exe` | single executable, nothing to install | copy anywhere and double-click |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-go-wails-react.zip` | folder with `mdb2sql.exe`, `LEIAME.txt` and `LICENSE` | unzip to a folder (USB stick, shared drive) |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-go-wails-react-installer.exe` | NSIS installer: `Program Files\Mauricio Menon\MDB2SQL`, Start menu and desktop shortcuts, uninstaller | permanent install; asks for administrator rights |
 
-Debian 13 (trixie), amd64: release `go_wails_react-v1.5.8` also includes the `.deb` package (command
+Debian 13 (trixie), amd64: release `go_wails_react-v1.5.10` also includes the `.deb` package (command
 `mdb2sql-go-wails-react`, menu entry) and the `.zip` folder, built with `go_wails_react\build_debian_amd64_wsl.ps1`.
 
 Debian runtime libraries (the `.deb` declares them; for the `.zip`: `sudo apt install libgtk-3-0t64
@@ -134,8 +133,7 @@ on top of the grid, in table order, on every page, whatever the search or filter
 only them. A row is told apart by the engine's rowid (DuckDB and SQLite tables, Access converted to SQLite); a view
 has none: there all the values of the row count, so equal rows are marked together.
 
-Advanced Search tab: one line above the box: "Search terms" in a frame as high as Exact | Contains (the mode of this
-search, the same as in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? in a circle
+Advanced Search tab: one line above the box: Exact | Contains (the mode of this search, the same as in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? in a circle
 that opens "How the search compares" (the rules and the examples); the empty box shows the two modes side by side, the
 chosen one on the left, each with its rule and 3 example terms (the third only when it fits whole in the box), with two cells each one finds and two it does not
 find. Type or paste the terms (for example an Excel column); a line with spaces is one term. Each term is searched in
@@ -192,7 +190,7 @@ come with GTK, so the X server is the only part that can be missing.
 ## Known limits
 
 - Writing `.mdb`/`.accdb` is not offered: there is no reliable library to create Access files.
-- SQLite stores decimals as 8-byte floats: Currency/Decimal values are exact up to 15 significant digits; beyond that they are rounded. Integers are exact.
+- SQLite stores decimals as 8-byte floats: Currency/Decimal values are exact up to 15 significant digits; beyond that they are rounded. Integers are exact; for one beyond 64 bits the program asks before saving: the largest value SQLite accepts, or the whole column as text.
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
   tables open normally; the export of the whole file stops with an error.
@@ -202,7 +200,7 @@ come with GTK, so the X server is the only part that can be missing.
   above 15 significant digits lose precision in Excel.
 - Messages that come from the database engines themselves (an error in a SQL typed in the SQL tab) stay in
   English.
-- Arch, macOS and BSD builds are not offered in 1.5.8.
+- Arch, macOS and BSD builds are not offered in 1.5.10.
 
 ---
 

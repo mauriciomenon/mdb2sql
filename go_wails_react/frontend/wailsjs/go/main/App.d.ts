@@ -84,3 +84,5 @@ export function SwitchDatabase():Promise<void>;
 export function TableCounts():Promise<Array<number>>;
 
 export function TermRows(arg1:string,arg2:Array<string>,arg3:boolean,arg4:number):Promise<backend.QueryResult>;
+
+export function WideAnswer(arg1:string):Promise<void>;

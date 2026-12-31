@@ -34,6 +34,15 @@ namespace mdb2sql {
     // Converts 0-based column index to Excel column letters (0 -> "A", 25 -> "Z", 26 -> "AA").
     [[nodiscard]] QByteArray letrasColunaExcel(int indiceZeroBased);
 
+    struct FormatoColunaXlsx {
+        bool numerica = false; // exact DECIMAL text becomes a number
+        bool data = true;      // ISO text becomes a date: off in a column declared as text
+    };
+
+    // Appends one <c> cell. False: the text was cut at kMaxUnidadesCelulaXlsx, Excel's limit.
+    bool anexarCelulaXlsx(QByteArray& xml, int colIdx, int row1Based, const QVariant& val,
+                          FormatoColunaXlsx formato, int& larguraMaxCol);
+
     // Converts ISO "YYYY-MM-DD" or "YYYY-MM-DD HH:MM:SS[.fff]" >= 1900-03-01 to Excel serial.
     [[nodiscard]] std::optional<SerialDataExcel> converterDataSerialExcel(const QString& texto);
 
@@ -58,6 +67,7 @@ namespace mdb2sql {
                                           QString* erroOut = nullptr);
 
         // Writes workbook metadata, styles, central directory, and commits QSaveFile atomically.
+        // Success with a text in erroOut is a notice for the user (cells cut at Excel's limit).
         [[nodiscard]] bool finalizar(QString* erroOut = nullptr);
 
         void cancelar();
@@ -79,6 +89,7 @@ namespace mdb2sql {
         QList<EntradaZip> entradasZip_;
         QStringList nomesAbas_;
         QSet<QString> abasUsadasLower_;
+        qint64 celulasCortadas_ = 0;
         bool aberto_ = false;
         bool finalizado_ = false;
     };

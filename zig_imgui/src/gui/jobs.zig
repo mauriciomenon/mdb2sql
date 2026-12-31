@@ -91,7 +91,10 @@ pub fn start(app: *App, kind: worker.Kind) void {
             r.offset = app.page_at orelse app.page * r.limit; // ◀ ▶: a linha que a seta pediu (turnPage)
         },
         .sql => r.sql = app.sql,
-        .export_ => {}, // preenchido em startExport
+        .export_ => { // o resto e preenchido em startExport e saveTo
+            r.wide_choice = app.want_wide; // a resposta vale so para esta gravacao
+            app.want_wide = null;
+        },
         .terms => {
             app.clearTerms();
             // copia: a caixa continua editavel durante a pesquisa (solta em apply)
@@ -185,7 +188,7 @@ pub fn apply(app: *App, result: worker.Out) void {
                         // sem diferenciar maiusculas, como o worker escolhe a tabela (PR 32)
                         if (app.selected) |i| if (std.ascii.eqlIgnoreCase(app.db.table_names[i], k.table)) {
                             // a mesma tabela no F5: as larguras ficam (decisao D3), como no Go e no Rust, e as do Schema com
-                            // as ocultas dele (cubic 15/12, as 4); uma medida ainda pendente continua pendente (revisao)
+                            // as ocultas dele (15/12, as 4); uma medida ainda pendente continua pendente (revisao)
                             app.data_sel.fresh = k.data_fresh;
                             app.schema_sel.fresh = k.schema_fresh;
                             app.schema_sel.hidden = k.schema_hidden;
@@ -308,6 +311,9 @@ pub fn apply(app: *App, result: worker.Out) void {
             const cols_s = if (p.cut_cols > 0) i18n.fmt(&cols_buf, "export_cut_cols", .{p.cut_cols}) else "";
             const unit = if (r.export_kind.countsTables()) i18n.trCount("unit_tables", out.exported) else i18n.trCount("unit_rows", out.exported);
             app.status.setText(cells_s.len + cols_s.len > 0, i18n.fmtCount(&app.status.buf, "status_exported", out.exported, .{ out.exported, unit, std.fs.path.basename(r.destPath()), cells_s, cols_s }));
+        } else if (out.err.? == error.WideIntegers) {
+            app.ask_wide = app.slot.progress.wide;
+            return; // ainda nao acabou: `saving` e `exit_save` esperam a resposta (drawWide)
         },
     }
     if (out.kind == .export_) {
@@ -388,7 +394,7 @@ pub fn takeTable(app: *App, out: *worker.Out, search: []const u8) void {
     app.data = out.data;
     app.shown_offset = 0; // a 1a pagina da tabela que chegou
     // e a pedida: o F5 (a mesma tabela) volta para a pagina 1, como o Python; sem isto a recarga seguinte (ordem, filtro)
-    // pedia a pagina de antes do F5 (page) ou a linha de ◀ ▶ (page_at; cubic 4961857327 no PR 36)
+    // pedia a pagina de antes do F5 (page) ou a linha de ◀ ▶ (page_at; PR 36)
     app.page = 0;
     app.page_at = null;
     app.shown_only = false;

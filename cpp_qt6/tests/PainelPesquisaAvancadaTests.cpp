@@ -9,17 +9,22 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
-#include <QComboBox>
+#include <QDialog>
 #include <QDir>
 #include <QFile>
 #include <QIcon>
 #include <QListWidget>
+#include <QLabel>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSignalSpy>
 #include <QSplitter>
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
+
+#include <cstdlib>
 
 using mdb2sql::testes::criarBancoSql;
 
@@ -55,6 +60,59 @@ private slots:
         QVERIFY(horiz->widget(1)->minimumWidth() >= mdb2sql::tema::larguraMinGradeTermos);
     }
 
+    // Preferences...: OK is valid for the next search and shows next to the count of lines; Cancel changes nothing.
+    void asTresCaixasTemAMesmaAltura() {
+        mdb2sql::PainelPesquisaAvancada painel;
+        for (const QSize& tamanho : {QSize(1100, 720), QSize(1100, 900), QSize(700, 640)}) {
+            painel.resize(tamanho);
+            painel.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&painel));
+            QApplication::processEvents();
+            const int termos = painel.editorTermos()->height();
+            QVERIFY(termos >= mdb2sql::tema::alturaMinCaixaTermos);
+            QVERIFY2(std::abs(painel.divisorResultado()->height() - termos) <= 2, qPrintable(QString::number(tamanho.height())));
+            QVERIFY2(std::abs(painel.caixaNaoEncontrados()->height() - termos) <= 2, qPrintable(QString::number(tamanho.height())));
+        }
+    }
+
+    void preferenciasValemNaProximaPesquisa() {
+        mdb2sql::PainelPesquisaAvancada painel;
+        painel.show();
+        painel.definirBancoAberto(true);
+        painel.definirTabelaAtual(QStringLiteral("pts"));
+        painel.editorTermos()->setPlainText(QStringLiteral("U9A\n\n-\nU9A\n"));
+        const auto* contagem = painel.findChild<QLabel*>(QStringLiteral("contagemTermosAvancada"));
+        QCOMPARE(contagem->text(), QStringLiteral("4 linhas de entrada · Exato · Todas as tabelas"));
+
+        const auto escolher = [&painel](const QString& botao) {
+            QTimer::singleShot(0, &painel, [botao] {
+                auto* caixa = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                QVERIFY(caixa);
+                for (QRadioButton* opcao : caixa->findChildren<QRadioButton*>()) {
+                    if (opcao->text() == QStringLiteral("Contém") || opcao->text() == QStringLiteral("Tabela atual")) {
+                        opcao->click();
+                    }
+                }
+                for (QPushButton* b : caixa->findChildren<QPushButton*>()) {
+                    if (b->text() == botao) {
+                        b->click();
+                    }
+                }
+            });
+            painel.findChild<QPushButton*>(QStringLiteral("botaoPreferenciasTermos"))->click();
+        };
+        escolher(QStringLiteral("Cancelar"));
+        QCOMPARE(contagem->text(), QStringLiteral("4 linhas de entrada · Exato · Todas as tabelas"));
+        escolher(QStringLiteral("OK"));
+        QCOMPARE(contagem->text(), QStringLiteral("4 linhas de entrada · Contém · Tabela atual"));
+
+        QSignalSpy pedido(&painel, &mdb2sql::PainelPesquisaAvancada::etapasPesquisaSolicitada);
+        painel.executarPesquisa();
+        QCOMPARE(pedido.count(), 1);
+        QCOMPARE(pedido.at(0).at(1).toString(), QStringLiteral("pts"));
+        QVERIFY(pedido.at(0).at(0).value<QList<mdb2sql::EtapaPesquisaTermos>>().first().opcoes.contem);
+    }
+
     void filtroSobreFiltroFaixasVoltarEditarERemover() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -86,8 +144,8 @@ private slots:
         auto* btnNoRes = painel.findChild<QPushButton*>(QStringLiteral("botaoAlvoNoResultado"));
         auto* btnPesquisar = painel.findChild<QPushButton*>(QStringLiteral("botaoPesquisarTermos"));
         auto* btnVoltar = painel.findChild<QPushButton*>(QStringLiteral("botaoVoltarTermos"));
-        auto* modo = painel.findChild<QComboBox*>(QStringLiteral("modoPesquisaAvancada"));
-        QVERIFY(btnNova && btnNoRes && btnPesquisar && btnVoltar && modo);
+        auto* contem = painel.findChild<QPushButton*>(QStringLiteral("botaoModoContem"));
+        QVERIFY(btnNova && btnNoRes && btnPesquisar && btnVoltar && contem);
 
         // Step 1: Exact search for U9A and AUSENTE_1 -> 2 rows in pts, 1 unfound.
         painel.editorTermos()->setPlainText(
@@ -97,7 +155,15 @@ private slots:
         QCOMPARE(painel.modeloResultado()->rowCount(), 2);
         QCOMPARE(painel.caixaNaoEncontrados()->toPlainText(), QStringLiteral("AUSENTE_1"));
         QVERIFY(btnNoRes->isEnabled());
+        QVERIFY(!btnVoltar->isEnabled()); // one step in Nova pesquisa: nothing to go back to
+
+        // Voltar out of "No resultado" with one step: its text returns to the box and the result stays.
+        btnNoRes->click();
         QVERIFY(btnVoltar->isEnabled());
+        btnVoltar->click();
+        QVERIFY(btnNova->isChecked() && !btnVoltar->isEnabled());
+        QCOMPARE(painel.editorTermos()->toPlainText(), linhas({QStringLiteral("U9A"), QStringLiteral("AUSENTE_1")}));
+        QCOMPARE(painel.modeloResultado()->rowCount(), 2);
 
         // Switch to "No resultado": box clears and Step 1 strip appears at the top of the terms box.
         btnNoRes->click();
@@ -109,7 +175,7 @@ private slots:
                  QStringLiteral("Etapa 1 (Exato): U9A, AUSENTE_1"));
 
         // Step 2 in "No resultado" (Contains "generador" + "AUSENTE_2") -> narrows to 1 row, 2 unfound.
-        modo->setCurrentIndex(1);
+        contem->click();
         painel.editorTermos()->setPlainText(
             linhas({QStringLiteral("generador"), QStringLiteral("AUSENTE_2")}));
         btnPesquisar->click();
@@ -128,7 +194,7 @@ private slots:
         QCOMPARE(painel.caixaNaoEncontrados()->toPlainText(), QStringLiteral("AUSENTE_2"));
 
         // Add another step ("51") -> 1 row (U18A), then test "Voltar" restoring previous result + terms!
-        modo->setCurrentIndex(0);
+        painel.findChild<QPushButton*>(QStringLiteral("botaoModoExato"))->click();
         painel.editorTermos()->setPlainText(QStringLiteral("51"));
         btnPesquisar->click();
         QCOMPARE(painel.etapasAtivas().size(), 2);
@@ -143,6 +209,17 @@ private slots:
         QTest::mouseClick(barra, Qt::LeftButton, Qt::NoModifier, barra->pontoCorpoEtapa(0));
         QVERIFY(painel.etapasAtivas().isEmpty());
         QVERIFY(btnNova->isChecked());
+        QVERIFY(painel.editorTermos()->toPlainText().contains(QStringLiteral("generador")));
+
+        // Editing the first of two steps keeps the second one: its pasted list exists nowhere else.
+        btnPesquisar->click();
+        btnNoRes->click();
+        painel.editorTermos()->setPlainText(QStringLiteral("51"));
+        btnPesquisar->click();
+        QCOMPARE(painel.etapasAtivas().size(), 2);
+        QTest::mouseClick(barra, Qt::LeftButton, Qt::NoModifier, barra->pontoCorpoEtapa(0));
+        QCOMPARE(painel.etapasAtivas().size(), 1);
+        QCOMPARE(painel.etapasAtivas().at(0).texto, QStringLiteral("51"));
         QVERIFY(painel.editorTermos()->toPlainText().contains(QStringLiteral("generador")));
     }
 
@@ -322,12 +399,12 @@ private slots:
 
         auto* btnNoRes = painel.findChild<QPushButton*>(QStringLiteral("botaoAlvoNoResultado"));
         auto* btnPesquisar = painel.findChild<QPushButton*>(QStringLiteral("botaoPesquisarTermos"));
-        auto* modo = painel.findChild<QComboBox*>(QStringLiteral("modoPesquisaAvancada"));
+        auto* contem = painel.findChild<QPushButton*>(QStringLiteral("botaoModoContem"));
         painel.editorTermos()->setPlainText(
             linhas({QStringLiteral("U9A"), QStringLiteral("U18A"), QStringLiteral("AUSENTE_01")}));
         btnPesquisar->click();
         btnNoRes->click();
-        modo->setCurrentIndex(1);
+        contem->click();
         painel.editorTermos()->setPlainText(
             linhas({QStringLiteral("generador"), QStringLiteral("AUSENTE_02")}));
         btnPesquisar->click();

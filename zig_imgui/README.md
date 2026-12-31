@@ -3,31 +3,30 @@
 Desktop program to open Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB
 (`.duckdb`) databases, browse and search their tables, run SQL, and export them to SQLite, Excel (`.xlsx`, one sheet
 per table), CSV and DuckDB. Written in Zig with Dear ImGui (GLFW + OpenGL 3.3) and the DuckDB C API. Version
-**1.5.8**. Windows 10/11 x64 and Debian 13 amd64. Portuguese (Brazil) (default), English and Spanish.
+**1.5.10**. Windows 10/11 x64 and Debian 13 amd64. Portuguese (Brazil) (default), English and Spanish.
 
 The file you open is never changed. An Access file is read once, without Microsoft Access, by the **mdbtools that
 ship with the program**, and converted into a SQLite file; the program then reads that SQLite file. SQLite and DuckDB
 files are attached read-only.
 
-Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `zig_imgui-v1.5.8`; every file holds the same program (`<commit>` in the names is the first 12 characters of the
+Release `zig_imgui-v1.5.10`; every file holds the same program (`<commit>` in the names is the first 12 characters of the
 commit of the build):
 
 | File | What it is | When to use it |
 | --- | --- | --- |
-| `mdb2sql-1.5.8-<commit>-w11-amd64-zig-imgui.exe` | single executable (Windows) | copy anywhere and double-click; nothing to install |
-| `mdb2sql-1.5.8-<commit>-w11-amd64-zig-imgui.zip` | the program folder (Windows) | unzip anywhere and run `mdb2sql-zig.exe`; keep the files together |
-| `mdb2sql-1.5.8-<commit>-w11-amd64-zig-imgui-installer.exe` | installer (NSIS) | installs for the current user (no administrator), Start menu shortcut, uninstall in Settings > Apps |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-zig-imgui.exe` | single executable (Windows) | copy anywhere and double-click; nothing to install |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-zig-imgui.zip` | the program folder (Windows) | unzip anywhere and run `mdb2sql-zig.exe`; keep the files together |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-zig-imgui-installer.exe` | installer (NSIS) | installs for the current user (no administrator), Start menu shortcut, uninstall in Settings > Apps |
 
-Debian 13 amd64: release `zig_imgui-v1.5.8` also includes the `.deb` package (command `mdb2sql-zig`, menu entry) and
+Debian 13 amd64: release `zig_imgui-v1.5.10` also includes the `.deb` package (command `mdb2sql-zig`, menu entry) and
 the Linux `.zip` folder, built with `zig_imgui\build_debian_amd64_wsl.ps1`.
 
 The single executable carries the program folder compressed inside it. On its first run it extracts the folder
-once to `%LOCALAPPDATA%\mdb2sql\zig-imgui-1.5.8-<hash>\` and starts the program from there; the next runs start at
+once to `%LOCALAPPDATA%\mdb2sql\zig-imgui-1.5.10-<hash>\` and starts the program from there; the next runs start at
 once. Older `zig-imgui-*` folders there are deleted automatically.
 
 The program folder holds `mdb2sql-zig(.exe)`, the DuckDB 2.0.0 library (`duckdb.dll` / `libduckdb.so`),
@@ -46,7 +45,7 @@ files). Nothing else is needed to open Access files.
 - Access files (`.accdb`, `.mdb`), in this order:
   1. on Windows, the **Microsoft Access ODBC driver** "Microsoft Access Driver (*.mdb, *.accdb)", 64-bit, when it is
      installed (64-bit Office or the free "Microsoft Access Database Engine 2016 Redistributable"). Optional and
-     faster (see [docs/TECHNICAL.md](docs/TECHNICAL.md) for benchmarks);
+     faster;
   2. otherwise the **mdbtools** that ship with the program (no installation, no driver, nothing from the computer);
   3. if neither is available (the `mdbtools` folder was deleted), a message says so.
 
@@ -74,6 +73,11 @@ folder saved or exported to. `.mdb`/`.accdb` files cannot be written (the box ti
 Access saved as SQLite is a copy of the temporary file; the other cases are the database export (written to
 `<file>.part` first, in a progress window titled Save, `Saving to <file>`, with **Cancel**). Every export has the same
 window, titled Export, `Exporting to <file>`; Enter, Esc and the X of these windows are Cancel.
+
+DuckDB columns of type HUGEINT, UHUGEINT and UBIGINT go to SQLite as INTEGER while every value fits in 64 signed bits.
+When one does not, nothing is written and a question lists the columns, each with the value and what would be saved:
+**Save the largest value** (the default: 9223372036854775807 or -9223372036854775808), **Save as text** (the whole column,
+exact) or **Cancel** (also Esc and the X).
 
 Saved as SQLite or DuckDB, the conversion is kept in the settings with the key of the Access file (path, size and
 modification date): opening the same, unchanged Access file again, also in a later run, opens the saved file at once,
@@ -166,8 +170,7 @@ as `Loading <table>` in the line under the grid.
   is not allowed` (the file, the converted copy and the memory database never change). The empty box shows
   `SELECT * FROM ...`; **Run** (Ctrl+Enter in the box), the grid shows up to the number of **Rows**, as the other 3; a run that works clears the previous error next
   to the button and in the status bar, an error clears the old grid.
-- **Advanced Search** tab, top to bottom: one line above the box with "Search terms" in a read-only box as high as
-  **Exact** | **Contains** (the mode of this search, the same as in **Preferences...**) and, at the right, "One term
+- **Advanced Search** tab, top to bottom: one line above the box with **Exact** | **Contains** (the mode of this search, the same as in **Preferences...**) and, at the right, "One term
   per line; Ctrl+Enter new line" and a circled **?** that opens "How the search compares" (the examples in a table and
   the rules; Close, Enter, Esc and the X close it); the box (type or paste the terms, for example an Excel column; a
   line with spaces is one term; Enter searches, Ctrl+Enter adds a line), which shows while empty the rule of each mode
@@ -260,7 +263,7 @@ as `Loading <table>` in the line under the grid.
   settings as this menu, plus the default Rows, 100 when nothing is saved, and "Default folder to open databases" with Choose...: File > Open starts there, Downloads
   when empty) and Advanced Search (the defaults of the search). All are saved and apply at once, without restarting.
 - **Help > About mdb2sql** (the same lines in the 4 versions, with the app icon at the left on Windows):
-  `MDB2SQL (Zig)`, `Version 1.5.8 - commit <full hash>` (`dev` outside the official build), the runtime
+  `MDB2SQL (Zig)`, `Version 1.5.10 - commit <full hash>` (`dev` outside the official build), the runtime
   (Zig, Dear ImGui, GLFW, OpenGL), `Tools: SQLite, DuckDB, mdbtools` with their versions, `ODBC driver support, if
   installed.`, the author, `License: GPLv2` and the GitHub / GitLab links.
 

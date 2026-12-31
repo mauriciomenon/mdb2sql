@@ -15,7 +15,7 @@
 }
 
 .progress-text > p {
-  grid-area: 1 / 1; /* the margins of .about p (6 px on top), the same on both, as before the ghost (cubic, PR 36) */
+  grid-area: 1 / 1; /* the margins of .about p (6 px on top), the same on both, as before the ghost (PR 36) */
 }
 
 .progress-text > .ghost {
@@ -172,6 +172,11 @@
 
 .about-top img {
   flex: none;
+}
+
+/* one column per line in the question about integers beyond SQLite's 64 bits */
+.about.ask p {
+  white-space: pre-line;
 }
 
 /* owner 16/12 16h55: About the size of the Rust one after the strip, with its rule (Dialogs.svelte, dialog.about p and

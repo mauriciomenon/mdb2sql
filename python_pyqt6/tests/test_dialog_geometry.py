@@ -210,8 +210,8 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
             assert all(a.bottom() < b.top() for a, b in zip(boxes, boxes[1:])), (width, boxes)  # nada sobreposto
             # pedido 102: a ajuda e o ? da linha do rotulo descem de linha na estreita, nada cortado
             assert all(w.mapTo(view, QPoint(w.width(), 0)).x() <= view.width() for w in (win.terms_help, win.terms_help_button)), width
-            # dono 16/12 14h, na letra do exe: o ? de 19 px (o 1lh do Go e do Rust) e o rotulo na caixa de 29 px do par
-            assert sys.platform != "win32" or (win.terms_help_button.width(), win.terms_help_button.height(), win.terms_label.height()) == (19, 19, 29)
+            # dono 16/12 14h, na letra do exe: o ? de 19 px (o 1lh do Go e do Rust) e o par de 29 px
+            assert sys.platform != "win32" or (win.terms_help_button.width(), win.terms_help_button.height(), win.match_buttons[0].height()) == (19, 19, 29)
             # dono 16/12 14h10: na de 1264 os dois modos lado a lado cabem inteiros nos 3 idiomas (o Exato do es e o mais
             # largo); ~14h58: com o respiro do tema (FIELD_PAD, HINT_COLUMN), nunca menor; na estreita so a do modo
             # escolhido, inteira dentro da caixa
@@ -244,13 +244,13 @@ def test_progress_box_keeps_its_size_through_the_job(qtbot, real_font) -> None:
         QApplication.processEvents()
         sizes.add((box.width(), box.height()))
     assert len(sizes) == 1 and PROGRESS_WIDTHS[0] <= box.width() <= PROGRESS_WIDTHS[1], sizes
-    # pi no PR 36: na exportacao por linhas o item e "N linhas", que a caixa reserva tambem (sem tabela de nome longo)
+    # PR 36: na exportacao por linhas o item e "N linhas", que a caixa reserva tambem (sem tabela de nome longo)
     seen = {}
     win._start_job = lambda *args, **kw: seen.update(kw)
     win._start_export(Path("x.csv"), lambda report, cancel: 0, "rows")
     rows = i18n.tr("export.running_item", name="x.csv", item=i18n.counted("export.rows", 123_456_789))
     assert box.fontMetrics().horizontalAdvance(seen["widest"]) >= box.fontMetrics().horizontalAdvance(rows), seen
-    assert widest_text(["iiiiiiii", "MMMM"]) == "MMMM"  # cubic no PR 36: em pixels, nao em letras
+    assert widest_text(["iiiiiiii", "MMMM"]) == "MMMM"  # PR 36: em pixels, nao em letras
 
 
 def test_advanced_search_at_704_fits_without_a_scroll_bar(qtbot, real_font) -> None:
@@ -332,13 +332,13 @@ def test_search_line_gaps_about_steps_and_mode_line_breaks_as_rust(qtbot, real_f
     assert (steps == ({24} if sys.platform == "win32" else {about.lines[0].height() + 5})) and close.mapTo(about, QPoint(0, 0)).y() - about.links[0].geometry().bottom() - 1 == 20
     shown = QLabel.text(win.terms_count)  # o texto como o Qt o quebra: so o espaco depois do "·" quebra a linha
     assert win.terms_count.text() == "0 input lines · Exact · All tables" and {shown[n - 1] for n, c in enumerate(shown) if c == " "} == {"·"}
-    # dono 17/12, tudo pelo Rust: o rotulo dos termos com os lados dos botoes da linha (10 px e a borda), como o .terms-label
-    label = win.terms_label
-    assert (label.sizeHint().width() - label.fontMetrics().horizontalAdvance(label.text())) in ({2 * (theme.BUTTON_PAD + 1)} if sys.platform == "win32" else {2 * (theme.BUTTON_PAD + 1), 2 * (theme.BUTTON_PAD + 1) + 1})
+    # dono 29/12: a linha dos termos comeca no Exato | Contem, sem o rotulo
+    assert win.match_buttons[0].mapTo(win.terms_page, QPoint(0, 0)).x() == win.terms_edit.mapTo(win.terms_page, QPoint(0, 0)).x()
 
 
 BOXES = {"exit": lambda w: w.exit_box(Path("db.accdb")), "running": lambda w: w.export_running_box("x.csv"),
          "found": lambda w: w.found_rows_box(3)[0], "overwrite": lambda w: w.overwrite_box(2),
+         "wide": lambda w: w.wide_box([("t", "c", 1, 2**64 - 1)] * 7)[0],
          "preferences": lambda w: Preferences({"theme": "system", "language": "en", "scope": "all", "show_null": False,
                                                "default_dir": ""}, w.terms_defaults(), False, w),
          "terms": lambda w: TermsPreferences(w.terms_options(), w), "about": AboutDialog, "help": SearchHelp,

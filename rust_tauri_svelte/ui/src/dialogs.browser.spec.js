@@ -60,7 +60,7 @@ async function openApp(lang, extra = {}) {
     get_row_count: ({ search }) => (search ? 1234567 : 2345678),
     'plugin:dialog|save': ({ options }) => `C:\\out\\${options.defaultPath.split('\\').pop()}`,
     export: () => new Promise(() => {}), // a exportacao fica em curso: o progresso e a pergunta ao sair
-    about: () => ({ version: '1.5.9', build: 'commit 0123456789abcdef0123456789abcdef01234567', runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', tools: 'SQLite 3.50.4, DuckDB 1.4.3, mdbtools 1.0.1', author: 'Mauricio Menon', links: [['GitHub', 'https://github.com/'], ['GitLab', 'https://gitlab.com/']] }),
+    about: () => ({ version: '1.5.10', build: 'commit 0123456789abcdef0123456789abcdef01234567', runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', tools: 'SQLite 3.50.4, DuckDB 1.4.3, mdbtools 1.0.1', author: 'Mauricio Menon', links: [['GitHub', 'https://github.com/'], ['GitLab', 'https://gitlab.com/']] }),
     ...extra,
   });
   const { default: App } = await import('./App.svelte');
@@ -207,6 +207,26 @@ test('the export question fits in the 3 languages with 1,234,567 rows found, als
   }
 });
 
+// dono 28/12: a pergunta dos inteiros que nao cabem no SQLite com os maiores valores de 128 bits: cada valor e o seu limite
+// numa linha so, como o texto os separa
+test('the question of the integers beyond SQLite fits in the 3 languages, each value on one line, also at 720 px', async () => {
+  const wide = (value, limit) => ({ column: 'medidores.acumulado', count: 1234567, value, limit });
+  const columns = [wide('-170141183460469231731687303715884105728', '-9223372036854775808'), ...Array(6).fill(wide('340282366920938463463374607431768211455', '9223372036854775807'))];
+  const refuse = () => { throw `[[wide.title]]\n${JSON.stringify(columns)}`; };
+  for (const lang of ['en', 'pt-BR', 'es']) {
+    for (const width of [1280, 720]) {
+      await page.viewport(width, 800);
+      await openApp(lang, { save_dialog: () => ['C:\\out\\x.sqlite', 0], export: refuse });
+      pick('menu.file', 'file.save');
+      await until(() => open('ask'));
+      const p = open('ask').querySelector('p');
+      const lines = Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight));
+      expect([await problems(open('ask')), lines, document.activeElement.textContent], `${lang} ${width}`).toEqual([[], 13, t('wide.limit')]);
+      close();
+    }
+  }
+});
+
 // a aba Pesquisa Avancada cabe na janela de 1280 x 800 (a pagina: 1264 x 761) e na de 720 (704), sem rolar: a
 // caixa "Nao encontrados" e o Copiar dela dentro da area visivel
 test('the Advanced Search tab fits the window: the not-found box and its Copy stay visible', async () => {
@@ -288,12 +308,12 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       await openApp(lang);
       press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
       await frame();
-      const [head, pair, help, how, box, rule, label, circle] = ['.terms-head', '.terms-head .scope', '.terms-help', '.terms-how', '.terms-box', '.terms-rule', '.terms-label', '.terms-how svg'].map((s) => document.querySelector(s).getBoundingClientRect());
+      const [head, pair, help, how, box, rule, circle] = ['.terms-head', '.terms-head .scope', '.terms-help', '.terms-how', '.terms-box', '.terms-rule', '.terms-how svg'].map((s) => document.querySelector(s).getBoundingClientRect());
       const tab = document.querySelector('.terms-tab');
       const muted = ['.terms-help', '.terms-rules'].map((s) => getComputedStyle(document.querySelector(s)).color);
       const hit = document.elementFromPoint(rule.left + 10, rule.top + 10) === document.getElementById('terms-text');
-      // dono 16/12 14h: o rotulo numa caixa com moldura da altura do par; o ? num circulo da altura da linha do texto
-      const boxed = [Math.round(label.height) === Math.round(pair.height), Math.round(label.top) === Math.round(pair.top), getComputedStyle(document.querySelector('.terms-label')).borderTopStyle, Math.round(circle.width), Math.round(circle.height), getComputedStyle(document.querySelector('.terms-label')).backgroundColor, getComputedStyle(document.querySelector('.terms-rule')).borderTopColor]; // dono 17/12: o rotulo so a borda, sem fundo; sem moldura em cada modo
+      // dono 29/12: a linha comeca no par, na esquerda da caixa; o ? num circulo da altura da linha do texto (dono 16/12 14h)
+      const boxed = [Math.round(pair.height), Math.round(pair.left - box.left), Math.round(circle.width), Math.round(circle.height), getComputedStyle(document.querySelector('.terms-rule')).borderTopColor]; // dono 17/12: sem moldura em cada modo
       // dono 16/12 14h10: os dois modos lado a lado, da mesma largura, o escolhido (Exato) a esquerda, as colunas dos
       // exemplos alinhadas em cada um, tudo no peso normal. Dono 16/12 ~14h58: no espacamento padrao (o respiro das caixas
       // de texto, 4px 12px, dentro das molduras e da caixa ate elas; 12 px entre as colunas; 8 px entre as molduras), 3
@@ -319,7 +339,7 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
       await userEvent.unhover(document.querySelector('.terms-how'));
       const shape = [Math.abs(help.top - pair.top) < 10, Math.round(head.right - how.right), box.top >= head.bottom, rule.left > box.left && rule.top > box.top, hit, tab.scrollWidth - tab.clientWidth, muted, boxed, side, hovered];
       // dono 17/12 ("se couber"): o terceiro exemplo escondido numa caixa de 80 px e mostrado numa de 140, nunca cortado;
-      // a altura nao muda os modos lado a lado (cubic PR 36: o .short da medida anterior entrava na medida do .one)
+      // a altura nao muda os modos lado a lado (PR 36: o .short da medida anterior entrava na medida do .one)
       const tbox = document.querySelector('.terms-box'), fits = [];
       for (const h of [80, 140]) {
         tbox.style.cssText = `flex: none; height: ${h}px`;
@@ -341,7 +361,7 @@ test('the Advanced Search label line, the rules of the empty box and How the sea
   // os dois modos inteiros lado a lado a 1280 nos 3 idiomas (o Exato do es pedia 465,9 px com "ABC-1234, ABC" e a metade
   // da caixa tem 460: mudou o texto para "ABC-1234, AB", nunca o espacamento); na de 720 so o escolhido
   const frames = (k) => (k.endsWith('1264') ? 2 : 1);
-  const want = (one, k) => [[one, 0, true, true, true, 0, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)'], [true, true, 'solid', 19, 19, 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'], [frames(k), true, true, true, ['400'], true, true, ['4px 12px', '8px', '4px 12px', 'normal 12px'], 9], 'rgb(26, 95, 180)'], [], false, [true, !one, false, !one]];
+  const want = (one, k) => [[one, 0, true, true, true, 0, ['rgb(180, 185, 193)', 'rgb(180, 185, 193)'], [29, 0, 19, 19, 'rgba(0, 0, 0, 0)'], [frames(k), true, true, true, ['400'], true, true, ['4px 12px', '8px', '4px 12px', 'normal 12px'], 9], 'rgb(26, 95, 180)'], [], false, [true, !one, false, !one]];
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, want(k.endsWith('1264'), k)])));
 });
 
@@ -359,7 +379,7 @@ test('the way back to the All tables list sits inside the search box, left of it
   await until(() => document.querySelector('.search-back'));
   const back = document.querySelector('.search-back');
   const [b, s, icon] = [back, search, back.querySelector('svg')].map((el) => el.getBoundingClientRect());
-  // a seta (o svg) no mesmo pixel; a area do clique 18 x 18 px (cubic PR 35: era a seta de 10 px)
+  // a seta (o svg) no mesmo pixel; a area do clique 18 x 18 px (PR 35: era a seta de 10 px)
   const shape = [Math.round(s.right - icon.right), Math.round(b.top + b.height / 2 - (s.top + s.height / 2)), Math.round(icon.width), [Math.round(b.width), Math.round(b.height)], getComputedStyle(back).color];
   back.click();
   await until(() => document.querySelector('.found button'));
@@ -392,7 +412,7 @@ test('the table list fits the longest name, 262 px to 35% of the window, also af
   await openApp('en'); // um nome curto: o minimo
   expect(list()).toBe(262);
   close();
-  // cubic 14/12: um nome entre os dois: a largura dele, nem o minimo nem os 35%
+  // 14/12: um nome entre os dois: a largura dele, nem o minimo nem os 35%
   await openApp('en', { load_database: ({ dbPath }) => ({ ...long(dbPath), tables: ['ALPHA', `RANGER_${'X'.repeat(30)}`] }) });
   expect(list() > 262 && list() < 448).toBe(true);
 });
@@ -454,7 +474,7 @@ test('every other dialog keeps 20 px from its borders and same-size buttons in a
   expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, []])));
 });
 
-// cubic 4906793605 (PR 32): o Tauri nao tem tamanho minimo de janela; a pergunta de sair (580 px) cabe numa de 560
+// PR 32: o Tauri nao tem tamanho minimo de janela; a pergunta de sair (580 px) cabe numa de 560
 test('the exit question stays inside a narrow window', async () => {
   await page.viewport(560, 800);
   await openApp('en', { startup_path: () => 'C:\\db\\x.accdb', load_database: ({ dbPath }) => ({ tables: ['ALPHA'], path: dbPath, file: dbPath, source: 'Access ODBC', converted: true, beside: null }) });
@@ -681,5 +701,5 @@ test('the progress box of a search keeps one size through the table names', asyn
   }
   const width = open('progress').getBoundingClientRect().width;
   expect([sizes.size, width >= 502 && width <= 682]).toEqual([1, true]);
-  expect(widestText(['iiiiiiii', 'MMMM'])).toBe('MMMM'); // em pixels, nao em letras (cubic no PR 36)
+  expect(widestText(['iiiiiiii', 'MMMM'])).toBe('MMMM'); // em pixels, nao em letras (PR 36)
 });

@@ -1,8 +1,8 @@
 // The open file: open (dialog, typed path, drop, F5), close, and the questions on exit
 import { useEffect } from 'react';
 import type { WithDialogs } from './App';
-import type { Question } from './types';
-import { getWailsBridge, samePath, typedPath } from './logic';
+import type { Question, WideColumn } from './types';
+import { getWailsBridge, samePath, typedPath, WIDE_SHOWN } from './logic';
 
 export function useDatabase(app: WithDialogs) {
   const { countReq, dbName, defaultScopeRef, job, limitRef, openedPath, pathText, question, quitting, searchReq } = app;
@@ -47,7 +47,7 @@ export function useDatabase(app: WithDialogs) {
   }
 
   // a question over another (the window closed while Go asks whether to replace a file): the one below is answered as
-  // its x, so nobody waits for it forever (external review 01/12)
+  // its x, so nobody waits for it forever (01/12)
   const ask = (q: Question) =>
     new Promise<string | null>((resolve) => {
       question?.resolve(null);
@@ -72,7 +72,7 @@ export function useDatabase(app: WithDialogs) {
         const back = { key: 'btn.back', value: 'back', cls: 'end' };
         if ((await ask({ title: t('exportRun.title'), text: t('exportRun.text', job.what), exit: true, buttons: [back, { key: 'menu.exit', value: 'exit' }] })) !== 'exit') return;
       }
-      if (job) await cancelJob(); // told as a warning if the user then goes Back (external review 01/12)
+      if (job) await cancelJob(); // told as a warning if the user then goes Back (01/12)
       for (;;) {
         const name = (await b?.PendingConversion?.()) ?? '';
         if (!name) break;
@@ -212,5 +212,17 @@ export function useDatabase(app: WithDialogs) {
     const answer = await ask({ title, text, buttons: [{ key: 'btn.yes', value: 'yes', cls: 'end' }, { key: 'btn.no', value: 'no', focus: true }] });
     await window.go?.main?.App?.ReplaceAnswer?.(answer === 'yes');
   }
-  return { clearDatabase, ask, quit, closeDatabase, loadDatabase, openTyped, openPath, reload, askReplace, escJob };
+  // Go stopped a save as SQLite at integers beyond its 64 bits, nothing written (owner 28/12): each column with its value
+  // and the one SQLite would hold; the largest value by default, the exact text, or Cancel, Esc and the x (an error)
+  async function askWide(columns: WideColumn[]) {
+    const count = columns.reduce((n, c) => n + c.count, 0);
+    const lines = [tn('wide.ask', count, count), '', ...columns.slice(0, WIDE_SHOWN).map((c) => `${c.table}.${c.column}\n${c.value}\u00a0\u2192\u00a0${c.limit}`)];
+    const more = columns.length - WIDE_SHOWN;
+    if (more > 0) lines.push(tn('wide.more', more, more));
+    const buttons = [{ key: 'wide.limit', value: 'limit', cls: 'end' }, { key: 'wide.text', value: 'text' }, { key: 'job.cancel', value: '' }];
+    const answer = await ask({ title: t('wide.title'), text: lines.join('\n'), save: true, buttons });
+    if (!answer) jobCancelled.current = 'error';
+    await window.go?.main?.App?.WideAnswer?.(answer ?? '');
+  }
+  return { clearDatabase, ask, quit, closeDatabase, loadDatabase, openTyped, openPath, reload, askReplace, askWide, escJob };
 }

@@ -69,7 +69,7 @@ export function attachDialogs(s) {
     }
   }
 
-  // dono 16/12 (pedido 102): "Como a pesquisa compara", o ? da linha do rotulo da Pesquisa Avancada; Enter = Fechar
+  // dono 16/12 (pedido 102): "Como a pesquisa compara", o ? da linha do Exato | Contem da Pesquisa Avancada; Enter = Fechar
   function showHow() {
     s.howDialog.showModal();
     s.sameSize(s.howDialog.querySelector('.actions'), [['common.close']]);

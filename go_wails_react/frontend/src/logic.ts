@@ -43,10 +43,10 @@ export const TERM_EXAMPLES: Record<Match, [string, string, string, boolean?][]> 
   contains: [['ABC', 'ABC-123, xabcx', 'AB-C, A BC'], ['ação', 'Reação, ACAO 1', 'aça, ações'], ['U9', 'U9A, XU9', 'U19A, U 9']],
 };
 export const missText = (miss: string, text: boolean | undefined, t: T) => (text ? t('terms.textCell', miss) : miss);
-// the widest text in pixels in the font of the page (cubic, PR 36: in letters a shorter name of wider letters could still
+// the widest text in pixels in the font of the page (PR 36: in letters a shorter name of wider letters could still
 // widen the progress box); jsdom measures every text as 0 px, so there the letters decide
 export function widestText(texts: string[]): string {
-  // one hidden span per text, appended at once and read after: one layout for the list, not one per table (cubic, PR 36)
+  // one hidden span per text, appended at once and read after: one layout for the list, not one per table (PR 36)
   const box = document.createElement('div');
   box.style.cssText = 'position: absolute; visibility: hidden; white-space: pre';
   box.append(...texts.map((s) => Object.assign(document.createElement('span'), { textContent: s })));
@@ -62,6 +62,7 @@ export function widestText(texts: string[]): string {
 export const VIEWS: View[] = ['data', 'schema', 'sql', 'terms']; // tab order
 export const TABLE_FORMATS = ['csv', 'xlsx']; // Export > ... > CSV... / Excel (.xlsx)...
 export const REPORT_FORMATS = ['xlsx', 'csv', 'sqlite', 'duckdb']; // Export > Term search report
+export const WIDE_SHOWN = 5; // columns listed in the question about integers beyond SQLite's 64 bits
 // standard 22: every button of the top bar and of the Advanced Search has the size of the longest of their texts in the
 // 3 languages (Sized), never the size of its own text
 export const SAME_BUTTONS = LANGS.flatMap((l) =>
@@ -112,14 +113,14 @@ export const TABLES_ROWS_SAMPLE = '0.000.000'; // the Rows column holds a 7-digi
 export const TABLES_SIDE = 16; // the .sidebar padding-left (Sidebar.css): the list is this far from the window edge
 export const tablesListWidth = (needed: number, win: number) =>
   Math.round(Math.min(Math.max(TABLES_LIST_MIN, needed), Math.max(TABLES_LIST_MIN, win * TABLES_LIST_MAX)));
-// in a narrow window half of it is never under TABLES_LIST_MIN (the width a file opens with; cubic 14/12, the 4)
+// in a narrow window half of it is never under TABLES_LIST_MIN (the width a file opens with; 14/12, the 4)
 export const tablesDragWidth = (w: number, win: number) =>
   Math.round(Math.min(Math.max(TABLES_DRAG_MIN, w), Math.max(TABLES_LIST_MIN, win * TABLES_DRAG_MAX)));
 
 // Table list with favorites (standard item 34): the favorite tables of the list first, in alphabetical order, then the
 // others as they were; a favorite name the open file does not have is simply not in the list
 // favorites in name order without case, compared code by code (1.5.3: the plain sort put upper case first); Rust the
-// same as this, Python with str.lower, Zig with the ASCII and Latin-1 capitals (cubic 14/12)
+// same as this, Python with str.lower, Zig with the ASCII and Latin-1 capitals (14/12)
 const byFoldedName = (a: string, b: string) => {
   const [x, y] = [a.toLowerCase(), b.toLowerCase()];
   return x < y ? -1 : x > y ? 1 : 0;
@@ -148,7 +149,7 @@ export function parseTerms(text: string, ignore: Ignore = { blank: true, dash: t
   for (const line of termLines(text)) {
     const term = line.trim();
     if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
-    const key = normalizeText(term) || term; // once per line (cubic, PR 35); only an accent mark is its own key (PR 35 C)
+    const key = normalizeText(term) || term; // once per line (PR 35); only an accent mark is its own key (PR 35 C)
     if (seen.has(key)) repeated++;
     else {
       seen.add(key);

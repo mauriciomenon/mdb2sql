@@ -1,5 +1,8 @@
-// Shared QtTest helpers for building synthetic SQLite fixtures (header-only, test targets only).
+// Shared QtTest helpers for building synthetic SQLite and DuckDB fixtures (header-only, test targets only).
 #pragma once
+
+#include "infra/DuckDbApi.h"
+#include "infra/WorkerBanco.h"
 
 #include <QFile>
 #include <QSqlDatabase>
@@ -36,12 +39,36 @@ namespace mdb2sql::testes {
         QSqlDatabase::removeDatabase(conn);
     }
 
+    // Runs DDL/DML on a writable DuckDB file (the app itself only opens DuckDB files read-only).
+    inline void criarBancoDuck(const QString& caminho, const QString& sql) {
+        const DuckDbApi& api = DuckDbApi::instancia();
+        QVERIFY2(api.disponivel(), qPrintable(api.erroCarregamento()));
+        duckdb_database_c db{};
+        duckdb_connection_c conn{};
+        QCOMPARE(api.open_ext(caminho.toUtf8().constData(), &db, {}, nullptr), DuckDBSuccessC);
+        QCOMPARE(api.connect_db(db, &conn), DuckDBSuccessC);
+        duckdb_result_c res{};
+        const bool ok = api.query(conn, sql.toUtf8().constData(), &res) == DuckDBSuccessC;
+        const QString erro = ok ? QString() : QString::fromUtf8(api.result_error(&res));
+        api.destroy_result(&res);
+        api.disconnect_db(&conn);
+        api.close_db(&db);
+        QVERIFY2(ok, qPrintable(erro));
+    }
+
     inline QByteArray lerArquivo(const QString& caminho) {
         QFile f(caminho);
         if (!f.open(QIODevice::ReadOnly)) {
             return {};
         }
         return f.readAll();
+    }
+
+    // Returns after the worker ran everything queued before this call; its signals still wait in the calling thread.
+    inline void esperarWorker(const ControladorBanco& controlador) {
+        auto* marco = new QObject;
+        marco->moveToThread(controlador.threadWorker());
+        QMetaObject::invokeMethod(marco, &QObject::deleteLater, Qt::BlockingQueuedConnection);
     }
 
 } // namespace mdb2sql::testes

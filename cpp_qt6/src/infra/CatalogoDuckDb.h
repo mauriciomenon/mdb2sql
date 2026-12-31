@@ -2,6 +2,7 @@
 #pragma once
 
 #include "dominio/Interfaces.h"
+#include "infra/ClausulasSql.h"
 #include "infra/DuckDbApi.h"
 
 #include <QMutex>
@@ -46,6 +47,8 @@ namespace mdb2sql {
                                             QString* mensagemErro = nullptr) const override;
 
     private:
+        [[nodiscard]] std::optional<qint64> contarFiltradas(const QString& tabela, const ClausulasTabela& clausulas);
+
         mutable QMutex mutexConn_;
         duckdb_database_c db_{};
         duckdb_connection_c conn_{};

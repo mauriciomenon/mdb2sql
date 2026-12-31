@@ -23,6 +23,7 @@ import xlsxwriter
 from backend.access import quote
 from backend.db_manager import INT64_MAX, INT64_MIN, DBManager, sql_string
 from shared.i18n import num, tr
+from shared.tsv import bytes_text
 
 Progress = Callable[[int, int, str], None]
 Sheet = tuple[str, str, Sequence[Any]]  # (nome da aba, da tabela ou do arquivo; consulta; parametros)
@@ -40,6 +41,21 @@ RESULT_FORMATS = (".csv", ".xlsx")
 
 class Cancelled(Exception):
     pass
+
+
+class WideIntegers(Exception):
+    """Inteiros alem dos 64 bits do SQLite (dono 28/12); nada foi gravado."""
+
+    # columns: (tabela, coluna, quantos, o mais longe do limite). A tela pergunta e grava de novo com wide="limit" (o maior
+    # valor aceito) ou "text" (o texto exato)
+    def __init__(self, columns: list[tuple[str, str, int, int]]) -> None:
+        super().__init__(", ".join(f"{table}.{column}" for table, column, _count, _value in columns))
+        self.columns = columns
+
+
+def int64_limit(value: int) -> int:
+    """O valor aceito pelo SQLite mais perto de value."""
+    return min(max(value, INT64_MIN), INT64_MAX)
 
 
 def _cut_utf16(text: str, limit: int) -> str:
@@ -144,11 +160,12 @@ def _refuse_open(manager: DBManager, out: Path) -> None:
         raise ValueError(tr("error.export_self"))
 
 
-def export_database(manager: DBManager, out: Path, progress: Progress, cancel: threading.Event | None = None) -> int:
-    """Grava todas as tabelas em out (.duckdb, .sqlite ou .xlsx); devolve o numero de tabelas."""
+def export_database(manager: DBManager, out: Path, progress: Progress, cancel: threading.Event | None = None,
+                    wide: str | None = None) -> int:
+    """Grava todas as tabelas em out (.duckdb, .sqlite ou .xlsx) e devolve quantas sao. wide: ver WideIntegers."""
     tables = manager.list_tables()
     if out.suffix.lower() != ".sqlite" or manager.converted is None:
-        return export_sheets(manager, [(t, f"SELECT * FROM {quote(t)}", ()) for t in tables], out, progress, cancel)
+        return export_sheets(manager, [(t, f"SELECT * FROM {quote(t)}", ()) for t in tables], out, progress, cancel, wide)
     _refuse_open(manager, out)
     with _staged(out, cancel) as temp:
         shutil.copyfile(manager.converted, temp)  # Access: o SQLite ja convertido, com os tipos declarados
@@ -157,7 +174,8 @@ def export_database(manager: DBManager, out: Path, progress: Progress, cancel: t
 
 
 def export_sheets(
-    manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None = None
+    manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None = None,
+    wide: str | None = None,
 ) -> int:
     """Grava o resultado de cada (nome, consulta, parametros) em out: .xlsx (uma aba por item), .sqlite ou .duckdb
     (uma tabela por item); devolve o numero de itens."""
@@ -169,7 +187,7 @@ def export_sheets(
         if suffix == ".xlsx":
             _sheets_to_xlsx(manager, sheets, temp, progress, cancel)
         else:
-            _sheets_to_db(manager, sheets, temp, progress, cancel)
+            _sheets_to_db(manager, sheets, temp, progress, cancel, wide)
     progress(len(sheets), len(sheets), "")
     return len(sheets)
 
@@ -245,29 +263,22 @@ def export_csv_folder(
     return len(sheets)
 
 
-def table_schema_query(table: str) -> tuple[str, list[Any]]:
-    """Schema da tabela como na aba Schema: Coluna, Tipo, Aceita nulo (Sim/Nao no idioma da tela)."""
-    names = [quote(tr(key)) for key in ("schema.column", "schema.type", "schema.nullable")]
-    return (f'SELECT name AS {names[0]}, type AS {names[1]}, CASE WHEN "notnull" THEN ? ELSE ? END AS {names[2]}'
-            " FROM pragma_table_info(?)", [tr("schema.no"), tr("schema.yes"), quote(table)])  # aspas: nome com ponto
-
-
-def database_schema_query(tables: Sequence[str]) -> tuple[str, list[Any]]:
-    """Schema do banco: Tabela, Coluna, Tipo, Aceita nulo, na ordem da lista de tabelas e das colunas."""
+def schema_export_query(manager: DBManager, tables: Sequence[str], by_table: bool = True) -> tuple[str, list[Any]]:
+    """Schema como na aba Schema: Coluna, Tipo, Aceita nulo (Sim/Nao no idioma da tela); by_table: com a Tabela antes."""
+    source, params = manager.schema_query(tables)
     names = [quote(tr(key)) for key in ("tables.column_table", "schema.column", "schema.type", "schema.nullable")]
-    return (f"SELECT table_name AS {names[0]}, column_name AS {names[1]}, data_type AS {names[2]},"
-            f" CASE WHEN is_nullable = 'YES' THEN ? ELSE ? END AS {names[3]} FROM information_schema.columns"
-            " WHERE table_catalog = current_database() AND table_schema = current_schema()"
-            " AND list_contains(?, table_name)"  # so as da lista (nao as internas do SQLite lido direto)
-            " ORDER BY list_position(?, table_name), ordinal_position",
-            [tr("schema.yes"), tr("schema.no"), list(tables), list(tables)])
+    first = f"table_name AS {names[0]}, " if by_table else ""
+    query = (f"SELECT {first}column_name AS {names[1]}, data_type AS {names[2]}, CASE WHEN required THEN ? ELSE ? END"
+             f" AS {names[3]} FROM ({source})")
+    return query, [tr("schema.no"), tr("schema.yes"), *params]
 
 
 def _sheets_to_db(
-    manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None
+    manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None,
+    wide: str | None,
 ) -> None:
     if out.suffix.lower() == ".sqlite":
-        _sheets_to_sqlite(manager, sheets, out, progress, cancel)
+        _sheets_to_sqlite(manager, sheets, out, progress, cancel, wide)
         return
     with manager.cursor() as cursor:
         cursor.execute(f"ATTACH {sql_string(str(out))} AS export_db (READ_WRITE)")
@@ -279,7 +290,8 @@ def _sheets_to_db(
             cursor.execute("DETACH export_db")
 
 
-# HUGEINT, UHUGEINT e UBIGINT vao como TEXT no SQLite para evitar arredondamento silencioso para REAL pela afinidade
+# numero quando todo valor cabe em 64 bits; senao a pessoa escolhe (_beyond_int64)
+_WIDE_TYPES = ("HUGEINT", "UHUGEINT", "UBIGINT")
 _SQLITE_KEPT = re.compile(r"(?:(?:U?(?:TINY|SMALL)|BIG)?INT(?:EGER)?|UINTEGER|DOUBLE|FLOAT|REAL|BOOLEAN|DATE|TIME|BLOB"
                           r"|DECIMAL\(\d+,\d+\))")
 
@@ -311,33 +323,73 @@ def _sqlite_value(value: object) -> object:
     return str(value)
 
 
+def _farthest(count: int, low: int, high: int) -> tuple[int, int] | None:
+    if not count:
+        return None
+    return count, high if high > INT64_MAX else low
+
+
+def _beyond_int64(cursor, query: str, params: Sequence[Any]) -> dict[int, tuple[int, int] | None]:
+    """Cada coluna _WIDE_TYPES: None quando todo valor cabe em 64 bits; senao quantos nao cabem e o mais longe do limite."""
+    # o cursor volta com a consulta feita, do comeco
+    names = [f"c{i}" for i in range(len(cursor.description))]
+    wide = [i for i, c in enumerate(cursor.description) if str(c[1]).upper() in _WIDE_TYPES]
+    if not wide:
+        return {}
+    ranges = ", ".join(f"count(c{i}) FILTER (WHERE TRY_CAST(c{i} AS BIGINT) IS NULL), min(c{i}), max(c{i})" for i in wide)
+    limits = cursor.execute(f"SELECT {ranges} FROM ({query}) AS q({', '.join(names)})", list(params)).fetchone()
+    cursor.execute(query, list(params))
+    return {i: _farthest(*limits[3 * n:3 * n + 3]) for n, i in enumerate(wide)}
+
+
+def _write_sqlite_table(
+    lite: sqlite3.Connection, cursor, name: str, beyond: dict[int, tuple[int, int] | None], limit: bool,
+    cancel: threading.Event | None,
+) -> None:
+    """Cria a tabela name com as linhas do cursor; beyond: _beyond_int64; limit: o maior valor aceito, e nao o texto."""
+    numbers = {i for i, each in beyond.items() if each is None or limit}
+    limited = {i for i in numbers if beyond[i]}
+    columns = ", ".join(f"{quote(c[0])} {'INTEGER' if i in numbers else _sqlite_type(str(c[1]))}"
+                        for i, c in enumerate(cursor.description))
+    lite.execute(f"CREATE TABLE {quote(name)} ({columns})")
+    insert = f"INSERT INTO {quote(name)} VALUES ({', '.join('?' * len(cursor.description))})"
+    for rows in _chunks(cursor):
+        _check(cancel)
+        if limited:
+            rows = [[int64_limit(v) if i in limited and v is not None else v for i, v in enumerate(row)] for row in rows]
+        lite.executemany(insert, [tuple(_sqlite_value(v) for v in row) for row in rows])
+
+
 def _sheets_to_sqlite(
-    manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None
+    manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None,
+    wide: str | None,
 ) -> None:
     # cada tabela com os tipos declarados da origem e os valores nas classes do SQLite (sqlite3 do Python, como a
     # conversao do Access)
-    lite = sqlite3.connect(out)
+    lite, found = sqlite3.connect(out), []
     try:
         lite.execute("PRAGMA journal_mode = OFF")
         lite.execute("PRAGMA synchronous = OFF")
         with manager.cursor() as cursor:
             for name, query, params in _each_sheet(sheets, progress, cancel):
                 cursor.execute(query, list(params))
-                columns =", ".join(f"{quote(c[0])} {_sqlite_type(str(c[1]))}" for c in cursor.description)
-                lite.execute(f"CREATE TABLE {quote(name)} ({columns})")
-                insert = f"INSERT INTO {quote(name)} VALUES ({', '.join('?' * len(cursor.description))})"
-                for rows in _chunks(cursor):
-                    _check(cancel)
-                    lite.executemany(insert, [tuple(_sqlite_value(v) for v in row) for row in rows])
+                beyond = _beyond_int64(cursor, query, params)
+                if wide is None and (found or any(beyond.values())):  # so junta as colunas das outras, para uma pergunta so
+                    found += [(name, cursor.description[i][0], *each) for i, each in beyond.items() if each]
+                    continue
+                _write_sqlite_table(lite, cursor, name, beyond, wide == "limit", cancel)
+        if found:
+            _check(cancel)  # cancelado durante a contagem: cancela, sem perguntar
+            raise WideIntegers(found)
         lite.commit()
     finally:
         lite.close()
 
 
 def _excel_value(value: object) -> object:
-    # binario em hex; data antes de 1900 (o Excel nao representa) como texto ISO; resto que o Excel nao tem, texto
+    # binario: bytes_text; data antes de 1900 (o Excel nao representa) como texto ISO; resto que o Excel nao tem, texto
     if isinstance(value, (bytes, bytearray, memoryview)):
-        return bytes(value).hex()
+        return bytes_text(bytes(value))
     if isinstance(value, date) and value.year < 1900:
         return value.isoformat(sep=" ") if isinstance(value, datetime) else value.isoformat()
     return value if value is None or isinstance(value, _EXCEL_TYPES) else str(value)
@@ -466,7 +518,7 @@ def export_result(
                 writer.writerow(header)
                 for rows in counted():
                     _check(cancel)
-                    writer.writerows([[v.hex() if isinstance(v, bytes) else v for v in r] for r in rows])
+                    writer.writerows([[bytes_text(v) if isinstance(v, bytes) else v for v in r] for r in rows])
         else:
             book = _workbook(temp)
             try:

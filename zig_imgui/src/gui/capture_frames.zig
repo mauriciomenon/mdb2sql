@@ -231,6 +231,15 @@ pub fn check(c: *Capture, app: *const App) void {
             const logged = std.mem.indexOf(u8, log_now[@min(c.log_mark, log_now.len)..], line) != null;
             if (logged == (c.save_type != null)) c.note(app.gpa, "closing logged the discard wrongly (missing, or after saving)");
         },
+        // a pergunta respondida: o arquivo gravado ou, no Cancelar, nenhum e o erro na barra
+        .wide_save => {
+            if (c.dlg_frame < 12) return c.note(app.gpa, "the question of the integers past 64 bits did not open");
+            const p = c.widePath(app) catch return c.note(app.gpa, "out of memory");
+            defer app.gpa.free(p);
+            const canceled = std.mem.eql(u8, cap.plan[c.step].arg, "cancel");
+            const written = if (std.Io.Dir.cwd().access(app.io, p, .{})) |_| true else |_| false;
+            if (written == canceled or app.status.is_err != canceled) c.note(app.gpa, "the answer did not write the file, or canceling did not say it as an error");
+        },
         // x_dialogs: o que a geometria dos dialogos achou (capture_dialogs.zig), uma nota por linha
         .dialogs => {
             const dlgs = @import("capture_dialogs.zig");

@@ -3,23 +3,22 @@
 Desktop program that opens Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB
 (`.duckdb`) databases read-only, shows tables, schema and data, runs SQL, and exports the whole database to
 SQLite, DuckDB or Excel (one sheet per table), or the current table / SQL result to CSV or Excel.
-Access files open without Microsoft Access, drivers or anything else installed. Version 1.5.8.
+Access files open without Microsoft Access, drivers or anything else installed. Version 1.5.10.
 
-Technical notes (tests, performance, changes, build, code layout): [docs/TECHNICAL.md](docs/TECHNICAL.md).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `python_pyqt6-v1.5.8`. Windows: the three files are the same program, pick one (`<commit>` in the names is
+Release `python_pyqt6-v1.5.10`. Windows: the three files are the same program, pick one (`<commit>` in the names is
 the first 12 characters of the commit of the build).
 
 | File | What it is | When to use |
 | --- | --- | --- |
-| `mdb2sql-1.5.8-<commit>-w11-amd64-python-pyqt6.exe` | Single exe. Double-click, nothing to install. At every start it unpacks the whole program into a temporary folder (a few seconds) and removes it on exit. | Try it, run from a USB stick or a shared folder. |
-| `mdb2sql-1.5.8-<commit>-w11-amd64-python-pyqt6.zip` | The app folder (`mdb2sql.exe` + `_internal\`). Unzip anywhere, run `mdb2sql.exe`. Starts faster than the single exe: nothing to unpack. | Daily use without installing. |
-| `mdb2sql-1.5.8-<commit>-w11-amd64-python-pyqt6-installer.exe` | Installer for the current user (no administrator): `%LOCALAPPDATA%\Programs\MDB2SQL (Python + PyQt6)`, Start menu shortcut, uninstaller in Settings > Apps. Starts as fast as the zip (nothing to unpack). | Daily use, installed like any program. |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-python-pyqt6.exe` | Single exe. Double-click, nothing to install. At every start it unpacks the whole program into a temporary folder (a few seconds) and removes it on exit. | Try it, run from a USB stick or a shared folder. |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-python-pyqt6.zip` | The app folder (`mdb2sql.exe` + `_internal\`). Unzip anywhere, run `mdb2sql.exe`. Starts faster than the single exe: nothing to unpack. | Daily use without installing. |
+| `mdb2sql-1.5.10-<commit>-w11-amd64-python-pyqt6-installer.exe` | Installer for the current user (no administrator): `%LOCALAPPDATA%\Programs\MDB2SQL (Python + PyQt6)`, Start menu shortcut, uninstaller in Settings > Apps. Starts as fast as the zip (nothing to unpack). | Daily use, installed like any program. |
 
-Debian 13 / Ubuntu amd64: release `python_pyqt6-v1.5.8` also includes the `.deb` package (command
+Debian 13 / Ubuntu amd64: release `python_pyqt6-v1.5.10` also includes the `.deb` package (command
 `mdb2sql-python-pyqt6` and menu entry) and the `.zip` app folder, built with `python_pyqt6\build_debian_amd64_wsl.ps1`.
 
 Windows may show SmartScreen ("Windows protected your PC") because the files are not signed:
@@ -128,8 +127,7 @@ Tabs:
   the "Rows" limit. Table names with spaces or symbols go in double quotes: `SELECT * FROM "My Table"`. The line of
   the Run button shows the result (`SQL result: 3 rows`) or the error; an error clears the previous result, and the
   next query that works clears the error there and in the status bar.
-- **Advanced Search**: one line above the box: "Search terms" in a frame as high as Exact | Contains (the mode of
-  this search, the same as in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? in a
+- **Advanced Search**: one line above the box: Exact | Contains (the mode of this search, the same as in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? in a
   circle that opens "How the search compares" (the rules and the examples). The empty box shows the two modes side by
   side, the chosen one on the left, each with its rule and 3 example terms (the third only when it fits whole in the box), with two cells each one finds and two it
   does not find. Type or paste the terms (for example an Excel column); a line with spaces is one term. Enter
@@ -197,12 +195,12 @@ Menus:
   empty) and Advanced Search (the defaults of Term matching, Search in and Input lines).
   All are saved (Windows registry `HKCU\Software\MDB2SQL`,
   Linux `~/.config/MDB2SQL/MDB2SQL.conf`; with the environment variable `MDB2SQL_SETTINGS=<file.ini>`, in that file).
-- **Help > About mdb2sql**: the same lines in the four versions: `MDB2SQL (Python)`, `Version 1.5.8 - commit
+- **Help > About mdb2sql**: the same lines in the four versions: `MDB2SQL (Python)`, `Version 1.5.10 - commit
   <full hash>` (`dev` when run from the source; the build time is beside the name), `Python x, PyQt6 x (Qt x)`, `Tools: SQLite x,
   DuckDB x, mdbtools x`, `ODBC driver support, if installed.`, `Author: Mauricio Menon`, `License: GPLv2`, and
   the GitHub / GitLab links.
 
-The window title is short, `mdb2sql 1.5.8 - Python` (with a file open, `<file> - mdb2sql 1.5.8 - Python`).
+The window title is short, `mdb2sql 1.5.10 - Python` (with a file open, `<file> - mdb2sql 1.5.10 - Python`).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Linux: X11 and Wayland
@@ -228,7 +226,8 @@ Other distributions: the warning lists the missing libraries without a command.
 
 - mdbtools reads an empty Access text (`""`) as NULL (mdb-export cannot tell them apart); the ODBC driver keeps `""`.
 - mdbtools 1.0.1 cannot read dates before 1900 or after about 9998 (for example `1898-01-01`, `9999-01-01`):
-  they become NULL. The ODBC driver reads them; Access 97 files (Jet 3, such as `nwind.mdb`) open only by mdbtools.
+  they become NULL. The ODBC driver reads them; Access 97 files (Jet 3, such as `nwind.mdb`) open only by mdbtools: when the
+  driver refuses a file and no reader is forced, the program tries mdbtools by itself.
 - Other mdbtools limits: attachment and multi-value fields are not read; on Windows the path of the
   Access file must be in the Windows ANSI code page.
 - SQLite stores decimals as REAL: values with more than 15 significant digits lose the last digits (Access Currency

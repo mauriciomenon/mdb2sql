@@ -15,7 +15,7 @@ class PaddedStyle(QProxyStyle):
     """Estilo do app com `pad` px a mais de cada lado do texto das celulas (grade do Schema).
 
     !T: Item views place the text PM_FocusFrameHMargin + 1 from each cell edge. The title moves by the header's style
-    !T: sheet padding: PM_HeaderMargin (the header inherits this style) only widened the section (item 20, agy 07/12)
+    !T: sheet padding: PM_HeaderMargin (the header inherits this style) only widened the section (item 20, 07/12)
     """
 
     def __init__(self, pad: int) -> None:
@@ -33,6 +33,7 @@ class SchemaTab:
     def _create_schema_page(self) -> None:
         self.schema_model = TableModel(self)
         self.schema_proxy, self.schema_table = self._create_table_view(self.schema_model, "a11y.schema")
+        self.schema_table.setObjectName("schemaTable")  # a margem de cima (theme.py)
         self.schema_style = PaddedStyle(SCHEMA_PAD)  # !T: setStyle does not take ownership: kept on the window
         self.schema_style.setParent(self)
         self.schema_table.setStyle(self.schema_style)

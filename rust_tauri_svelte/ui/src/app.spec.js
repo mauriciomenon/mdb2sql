@@ -471,7 +471,7 @@ test('a failed reload: Rows goes back to the rows on screen, Only marked stays, 
   expect([count('get_table_data') - loads, search.value, screen.getByRole('checkbox', { name: 'Only marked' }).checked]).toEqual([1, '', true]);
 });
 
-// cubic 4950205979 (PR 35): Linhas trocado recarrega a aba Dados e a grade da Pesquisa Avancada; a da aba Dados falha e
+// PR 35: Linhas trocado recarrega a aba Dados e a grade da Pesquisa Avancada; a da aba Dados falha e
 // Linhas volta: a da Pesquisa Avancada volta tambem (ficava com as linhas do Linhas que falhou)
 test('a failed Data reload after another Rows reloads the Advanced Search grid with the Rows that came back', async () => {
   backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
@@ -1145,7 +1145,7 @@ test('each export suggests its name and sends its request', async () => {
   expect(await run('All-tables search result (Excel)...')).toEqual(['C:\\db\\t_busca.xlsx', { scope: 'found', search: 'x', format: 'xlsx', path: 'C:\\out\\t_busca.xlsx' }]);
 });
 
-// PR 32 (bots): Ctrl+Enter na pesquisa da tabela e no filtro da lista nao pesquisa nem filtra; dono 10/12: nem roda o
+// PR 32: Ctrl+Enter na pesquisa da tabela e no filtro da lista nao pesquisa nem filtra; dono 10/12: nem roda o
 // SQL (o Ctrl+Enter so vale na caixa do SQL)
 test('Ctrl+Enter in the table search or the table filter does nothing', async () => {
   await openApp();
@@ -1200,7 +1200,7 @@ test('folder exports pick a folder and ask once when files already exist', async
   expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.lastSaveDir', value: 'D:\\csv' }]);
 });
 
-// cubic 4910036326 (PR 34): a linha de status fica no arquivo aberto (1.5.3); a pesquisa que deu certo tira dela o erro
+// PR 34: a linha de status fica no arquivo aberto (1.5.3); a pesquisa que deu certo tira dela o erro
 // antigo ja visto no Log, como o Go
 test('a successful Advanced Search takes an old seen error off the status line', async () => {
   backend.search_terms = () => Promise.reject('disk on fire');
@@ -1490,7 +1490,7 @@ test('the Schema grid keeps its dragged width across tabs and another table meas
   expect([dragged, (await head()).style.width]).toEqual([expect.stringMatching(/^\d+px$/), dragged]);
   await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
   await waitFor(async () => expect((await head()).style.width).toBe(''));
-  // cubic 15/12: o F5 com a grade fora da tela mantem a largura, como na aba Dados; outro arquivo com a mesma tabela mede
+  // 15/12: o F5 com a grade fora da tela mantem a largura, como na aba Dados; outro arquivo com a mesma tabela mede
   // de novo com a grade na tela (a 1a tabela do outro arquivo tambem e ALPHA)
   await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ })), await settle(); // a tabela chega (o backend falso responde na hora)
   const grip2 = (await head()).querySelector('.grip');
@@ -1650,7 +1650,7 @@ test('a table opened from the All tables list goes back to that list by the arro
   }
 });
 
-// cubic 4950205964 (PR 35) e spec A46 R4-3: a tabela da lista que falha ao abrir (a da tela, com o termo da lista, ou
+// PR 35 e spec A46 R4-3: a tabela da lista que falha ao abrir (a da tela, com o termo da lista, ou
 // outra): o escopo e a caixa voltam ao que eram, a lista volta e a seta sai (ficava com a da tela), como o Zig; a que
 // abriu e depois falha numa recarga (a ordem) fica com a seta, como Python, Go e Zig
 test('a table of the All tables list that fails to open brings the list back, without the back arrow', async () => {
@@ -1916,7 +1916,7 @@ test('header menu: size columns in every grid; in Data it lists the columns to s
   expect([[...schema.querySelectorAll('th[data-c]')].map((h) => h.textContent.trim()), document.querySelector('footer').textContent]).toEqual([['Type', 'Nullable'], expect.stringMatching(/1 hidden column/)]);
   await fireEvent.click(screen.getByRole('option', { name: /^BETA/ })), await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ })); // revisao 15/12
   await waitFor(() => expect(screen.getByRole('region', { name: 'Schema of ALPHA' }).querySelectorAll('th[data-c]')).toHaveLength(3)); // ida e volta: todas
-  // cubic 15/12: Colunas... do menu do Schema mostra e muda as colunas do Schema; o F5 as mantem, como as da aba Dados
+  // 15/12: Colunas... do menu do Schema mostra e muda as colunas do Schema; o F5 as mantem, como as da aba Dados
   const schemaHeads = () => [...screen.getByRole('region', { name: 'Schema of ALPHA' }).querySelectorAll('th[data-c]')].map((h) => h.textContent.trim());
   await fireEvent.contextMenu(screen.getByRole('region', { name: 'Schema of ALPHA' }).querySelector('th[data-c]')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Columns' }));
   const cols = within(dialog('columns')).getByRole('group', { name: 'Visible columns' });
@@ -1969,7 +1969,7 @@ test('the Advanced Search cell menu copies the rows found and exports the report
   await fireEvent.input(screen.getByRole('textbox', { name: 'Advanced Search' }), { target: { value: 'a' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   const grid = await screen.findByRole('region', { name: 'Rows of ALPHA' });
-  // cubic 15/12: o menu do cabecalho tambem aqui; a oculta so sai da grade (copiar os achados leva todas)
+  // 15/12: o menu do cabecalho tambem aqui; a oculta so sai da grade (copiar os achados leva todas)
   const termHeads = () => [...grid.querySelectorAll('th[data-c]')].map((h) => h.textContent.trim());
   const [first, ...rest] = termHeads();
   await fireEvent.contextMenu(grid.querySelector('th[data-c]')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
@@ -2191,7 +2191,7 @@ test('Fit to window loads the rows that fit and follows the grid height; the def
   expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.rows', value: '500' }]);
 });
 
-// revisao das correcoes do cubic (16/12): um resize durante a carga de outra tabela mede essa tabela quando ela chega
+// revisao das correcoes (16/12): um resize durante a carga de outra tabela mede essa tabela quando ela chega
 // (o Ajustar pula a tabela da tela enquanto outra carrega), como o Go
 test('Fit to window measures a table that arrives after a resize during its load', async () => {
   const ids = Array.from({ length: 250 }, (_, i) => i + 1);
@@ -2211,7 +2211,7 @@ test('Fit to window measures a table that arrives after a resize during its load
   await waitFor(() => expect(last('get_table_data')).toMatchObject({ tableName: 'BETA', limit: 12 }));
 });
 
-// PR 35 (robos, item A de 16/12 22h3x): ▶ logo depois de um resize em Ajustar a janela, antes da recarga de FIT_DELAY_MS,
+// PR 35 (item A de 16/12 22h3x): ▶ logo depois de um resize em Ajustar a janela, antes da recarga de FIT_DELAY_MS,
 // andava as linhas medidas agora (12) e pulava as linhas 8 a 12: ▶ comeca na linha depois da tela; ◀ termina na linha
 // antes da tela (a grade menor: a pagina que vem e menor), nenhuma linha pulada
 test('Fit to window: Previous and Next right after a resize skip no row', async () => {
@@ -2510,7 +2510,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
   await waitFor(() => expect(document.getElementById('terms-summary').textContent.trim()).toMatch(/^Found \(\d+ of /)); // the result is shown (the line is always there, 1.5.3)
   const tab = document.querySelector('.terms-tab');
   const order = [
-    tab.querySelector('label.terms-label'),
+    tab.querySelector('.terms-head .scope'),
     box,
     tab.querySelector('.terms-lines'),
     within(tab).getByRole('button', { name: 'Clear' }),
@@ -2530,7 +2530,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
     within(tab.querySelector('.not-found')).getByRole('button', { name: 'Copy' }),
   ];
   order.slice(1).forEach((node, i) => expect(order[i].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy());
-  expect(tab.querySelector('label.terms-label').textContent).toBe('Search terms');
+  expect(tab.querySelector('.terms-head').firstElementChild).toBe(tab.querySelector('.terms-head .scope')); // dono 29/12: sem o rotulo antes
   expect(document.getElementById('not-found-title').textContent).toBe('Not found (1)');
   expect(tab.querySelector('.not-found textarea').value).toBe('zz');
   expect([tab.querySelector('.not-found textarea').className.includes('empty'), tab.querySelector('.not-found textarea').tabIndex]).toEqual([false, 0]); // com termos: selecionavel (dono 13/12)
@@ -2563,8 +2563,8 @@ test('Advanced Search: the pair by the label and Preferences... change one mode;
   const mode = within(head).getByRole('radiogroup', { name: 'Term matching' });
   const radios = () => within(mode).getAllByRole('radio').map((r) => `${r.textContent} ${r.getAttribute('aria-checked')}`);
   const how = within(head).getByRole('button', { name: 'How the search compares' }); // dono 14h: o circulo com o ? dentro
-  expect([head.querySelector('label').textContent, mode.className, mode.title, radios(), head.querySelector('.terms-help').firstChild.textContent, how.title, how.textContent.trim(), !!how.querySelector('svg circle')])
-    .toEqual(['Search terms', 'scope', translator('en')('match.help'), ['Exact true', 'Contains false'], 'One term per line; Ctrl+Enter new line', 'How the search compares', '', true]);
+  expect([head.firstElementChild === mode, mode.className, mode.title, radios(), head.querySelector('.terms-help').firstChild.textContent, how.title, how.textContent.trim(), !!how.querySelector('svg circle')])
+    .toEqual([true, 'scope', translator('en')('match.help'), ['Exact true', 'Contains false'], 'One term per line; Ctrl+Enter new line', 'How the search compares', '', true]);
   await fireEvent.click(within(mode).getByRole('radio', { name: 'Contains' }));
   await fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
   expect(within(dialog('prefs')).getByRole('radio', { name: 'Contains' }).checked).toBe(true);
@@ -3030,6 +3030,73 @@ test('Save: the folder, the suggested name, the selected type and the format of 
   expect(count('export')).toBe(1);
 });
 
+// dono 28/12: inteiros que nao cabem no SQLite: nada foi gravado e a pergunta mostra cada coluna (5 no maximo) com o valor e
+// o que seria gravado; Enter = o maior valor; a gravacao recomeca com a escolha; Cancelar, Esc e o X: erro na barra
+const wideError = (n) => `[[wide.title]]\n${JSON.stringify(Array.from({ length: n }, (_, i) => ({ column: `T.C${i}`, count: 1, value: '18446744073709551615', limit: '9223372036854775807' })))}`;
+test('integers beyond SQLite: Save asks largest value, text or cancel, and saves again with the choice', async () => {
+  let columns = 1;
+  backend.export = ({ request }) => {
+    if (!request.wide) throw wideError(columns);
+    return { count: 2, sheets: null };
+  };
+  backend.save_dialog = () => ['C:\\out\\x.sqlite', 0];
+  await openApp();
+  const ask = dialog('ask');
+  const text = () => ask.querySelector('p').textContent.split('\n');
+  const save = async () => {
+    await pick('File', 'Save');
+    await waitFor(() => expect(ask.open && document.activeElement).toBe(askButtons()[0]));
+  };
+  const request = { scope: 'database', format: 'sqlite', path: 'C:\\out\\x.sqlite' };
+  await save();
+  expect([ask.querySelector('h2').textContent, ...text()]).toEqual([
+    'Integer beyond the SQLite limit', 'SQLite holds integers of up to 64 bits. 1 value does not fit:', '', 'T.C0', '18446744073709551615\u00a0→\u00a09223372036854775807',
+  ]);
+  expect(askButtons().map((b) => [b.textContent, b.classList.contains('default'), b.style.width])).toEqual(
+    ['Save the largest value', 'Save as text', 'Cancel'].map((label, i) => [label, i === 0, widest(['wide.limit', 'wide.text', 'common.cancel'])]),
+  );
+  expect([dialog('progress').open, last('export').request]).toEqual([false, request]);
+  await fireEvent.click(askButtons()[0]);
+  await waitFor(() => expect(statusText()).toBe('Exported 2 tables to C:\\out\\x.sqlite'));
+  expect(last('export').request).toEqual({ ...request, wide: 'limit' });
+  await save();
+  await fireEvent.click(askButtons()[1]);
+  await waitFor(() => expect(last('export').request).toEqual({ ...request, wide: 'text' }));
+  await waitFor(() => expect(dialog('progress').open).toBe(false));
+  columns = 7;
+  const cancels = [() => fireEvent.click(askButtons()[2]), () => fireEvent(ask, new Event('cancel', { cancelable: true })), () => fireEvent.click(ask.querySelector('.dialog-x'))];
+  for (const cancel of cancels) {
+    await save();
+    expect([text()[0], text().length, text().at(-1)]).toEqual(['SQLite holds integers of up to 64 bits. 7 values do not fit:', 13, 'and 2 more columns']);
+    await cancel();
+    await waitFor(() => expect(statusText()).toBe('Export cancelled: x.sqlite not written'));
+    expect([ask.open, last('export').request, document.querySelector('.statusbar').classList.contains('error')]).toEqual([false, request, true]);
+  }
+  // com o Log aberto a barra continua no erro; o banco aberto e a tabela ficam
+  expect((await logText()).match(/Export cancelled: x\.sqlite not written/g)).toHaveLength(3);
+  expect([statusText(), document.querySelector('.statusbar').classList.contains('error'), names()]).toEqual(['Export cancelled: x.sqlite not written', true, ['ALPHA', 'BETA']]);
+});
+
+// dono 28/12: Cancelar nessa pergunta, quando a gravacao veio da pergunta de sair, nao sai; a pergunta de sair com a gravacao em
+// andamento da lugar a ela (uma por vez)
+test('integers beyond SQLite while exiting: Cancel does not exit, and it replaces the export-running question', async () => {
+  await convertedApp();
+  backend.save_dialog = () => ['C:\\out\\x.sqlite', 0];
+  backend.export = hold('export');
+  const title = (text) => waitFor(() => expect(dialog('ask').querySelector('h2')?.textContent).toBe(text));
+  await key('q', { ctrlKey: true });
+  await title('Database not saved');
+  await fireEvent.click(askButtons()[0]);
+  await waitFor(() => expect(held.export).toHaveLength(1));
+  await key('q', { ctrlKey: true });
+  await title('Export in progress');
+  held.export[0].reject(wideError(1));
+  await title('Integer beyond the SQLite limit');
+  await fireEvent.click(askButtons()[2]);
+  await title('Database not saved');
+  expect([count('exit_app'), count('cancel_export'), count('export')]).toEqual([0, 0, 1]);
+});
+
 // padrao item 22: o Access convertido e salvo (SQLite ou DuckDB) fica lembrado pela chave do arquivo; abrir de novo o
 // mesmo Access sem mudanca abre o salvo (a linha do Log diz o formato que o backend leu); mudou, converte de novo. Excel
 // nao e lembrado. Salvo, sair nao pergunta mais
@@ -3070,7 +3137,7 @@ test('a saved Access conversion is remembered and reopened while neither file ch
   const saves = calls.filter(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.savedSqlite').length;
   await pick('File', 'Save');
   await waitFor(() => expect(count('discard_converted')).toBe(2));
-  // PR 32 (bots): salvar nao muda como o arquivo aberto foi lido; a barra continua dizendo que foi convertido
+  // PR 32: salvar nao muda como o arquivo aberto foi lido; a barra continua dizendo que foi convertido
   expect([...document.querySelectorAll('footer .source')].at(-1).textContent).toBe('Opened via Access ODBC, converted to SQLite');
   expect(last('export').request).toEqual({ scope: 'database', format: 'xlsx', path: 'C:\\out\\x.xlsx' });
   expect(calls.filter(([c, a]) => c === 'save_setting' && a.key === 'mdb2sql.savedSqlite')).toHaveLength(saves);

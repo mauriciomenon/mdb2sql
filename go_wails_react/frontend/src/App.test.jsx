@@ -553,7 +553,7 @@ describe('App IPC flow', () => {
     // the thin scroll bar, which cut the Rows column (278 with its 16 px to the window edge; it was 260)
     expect(document.querySelector('.app').style.gridTemplateColumns).toBe('278px minmax(0, 1fr)'); fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 278 }); fireEvent.mouseMove(window, { clientX: 320, buttons: 1 });
     fireEvent.mouseUp(window); expect(window.go.main.App.SetNavWidth).toBeUndefined(); expect(document.querySelector('.app').style.gridTemplateColumns).toBe('320px minmax(0, 1fr)');
-    expect([tablesDragWidth(100, 944), tablesDragWidth(600, 944), tablesDragWidth(300, 400)]).toEqual([160, 472, 262]); // never under 262 px (cubic 14/12, the 4)
+    expect([tablesDragWidth(100, 944), tablesDragWidth(600, 944), tablesDragWidth(300, 400)]).toEqual([160, 472, 262]); // never under 262 px (14/12, the 4)
     // review 30/11: the tabs in their own line above the bar, as the other three
     expect(parts()).toEqual(['view-tabs', 'content-bar', 'table-container', 'info']);
     const bar = content.querySelector('.content-bar');
@@ -598,7 +598,7 @@ describe('App IPC flow', () => {
     expect(screen.getByRole('button', { name: 'Export...' })).toBeEnabled();
     pick('View', 'Data');
     expect(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
-    // cubic 14/12: a file without tables starts the list at 262 px too (it kept the dragged width), as Rust
+    // 14/12: a file without tables starts the list at 262 px too (it kept the dragged width), as Rust
     fireEvent.mouseDown(document.querySelector('.nav-resize'), { clientX: 278 }); fireEvent.mouseMove(window, { clientX: 320, buttons: 1 }); fireEvent.mouseUp(window);
     openDefault('C:\\data\\other.duckdb'); expect(await screen.findByText('Loaded: other.duckdb (0 tables)')).toBeInTheDocument();
     expect(document.querySelector('.app').style.gridTemplateColumns).toBe('278px minmax(0, 1fr)');
@@ -770,7 +770,7 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Data' })); fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
     await waitFor(() => expect(bridge.GetTableData).toHaveBeenLastCalledWith('RANGER_SOGEN', 100, [], '', 0, '', false));
     fireEvent.click(screen.getByRole('tab', { name: 'Schema' })); expect(await screen.findByRole('columnheader', { name: 'Type' })).toBeInTheDocument();
-    // cubic 15/12: F5 (the same file) keeps the Schema hidden columns and widths, as the Data ones (the 4)
+    // 15/12: F5 (the same file) keeps the Schema hidden columns and widths, as the Data ones (the 4)
     drag('Column', 50); fireEvent.contextMenu(header('Type')); fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
     const pages = bridge.GetTableData.mock.calls.length; fireEvent.keyDown(window, { key: 'F5' });
     await waitFor(() => expect([bridge.LoadDatabase.mock.calls.length, bridge.GetTableData.mock.calls.length]).toEqual([2, pages + 1]));
@@ -879,7 +879,7 @@ describe('App IPC flow', () => {
   it('Fit to window loads the rows that fit and follows the grid height; the default rows come from Preferences', async () => {
     let height = 28 + 27 * 7;
     const spy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function () { return this.dataset?.rowsArea === 'table' ? height : 0; });
-    try { // a failed assert still restores the spy for the next tests (cubic, PR 35)
+    try { // a failed assert still restores the spy for the next tests (PR 35)
     const SetDefaultRows = vi.fn(async () => {});
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, SetDefaultRows, GetBootstrap: vi.fn(async () => ({ rows: '50' })) } } } });
     render(<App />);
@@ -896,7 +896,7 @@ describe('App IPC flow', () => {
     } finally { spy.mockRestore(); }
   });
 
-  // review of the cubic fixes (16/12): a resize while another table loads is measured when that table arrives (the check
+  // review of the fixes (16/12): a resize while another table loads is measured when that table arrives (the check
   // skips the table on screen while another one loads)
   it('Fit to window measures a table that arrives after a resize during its load', async () => {
     let height = 28 + 27 * 7, release;
@@ -1348,7 +1348,7 @@ describe('App IPC flow', () => {
     expect(dialog.textContent).toContain('Exiting cancels the export of RANGER_SOACCU.');
     expect(buttonTexts(dialog)).toEqual(['✕', 'Back', 'Exit']);
     const progress = () => screen.getByRole('dialog', { name: 'Export' }).closest('.backdrop'); // titled (GO-A4)
-    expect(progress()).toHaveAttribute('inert'); // only the question on top takes Tab (external review 01/12)
+    expect(progress()).toHaveAttribute('inert'); // only the question on top takes Tab (01/12)
     fireEvent.keyDown(window, { key: 'Escape' }); // Back: the export goes on
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Export in progress' })).not.toBeInTheDocument());
     expect(CancelJob).not.toHaveBeenCalled();
@@ -1358,7 +1358,7 @@ describe('App IPC flow', () => {
     dialog = await screen.findByRole('dialog', { name: 'Export in progress' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Exit' }));
     // Exit cancelled the export, then Back on the converted SQLite question: the cancel is a warning, not a red
-    // "Export failed" (external review 01/12)
+    // "Export failed" (01/12)
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Database not saved' })).getByRole('button', { name: 'Back' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Export cancelled: RANGER_SOACCU not written'));
     expect(CancelJob).toHaveBeenCalled();
@@ -1402,7 +1402,7 @@ describe('App IPC flow', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }));
     await waitFor(() => expect(ReplaceAnswer).toHaveBeenLastCalledWith(true));
     // the window closed while Go asks: the exit question goes over it and the one below is answered No (Go waited
-    // forever); Esc answers the one on screen, so Ctrl+Q asks again (external review 01/12)
+    // forever); Esc answers the one on screen, so Ctrl+Q asks again (01/12)
     await asked('Export');
     act(() => {
       exitAsked();
@@ -1415,6 +1415,61 @@ describe('App IPC flow', () => {
     fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
     await screen.findByRole('dialog', { name: 'Database not saved' });
     expect(LANGS.map((l) => [translate(l, 'btn.yes'), translate(l, 'btn.no')])).toEqual([['Yes', 'No'], ['Sim', 'Não'], ['Sí', 'No']]);
+  });
+
+  // owner 28/12: a save as SQLite with integers beyond its 64 bits asks once, in the box of the export question: the
+  // largest value (Enter), the exact text, or Cancel, Esc and the x, told as an error; on exit, the app does not leave
+  it('asks what to do with integers beyond the SQLite limit, and tells Cancel as an error', async () => {
+    const on = {};
+    const EventsOn = vi.fn((name, cb) => ((on[name] = cb), () => {}));
+    let finish;
+    const SaveDatabase = vi.fn(() => new Promise((yes, no) => (finish = { yes, no })));
+    const WideAnswer = vi.fn(async (choice) => (choice ? finish.yes('C:\\out\\w.sqlite') : finish.no(new Error('Export cancelled'))));
+    const Exit = vi.fn(async () => {});
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, SaveDatabase, WideAnswer, Exit, PendingConversion: vi.fn(async () => 'DB3.accdb') } } }, runtime: { EventsOn } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    const column = (n, count = 1) => ({ table: 'w', column: `u${n}`, count, value: '18446744073709551615', limit: '9223372036854775807' });
+    const asked = async (columns) => {
+      await screen.findByRole('dialog', { name: 'Save' }); // the progress window
+      act(() => {
+        on['wide-ask'](columns); // Go waits; the choice goes back by WideAnswer
+      });
+      return screen.findByRole('dialog', { name: 'Integer beyond the SQLite limit' });
+    };
+    const answers = [
+      ['Save the largest value', 'limit'], ['Save as text', 'text'], ['Cancel', ''], ['Close', ''], ['Escape', ''], // Close: the x
+    ];
+    for (const [name, choice] of answers) {
+      menu('File', /^Save Ctrl\+S/);
+      const dialog = await asked([column(1)]);
+      expect(screen.getAllByRole('dialog')).toEqual([dialog]); // the progress window waits off the screen
+      expect(dialog.querySelector('p').textContent).toBe('SQLite holds integers of up to 64 bits. 1 value does not fit:\n\nw.u1\n18446744073709551615\u00a0\u2192\u00a09223372036854775807');
+      expect([dialog.className, buttonTexts(dialog)]).toEqual(['about conversion ask', ['✕', 'Save the largest value', 'Save as text', 'Cancel']]);
+      expect(within(dialog).getByRole('button', { name: 'Save the largest value' })).toHaveFocus(); // Enter
+      if (name === 'Escape') fireEvent.keyDown(window, { key: name });
+      else fireEvent.click(within(dialog).getByRole('button', { name }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(WideAnswer).toHaveBeenLastCalledWith(choice);
+      const status = screen.getByRole('status');
+      expect([status.textContent, status.className]).toEqual(choice ? ['Exported sample.duckdb to C:\\out\\w.sqlite', 'status'] : ['Export cancelled: sample.duckdb not written', 'status error']);
+    }
+    expect(WideAnswer).toHaveBeenCalledTimes(answers.length);
+    expect(screen.getByText('Alpha')).toBeInTheDocument();
+    // the save asked by the exit question: Cancel brings that question back; at most 5 columns listed, all of them counted
+    fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Database not saved' })).getByRole('button', { name: 'Save' }));
+    const lines = (await asked([1, 2, 3, 4, 5, 6, 7].map((n) => column(n, 1000)))).querySelector('p').textContent.split('\n');
+    expect([lines[0], lines.length, lines.at(-3), lines.at(-1)]).toEqual(['SQLite holds integers of up to 64 bits. 7,000 values do not fit:', 13, 'w.u5', 'and 2 more columns']);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('dialog', { name: 'Database not saved' });
+    expect(Exit).not.toHaveBeenCalled();
+    expect(LANGS.map((l) => [translate(l, 'wide.title'), translateN(l, 'wide.ask', 1, 1), translateN(l, 'wide.ask', 2, 2), translateN(l, 'wide.more', 1, 1), translate(l, 'wide.limit'), translate(l, 'wide.text')])).toEqual([
+      ['Integer beyond the SQLite limit', 'SQLite holds integers of up to 64 bits. 1 value does not fit:', 'SQLite holds integers of up to 64 bits. 2 values do not fit:', 'and 1 more column', 'Save the largest value', 'Save as text'],
+      ['Inteiro fora do limite do SQLite', 'O SQLite aceita inteiros de até 64 bits. 1 valor não cabe:', 'O SQLite aceita inteiros de até 64 bits. 2 valores não cabem:', 'e mais 1 coluna', 'Gravar o maior valor', 'Gravar como texto'],
+      ['Entero fuera del límite de SQLite', 'SQLite acepta enteros de hasta 64 bits. 1 valor no cabe:', 'SQLite acepta enteros de hasta 64 bits. 2 valores no caben:', 'y 1 columna más', 'Guardar el mayor valor', 'Guardar como texto'],
+    ]);
   });
 
   // dialog standard 1.4.1 (GO-D5, decisions 6-7, GO-A13): an error says what failed with the prefix of the catalog, as
@@ -1956,7 +2011,7 @@ describe('App IPC flow', () => {
     expect(log.value).toMatch(/converted to SQLite with mdbtools in 12s$/m);
     fireEvent.click(screen.getByRole('button', { name: 'Copy all' }));
     await waitFor(() => expect(ClipboardSetText).toHaveBeenLastCalledWith(log.value.replace(/\n/g, '\r\n')));
-    // cubic 14/12: a render without a new line leaves the scroll where the user put it; a new line goes to the bottom
+    // 14/12: a render without a new line leaves the scroll where the user put it; a new line goes to the bottom
     Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 500 });
     log.scrollTop = 120; fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'x' } });
     expect(log.scrollTop).toBe(120);
@@ -2502,7 +2557,7 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(RunQuery).toHaveBeenCalledWith('select 1', 100));
     expect(screen.getByRole('tab', { name: 'SQL' })).toHaveAttribute('aria-selected', 'true');
     await screen.findByText(/^1 row, 1 column$/); // 1.5.3: beside Run, as Python, Rust and Zig
-    fireEvent.click(screen.getByRole('button', { name: 'Show the log' })); // and in the Log (PR 34 bot)
+    fireEvent.click(screen.getByRole('button', { name: 'Show the log' })); // and in the Log (PR 34)
     expect(screen.getByRole('textbox', { name: 'Log' }).value).toMatch(/^\d\d:\d\d:\d\d {2}1 row, 1 column$/m);
     pick('View', 'Log'); // collapsed again, as before
     // owner 10/12: Ctrl+Enter only in the SQL field (it runs once there); in the other tabs, the path field and the
@@ -2533,7 +2588,7 @@ describe('App IPC flow', () => {
     await waitFor(() => expect(ExportSearch).toHaveBeenCalledWith('gen', ['RANGER_SOGEN']));
   });
 
-  // cubic PR 35: SQL tab open, File > Close, then another Rows runs nothing (Run is off with no file): no "no database"
+  // PR 35: SQL tab open, File > Close, then another Rows runs nothing (Run is off with no file): no "no database"
   // error; Python, Rust and Zig run the SQL box only at Run
   it('does not run the SQL box when Rows changes after the file was closed', async () => {
     const RunQuery = vi.fn(async () => ({ columns: ['n'], rows: [{ n: 1 }], more: false }));
@@ -2734,12 +2789,12 @@ describe('App IPC flow', () => {
     await screen.findByText('Alpha');
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
     const box = screen.getByLabelText('Advanced Search');
-    // owner 16/12 (request 102, was SPEC_142 item 2): the short label (the help and the keys at the right of its line);
+    // owner 29/12: no "Search terms" label, the line starts with Exact | Contains (the help and the keys at its right);
     // the empty box shows the rule and examples of each mode, the saved one (Contains here) on top; Search has no lone
     // "Enter" tip
-    expect(screen.getByText('Search terms')).toBeInTheDocument();
+    expect(screen.queryByText('Search terms')).toBeNull();
     expect(document.querySelector('.terms-rule').firstElementChild.textContent).toBe('Contains: the cell contains the term');
-    expect(translate('pt-BR', 'terms.label')).toBe('Termos para pesquisa');
+    expect(document.querySelector('.terms-head').firstElementChild).toBe(screen.getByRole('radiogroup', { name: 'Term matching' }));
     expect(translate('pt-BR', 'terms.ruleWhole')).toBe('Exato: a célula inteira é igual ao termo');
     expect(screen.getByRole('button', { name: 'Search' })).not.toHaveAttribute('title');
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Exact', 'Contains']); // the mode beside the label; no Current table | All tables in the tab
@@ -2938,7 +2993,7 @@ describe('App IPC flow', () => {
     expect(translate('pt-BR', 'terms.summary', pt('terms.found', 3, 2, 3), pt('terms.rows', 8, 8), pt('terms.tables', 2, 2))).toBe('Encontrados (2 de 3 termos): 8 linhas em 2 tabelas');
   });
 
-  // owner 16/12 (requests 98b and 102, spec A46): one line over the box: the label, Exact | Contains (the scope pair of the
+  // owner 16/12 (requests 98b and 102, spec A46): one line over the box: Exact | Contains (the scope pair of the
   // Data tab; the mode of this search, as Preferences...), the help and the ?; the summary ends with the mode it was searched in
   it('changes the mode by the pair over the box and by Preferences..., and the summary tells the mode of its search', async () => {
     const res = { terms: ['a'], repeated: 0, notFound: [], hits: [{ term: 'a', table: 'RANGER_SOGEN', rows: 1 }], tables: [{ table: 'RANGER_SOGEN', rows: 1 }] };
@@ -2950,14 +3005,14 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
     const head = document.querySelector('.terms-head');
     const mode = within(head).getByRole('radiogroup', { name: 'Term matching' });
-    expect([head.firstElementChild.textContent, mode.className, mode.title, ...within(mode).getAllByRole('radio').map((r) => `${r.textContent} ${r.getAttribute('aria-checked')}`)]).toEqual(['Search terms', 'tabs', en('terms.matchTip'), 'Exact true', 'Contains false']);
+    expect([head.firstElementChild === mode, mode.className, mode.title, ...within(mode).getAllByRole('radio').map((r) => `${r.textContent} ${r.getAttribute('aria-checked')}`)]).toEqual([true, 'tabs', en('terms.matchTip'), 'Exact true', 'Contains false']);
     expect([head.querySelector('.terms-help').firstChild.textContent, within(head).getByRole('button', { name: 'How the search compares' }).title]).toEqual(['One term per line; Ctrl+Enter new line', 'How the search compares']);
-    // owner 16/12 14h: the label in the box of a field that takes no input (the rule of the app's fields), the ? the
+    // owner 16/12 14h: the ? the
     // classic help circle with the question mark (the SVG of Rust), line high, the thin mark color under the mouse and focus
     const css = readCss().replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const how = within(head).getByRole('button', { name: 'How the search compares' });
-    expect([head.firstElementChild.className, !!how.querySelector('svg circle[r="7"]'), how.querySelector('svg path').getAttribute('d')]).toEqual(['terms-label read-field', true, 'M6 6.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M8 11.8v.01']);
-    expect([css.includes('\nbutton,\nselect,\ninput,\n.read-field {\n  font: inherit;\n  line-height: 19px;'), /\n\.terms-how svg \{\n {2}width: 1lh;\n {2}height: 1lh;/.test(css), css.includes('\n.terms-how:is(:hover, :focus-visible) {\n  color: var(--mark);\n}')]).toEqual([true, true, true]);
+    expect([head.firstElementChild.className, !!how.querySelector('svg circle[r="7"]'), how.querySelector('svg path').getAttribute('d')]).toEqual(['tabs', true, 'M6 6.2a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.3v.6M8 11.8v.01']);
+    expect([css.includes('\nbutton,\nselect,\ninput {\n  font: inherit;\n  line-height: 19px;'), /\n\.terms-how svg \{\n {2}width: 1lh;\n {2}height: 1lh;/.test(css), css.includes('\n.terms-how:is(:hover, :focus-visible) {\n  color: var(--mark);\n}')]).toEqual([true, true, true]);
     fireEvent.click(within(mode).getByRole('radio', { name: 'Contains' }));
     fireEvent.click(screen.getByRole('button', { name: 'Preferences...' }));
     const prefs = within(screen.getByRole('dialog', { name: 'Preferences for this search' }));
@@ -3586,8 +3641,8 @@ describe('language catalogs', () => {
   // back to the All tables list, in the 3 languages
   it('say Exact and the new texts of the Advanced Search in the 3 languages', () => {
     const all = (key) => LANGS.map((l) => translate(l, key));
-    expect(['terms.whole', 'terms.contains', 'terms.label', 'terms.help', 'terms.how', 'terms.finds', 'terms.misses', 'search.back'].map(all)).toEqual([
-      ['Exact', 'Exato', 'Exacto'], ['Contains', 'Contém', 'Contiene'], ['Search terms', 'Termos para pesquisa', 'Términos de búsqueda'],
+    expect(['terms.whole', 'terms.contains', 'terms.help', 'terms.how', 'terms.finds', 'terms.misses', 'search.back'].map(all)).toEqual([
+      ['Exact', 'Exato', 'Exacto'], ['Contains', 'Contém', 'Contiene'],
       ['One term per line; Ctrl+Enter new line', 'Um termo por linha; Ctrl+Enter nova linha', 'Un término por línea; Ctrl+Enter nueva línea'],
       ['How the search compares', 'Como a pesquisa compara', 'Cómo compara la búsqueda'], ['finds:', 'encontra:', 'halla:'], ['does not find:', 'não encontra:', 'no halla:'],
       ['Back to the list of all tables', 'Voltar à lista de todas as tabelas', 'Volver a la lista de todas las tablas'],
@@ -3883,6 +3938,12 @@ describe('language catalogs', () => {
       look('exporting, rows');
       act(() => on.progress({ done: 12, total: 287, label: 'RANGER_SOACCU' }));
       look('exporting, tables');
+      act(() => {
+        on['wide-ask'](Array(7).fill({ table: 'RANGER_SOACCU', column: 'ID', count: 1, value: '18446744073709551615', limit: '9223372036854775807' }));
+      });
+      await screen.findByRole('dialog', { name: m('wide.title') });
+      look('integers beyond the SQLite limit');
+      fireEvent.click(button('wide.limit'));
       fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
       await screen.findByRole('dialog', { name: m('exportRun.title') });
       look('leaving during an export');
@@ -3900,7 +3961,7 @@ describe('language catalogs', () => {
       look('closed');
 
       // data of the test (column types: the engine's), key names, product names (About), symbols, digits, punctuation
-      const NOT_TEXT = /https?:\/\/\S+|C:\\data\\sample\.duckdb|sample\.duckdb|RANGER_\w+|\b(?:ID|NAME|Alpha|Beta|TERM\d|INTEGER|TEXT)\b|\b(?:Ctrl|Shift)\+\S+|\b(?:F5|Enter)\b|MDB2SQL \(Go\)|\b(?:Go|Wails|WebView2|DuckDB|SQLite|GPLv2|GitHub|GitLab|Mauricio Menon)\b|[\s\d.,:;()'"=/+✓●▸▾▴◀▶×✕★▲▼-]/g;
+      const NOT_TEXT = /https?:\/\/\S+|C:\\data\\sample\.duckdb|sample\.duckdb|RANGER_\w+|\b(?:ID|NAME|Alpha|Beta|TERM\d|INTEGER|TEXT)\b|\b(?:Ctrl|Shift)\+\S+|\b(?:F5|Enter)\b|MDB2SQL \(Go\)|\b(?:Go|Wails|WebView2|DuckDB|SQLite|GPLv2|GitHub|GitLab|Mauricio Menon)\b|[\s\d.,:;()'"=/+✓●▸▾▴◀▶×✕★▲▼→-]/g;
       // the examples of the Advanced Search help are data, the same in the 3 languages (spec A46), the longest first
       const examples = Object.values(TERM_EXAMPLES).flat().flatMap(([term, finds, miss]) => [term, ...finds.split(', '), miss]).sort((a, b) => b.length - a.length);
       const outside = shown.filter(([, text]) => {

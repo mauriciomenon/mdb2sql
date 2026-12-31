@@ -3,6 +3,8 @@ from decimal import Decimal
 
 from PyQt6.QtCore import Qt
 
+from shared.tsv import tsv_field
+from ui.data_filters import filter_text
 from ui.table_model import COPY_ROLE, SORT_ROLE, TableModel, display_text, fold, is_missing, is_number, sort_key
 
 
@@ -40,6 +42,20 @@ def test_whole_doubles_show_without_decimal_part_but_copy_the_real_value(qtbot) 
     assert copied[:2] == ["2.0", "2316.0"] and copied[3] == "2.5"  # copia o valor real
     assert model.data(model.index(1, 0), SORT_ROLE) == 2316.0
     assert model.rows[1]["v"] == 2316.0  # o filtro por valor usa o valor tipado da linha
+
+
+def test_booleans_show_and_copy_in_lower_case_as_in_the_other_versions() -> None:
+    model = TableModel()
+    model.set_rows([{"v": True}, {"v": False}])
+    for role in (Qt.ItemDataRole.DisplayRole, COPY_ROLE):
+        assert [model.data(model.index(row, 0), role) for row in range(2)] == ["true", "false"]
+    assert (tsv_field(True), filter_text("ativo", False)) == ("true", "ativo = false")
+
+
+def test_a_binary_shows_as_readable_text_or_hexadecimal() -> None:
+    model = TableModel()
+    model.set_rows([{"v": value} for value in (b"\x01\xab", b"Ponto 1\r\n", b"\xff", b"")])  # antes: b'\x01\xab'
+    assert [model.data(model.index(row, 0), COPY_ROLE) for row in range(4)] == ["01AB", "Ponto 1\r\n", "FF", ""]
 
 
 def test_null_text_is_display_only(qtbot) -> None:

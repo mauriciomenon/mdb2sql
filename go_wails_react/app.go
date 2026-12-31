@@ -69,7 +69,7 @@ type App struct {
 	querySeq     int
 	searchCancel context.CancelFunc // of the running "All tables" search
 	countCancel  context.CancelFunc // of the running row count of the table list
-	answer       chan bool          // the replace question on the screen, waiting for ReplaceAnswer
+	answer       chan string        // the question on the screen, waiting for ReplaceAnswer or WideAnswer
 }
 
 // AppInfo alimenta o dialogo Sobre: versao do app e versoes de runtime lidas em execucao
@@ -356,8 +356,11 @@ var askUI = func(a *App, title, text string) bool {
 }
 
 // waitAnswer shows the question (show) and waits for ReplaceAnswer; the app closing answers No
-func (a *App) waitAnswer(show func()) bool {
-	ch := make(chan bool, 1)
+func (a *App) waitAnswer(show func()) bool { return a.waitChoice(show) == "yes" }
+
+// waitChoice shows a question (show) and waits for ReplaceAnswer or WideAnswer; the app closing answers "" (No, Cancel)
+func (a *App) waitChoice(show func()) string {
+	ch := make(chan string, 1)
 	a.jobMu.Lock()
 	a.answer = ch
 	a.jobMu.Unlock()
@@ -367,22 +370,50 @@ func (a *App) waitAnswer(show func()) bool {
 		closing = a.ctx.Done()
 	}
 	select {
-	case yes := <-ch:
-		return yes
+	case choice := <-ch:
+		return choice
 	case <-closing:
-		return false
+		return ""
 	}
 }
 
 // ReplaceAnswer is the UI's answer to the replace question: true = Yes
 func (a *App) ReplaceAnswer(yes bool) {
+	if yes {
+		a.WideAnswer("yes")
+	} else {
+		a.WideAnswer("")
+	}
+}
+
+// WideAnswer is the UI's answer to askWide: "limit", "text" or "" (Cancel)
+func (a *App) WideAnswer(choice string) {
 	a.jobMu.Lock()
 	ch := a.answer
 	a.answer = nil
 	a.jobMu.Unlock()
 	if ch != nil {
-		ch <- yes
+		ch <- choice
 	}
+}
+
+// askWide asks the UI what a save as SQLite does with integers beyond its 64 bits. A variable: tests answer it
+var askWide = func(a *App, columns []backend.WideColumn) string {
+	return a.waitChoice(func() { runtime.EventsEmit(a.ctx, "wide-ask", columns) })
+}
+
+// saveWide runs save; when it stops at integers SQLite cannot hold (nothing written), it asks once and runs again
+func (a *App) saveWide(save func(wide ...string) error) error {
+	err := save()
+	var wide *backend.WideIntegers
+	if !errors.As(err, &wide) {
+		return err
+	}
+	choice := askWide(a, wide.Columns)
+	if choice == "" {
+		return errors.New(i18n.T("err.exportCancelled"))
+	}
+	return save(choice)
 }
 
 // itemTitle is the title of a native save or folder box: the item of the Export list, without "...", as Python
@@ -878,7 +909,7 @@ func (a *App) saveTo(path, format string) error {
 	if a.converted != "" && format == "sqlite" {
 		err = a.dbManager.SaveConverted(path)
 	} else {
-		err = a.dbManager.ExportDatabase(ctx, format, path, a.progress)
+		err = a.saveWide(func(wide ...string) error { return a.dbManager.ExportDatabase(ctx, format, path, a.progress, wide...) })
 	}
 	if err == nil && a.converted != "" {
 		a.convSaved = true
@@ -993,6 +1024,8 @@ func (a *App) ExportTerms(res backend.TermsResult, contains bool, format string)
 	}
 	// the save box titled "Advanced Search report", as Python (not "Export to XLSX")
 	return a.runExportAs(itemTitle("export.terms"), termsReportName(a.dbStem()), format, func(ctx context.Context, out string) error {
-		return a.dbManager.ExportTerms(ctx, res, contains, format, out, a.progress)
+		return a.saveWide(func(wide ...string) error {
+			return a.dbManager.ExportTerms(ctx, res, contains, format, out, a.progress, wide...)
+		})
 	})
 }

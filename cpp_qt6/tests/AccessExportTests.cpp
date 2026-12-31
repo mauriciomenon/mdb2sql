@@ -7,6 +7,8 @@
 
 #include "AuxiliarTestes.h"
 
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QSignalSpy>
 #include <QSqlDatabase>
@@ -77,15 +79,15 @@ private slots:
             return mdb2sql::mapearTipoAccessParaSqlite(QString::fromLatin1(t));
         };
         QCOMPARE(tipo("Long Integer"), QStringLiteral("INTEGER"));
-        QCOMPARE(tipo("Integer"), QStringLiteral("INTEGER"));
-        QCOMPARE(tipo("Byte"), QStringLiteral("INTEGER"));
-        QCOMPARE(tipo("Boolean"), QStringLiteral("INTEGER"));
-        QCOMPARE(tipo("Double"), QStringLiteral("REAL"));
-        QCOMPARE(tipo("Currency"), QStringLiteral("TEXT"));
+        QCOMPARE(tipo("Integer"), QStringLiteral("SMALLINT"));
+        QCOMPARE(tipo("Byte"), QStringLiteral("TINYINT"));
+        QCOMPARE(tipo("Boolean"), QStringLiteral("BOOLEAN"));
+        QCOMPARE(tipo("Double"), QStringLiteral("DOUBLE"));
+        QCOMPARE(tipo("Currency"), QStringLiteral("DECIMAL(19,4)"));
         QCOMPARE(tipo("Numeric (10, 0)"), QStringLiteral("INTEGER"));
-        QCOMPARE(tipo("Numeric (10, 2)"), QStringLiteral("TEXT"));
-        QCOMPARE(tipo("Decimal (19, 4)"), QStringLiteral("TEXT"));
-        QCOMPARE(tipo("DateTime"), QStringLiteral("TIMESTAMP"));
+        QCOMPARE(tipo("Numeric (10, 2)"), QStringLiteral("DECIMAL(10,2)"));
+        QCOMPARE(tipo("Decimal (19, 4)"), QStringLiteral("DECIMAL(19,4)"));
+        QCOMPARE(tipo("DateTime"), QStringLiteral("DATETIME"));
         QCOMPARE(tipo("OLE (255)"), QStringLiteral("BLOB"));
         QCOMPARE(tipo("Text (50)"), QStringLiteral("TEXT"));
         QCOMPARE(tipo("Memo/Hyperlink (255)"), QStringLiteral("TEXT"));
@@ -114,7 +116,7 @@ private slots:
         QCOMPARE(tabelas.at(0).colunas.at(1).nome, QStringLiteral("Descrição"));
         QCOMPARE(tabelas.at(0).colunas.at(1).tipoSqlite, QStringLiteral("TEXT"));
         QCOMPARE(tabelas.at(1).nome, QStringLiteral("Vazia"));
-        QCOMPARE(tabelas.at(1).colunas.at(0).tipoSqlite, QStringLiteral("TEXT"));
+        QCOMPARE(tabelas.at(1).colunas.at(0).tipoSqlite, QStringLiteral("DECIMAL(12,3)"));
     }
 
     void parserCsvMdbMultilinhaENullVsVazioEBlob() {
@@ -228,8 +230,8 @@ private slots:
         const QVariantList& r1 = tipos->linhas.at(0);
         QCOMPARE(r1.at(0).toString(), QStringLiteral("integer"));
         QCOMPARE(r1.at(1).toString(), QStringLiteral("text"));
-        QCOMPARE(r1.at(2).toString(), QStringLiteral("text"));
-        QCOMPARE(r1.at(3).toString(), QStringLiteral("text"));
+        QCOMPARE(r1.at(2).toString(), QStringLiteral("real"));
+        QCOMPARE(r1.at(3).toString(), QStringLiteral("real"));
         QCOMPARE(r1.at(4).toString(), QStringLiteral("real"));
         QCOMPARE(r1.at(5).toString(), QStringLiteral("2026-07-14 10:30:00"));
         QCOMPARE(r1.at(6).toString(), QStringLiteral("integer"));
@@ -274,6 +276,27 @@ private slots:
         QVERIFY(!resFalta.erro.isEmpty());
     }
 
+    // Optional: a copy of a real Access file; with MDB2SQL_TEST_OUT the converted SQLite stays there to be compared.
+    void conversaoDeUmAccessReal() {
+        const QString accdb = qEnvironmentVariable("MDB2SQL_TEST_ACCDB");
+        if (accdb.isEmpty()) {
+            QSKIP("MDB2SQL_TEST_ACCDB not set");
+        }
+        QTemporaryDir tmp;
+        const QDir saida(qEnvironmentVariable("MDB2SQL_TEST_OUT", tmp.path()));
+        const QString destino = saida.filePath(QStringLiteral("cpp.sqlite"));
+        QFile::remove(destino);
+        const auto res = mdb2sql::converterAccessComFallback(accdb, destino);
+        QVERIFY2(res.ok, qPrintable(res.erro));
+        mdb2sql::CatalogoSqlite sqlite;
+        QVERIFY(sqlite.abrir(destino));
+        const auto entradas = sqlite.listarEntradas();
+        QVERIFY(entradas.has_value() && !entradas->isEmpty());
+        for (const mdb2sql::EntradaCatalogo& e : *entradas) {
+            QVERIFY2(sqlite.contarTabela(e.nome).ok, qPrintable(e.nome));
+        }
+    }
+
     void exportacaoCsvStreamingESalvarCopiaSqlite() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -298,7 +321,7 @@ private slots:
         QCOMPARE(lerArquivo(csvTabela),
                  bomUtf8 + QStringLiteral("id,nome,valor,bruto\r\n"
                                           "3,\"a,b\",42,\r\n"
-                                          "2,\"linha1\nlinha2\",,01ff\r\n"
+                                          "2,\"linha1\nlinha2\",,01FF\r\n"
                                           "1,\"Ação \"\"x\"\"\",1.5,\r\n")
                                .toUtf8());
 
@@ -327,11 +350,11 @@ private slots:
         mdb2sql::PaginaDados pagina;
         pagina.colunas = {QStringLiteral("a"), QStringLiteral("b")};
         pagina.linhas = {{QVariant(1), QVariant()},
-                         {QVariant(QStringLiteral("x\ny")), QVariant(QByteArray("\x0a", 1))}};
+                         {QVariant(QStringLiteral("x\ny")), QVariant(QByteArray("\x0a\x00", 2))}};
         const QString csvPagina = dir.filePath(QStringLiteral("pagina.csv"));
         QVERIFY2(mdb2sql::exportarPaginaCsv(pagina, csvPagina, QLatin1Char(','), false, &erro),
                  qPrintable(erro));
-        QCOMPARE(lerArquivo(csvPagina), QByteArray("a,b\r\n1,\r\n\"x\ny\",0a\r\n"));
+        QCOMPARE(lerArquivo(csvPagina), QByteArray("a,b\r\n1,\r\n\"x\ny\",0A00\r\n"));
 
         // Destination in a missing folder fails without leaving a file.
         const QString semPasta = dir.filePath(QStringLiteral("nao/existe/p.csv"));

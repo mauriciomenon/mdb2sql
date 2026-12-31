@@ -58,13 +58,6 @@ node_modules/
 # Artifacts (binaries too large for GitHub)
 artifacts/
 
-# Snyk Security Extension - AI Rules (auto-generated)
-.github/instructions/snyk_rules.instructions.md
-
-
-#Ignore vscode AI rules
-.github/instructions/codacy.instructions.md
-
 # Trunk.io CLI tools (auto-installed)
 trunk
 trunk-analytics-cli
@@ -73,14 +66,6 @@ trunk-analytics-cli
 # Root package-lock.json (monorepo uses pnpm)
 /package-lock.json
 
-# Agent handoffs, local session notes and backups (never commit)
-.clawness/
-.claude/
-handoff*.md
-HANDOFF*.md
-PENDENCIAS*.md
-PEDIDOS*.md
-AGENTS.md
-CLAUDE.md
+# Local notes and backups
 *.bkp
 *.bak

@@ -5,6 +5,7 @@
 #include "infra/ClausulasSql.h"
 #include "infra/DuckDbApi.h"
 #include "infra/EscritorXlsx.h"
+#include "infra/GravadorSqlite.h"
 
 #include <QAtomicInt>
 #include <QByteArray>
@@ -14,6 +15,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 #include <QSqlDatabase>
@@ -26,6 +29,7 @@
 #include <limits>
 #include <optional>
 #include <system_error>
+#include <utility>
 
 #ifdef Q_OS_WIN
 #ifndef WIN32_LEAN_AND_MEAN
@@ -83,45 +87,98 @@ namespace mdb2sql {
             return ehTokenInteiroAssinadoSql(tok);
         }
 
-        bool ehTipoAltaPrecisaoDuck(const QString& tipoUp) {
-            return tipoUp == QLatin1StringView("HUGEINT") ||
-                   tipoUp == QLatin1StringView("UHUGEINT") ||
-                   tipoUp.startsWith(QLatin1StringView("DECIMAL(")) ||
-                   tipoUp.startsWith(QLatin1StringView("NUMERIC(")) ||
-                   tipoUp == QLatin1StringView("DECIMAL") ||
-                   tipoUp == QLatin1StringView("NUMERIC");
+        // Column streamed as exact text and turned into a 128-bit or DECIMAL type after the load, but
+        // only when every value fits: DuckDB would round 123.456 into DECIMAL(10,2) without a word.
+        struct PromocaoDuckDb {
+            QString tipo; // "" = none
+            int digitosInteiros = 0;
+            int escala = 0;
+        };
+
+        // The type name is rebuilt from its numbers: a hostile SQLite declared type never reaches the DDL.
+        PromocaoDuckDb promocaoParaTipo(const QString& tipoUp) {
+            constexpr int kDigitosHugeint = 39;
+            constexpr int kMaxPrecisao = 38;
+            if (tipoUp == QLatin1StringView("HUGEINT") || tipoUp == QLatin1StringView("UHUGEINT")) {
+                return {tipoUp, kDigitosHugeint, 0};
+            }
+            static const QRegularExpression re(
+                QStringLiteral(R"(^(?:DECIMAL|NUMERIC)\(\s*(\d{1,2})\s*(?:,\s*(\d{1,2})\s*)?\)$)"));
+            const QRegularExpressionMatch m = re.match(tipoUp);
+            const int precisao = m.captured(1).toInt();
+            const int escala = m.captured(2).toInt();
+            if (!m.hasMatch() || precisao < 1 || precisao > kMaxPrecisao || escala > precisao) {
+                return {};
+            }
+            return {QStringLiteral("DECIMAL(%1,%2)").arg(precisao).arg(escala), precisao - escala,
+                    escala};
         }
 
-        // Only allow strictly canonicalized DuckDB types in post-load ALTER TABLE DDL.
-        // Never interpolate untrusted schema strings (e.g., hostile SQLite pragma_table_info).
-        QString normalizarPromocaoDuckDb(const QString& tipoUp) {
-            if (tipoUp == QLatin1StringView("HUGEINT")) {
-                return QStringLiteral("HUGEINT");
-            }
-            if (tipoUp == QLatin1StringView("UHUGEINT")) {
-                return QStringLiteral("UHUGEINT");
-            }
-            constexpr QLatin1StringView kPrefixoDec("DECIMAL(");
-            if (!tipoUp.startsWith(kPrefixoDec) || !tipoUp.endsWith(QLatin1Char(')'))) {
+        bool cabeNaPromocao(const QString& texto, const PromocaoDuckDb& promocao) {
+            static const QRegularExpression re(QStringLiteral(R"(^(?=.*\d)[+-]?0*(\d*)(?:\.(\d*?)0*)?$)"));
+            const QRegularExpressionMatch m = re.match(texto);
+            return m.hasMatch() && m.captured(1).size() <= promocao.digitosInteiros &&
+                   m.captured(2).size() <= promocao.escala;
+        }
+
+        // Type a column starts with; "" = decided by its first value.
+        QString tipoInicialDuckDb(const QString& tipoDeclarado) {
+            const QString t = tipoDeclarado.trimmed().toUpper();
+            if (t.isEmpty() || t == QLatin1StringView("DECIMAL") || t == QLatin1StringView("NUMERIC")) {
                 return {};
             }
-            const QString corpo =
-                tipoUp.mid(kPrefixoDec.size(), tipoUp.size() - kPrefixoDec.size() - 1).trimmed();
-            const QStringList partes = corpo.split(QLatin1Char(','));
-            if (partes.isEmpty() || partes.size() > 2) {
-                return {};
+            if (t == QLatin1StringView("UBIGINT")) {
+                return QStringLiteral("UBIGINT");
             }
-            bool okP = false;
-            const int prec = partes.at(0).trimmed().toInt(&okP);
-            int esc = 0;
-            bool okS = true;
-            if (partes.size() == 2) {
-                esc = partes.at(1).trimmed().toInt(&okS);
+            if (!promocaoParaTipo(t).tipo.isEmpty() || t.contains(QLatin1Char(';'))) {
+                return QStringLiteral("VARCHAR");
             }
-            if (!okP || !okS || prec < 1 || prec > 38 || esc < 0 || esc > prec) {
-                return {};
+            if (ehTipoBooleanoSqlite(t)) {
+                return QStringLiteral("BOOLEAN");
             }
-            return QStringLiteral("DECIMAL(%1,%2)").arg(prec).arg(esc);
+            if (ehTipoNumerico(t)) {
+                return ehTipoInteiroAssinadoSql(t) ? QStringLiteral("BIGINT")
+                                                   : QStringLiteral("DOUBLE");
+            }
+            static const QList<std::pair<QString, QString>> porTrecho = {
+                {QStringLiteral("BLOB"), QStringLiteral("BLOB")},           {QStringLiteral("BYTEA"), QStringLiteral("BLOB")},
+                {QStringLiteral("BINARY"), QStringLiteral("BLOB")},         {QStringLiteral("TIMESTAMP"), QStringLiteral("TIMESTAMP")},
+                {QStringLiteral("DATETIME"), QStringLiteral("TIMESTAMP")},
+            };
+            for (const auto& [trecho, tipo] : porTrecho) {
+                if (t.contains(trecho)) {
+                    return tipo;
+                }
+            }
+            return t == QLatin1StringView("DATE") || t == QLatin1StringView("TIME")
+                       ? t
+                       : QStringLiteral("VARCHAR");
+        }
+
+        QString tipoDoValorDuckDb(const QVariant& v) {
+            static const QHash<int, QString> tipos = {
+                {QMetaType::Bool, QStringLiteral("BOOLEAN")},     {QMetaType::Int, QStringLiteral("BIGINT")},
+                {QMetaType::LongLong, QStringLiteral("BIGINT")},  {QMetaType::UInt, QStringLiteral("UBIGINT")},
+                {QMetaType::ULongLong, QStringLiteral("UBIGINT")}, {QMetaType::Float, QStringLiteral("DOUBLE")},
+                {QMetaType::Double, QStringLiteral("DOUBLE")},    {QMetaType::QByteArray, QStringLiteral("BLOB")},
+            };
+            return tipos.value(v.typeId(), QStringLiteral("VARCHAR"));
+        }
+
+        // SELECT a.*, b.* repeats names, and a table cannot: id, id_2, id_3 (as in the other stacks).
+        QStringList nomesUnicosColunas(const QStringList& nomes) {
+            QStringList unicos;
+            QSet<QString> usados;
+            for (const QString& nome : nomes) {
+                const QString base = nome.isEmpty() ? QStringLiteral("coluna") : nome;
+                QString candidato = base;
+                for (int n = 2; usados.contains(candidato.toLower()); ++n) {
+                    candidato = QStringLiteral("%1_%2").arg(base, QString::number(n));
+                }
+                usados.insert(candidato.toLower());
+                unicos.append(candidato);
+            }
+            return unicos;
         }
 
         template <typename IntT>
@@ -145,11 +202,8 @@ namespace mdb2sql {
                     return true;
                 }
                 bool ok = false;
-                const qulonglong parsed = v.toString().trimmed().toULongLong(&ok);
-                if (ok) {
-                    out = parsed;
-                }
-                return ok;
+                out = v.toString().toULongLong(&ok);
+                return ok && QString::number(out) == v.toString(); // "0012" stays text
             } else {
                 if (tid == QMetaType::Int || tid == QMetaType::LongLong) {
                     out = v.toLongLong();
@@ -164,11 +218,8 @@ namespace mdb2sql {
                     return true;
                 }
                 bool ok = false;
-                const qlonglong parsed = v.toString().trimmed().toLongLong(&ok);
-                if (ok) {
-                    out = parsed;
-                }
-                return ok;
+                out = v.toString().toLongLong(&ok);
+                return ok && QString::number(out) == v.toString();
             }
         }
 
@@ -245,43 +296,32 @@ namespace mdb2sql {
             return true;
         }
 
-        bool extrairDoubleFinito(const QVariant& v, double& out) {
-            if (v.typeId() == QMetaType::Bool || v.typeId() == QMetaType::QByteArray) {
-                return false;
-            }
+        bool extrairDoubleExato(const QVariant& v, double& out) {
             if (v.typeId() == QMetaType::Double || v.typeId() == QMetaType::Float) {
-                const double d = v.toDouble();
-                if (!std::isfinite(d)) {
-                    return false;
-                }
-                out = d;
-                return true;
-            }
-            if (v.typeId() == QMetaType::Int || v.typeId() == QMetaType::LongLong) {
-                const qlonglong n = v.toLongLong();
-                if (n < -kMaxInteiroDoubleExato || n > kMaxInteiroDoubleExato) {
-                    return false;
-                }
-                out = static_cast<double>(n);
-                return true;
-            }
-            if (v.typeId() == QMetaType::UInt || v.typeId() == QMetaType::ULongLong) {
-                const qulonglong u = v.toULongLong();
-                if (u > static_cast<qulonglong>(kMaxInteiroDoubleExato)) {
-                    return false;
-                }
-                out = static_cast<double>(u);
+                out = v.toDouble();
                 return true;
             }
             // Do not silently round exact string decimals or >53-bit integers into DOUBLE.
-            return false;
+            qlonglong n = 0;
+            if (v.typeId() == QMetaType::QString || !extrairInt64Exato(v, n) || n < -kMaxInteiroDoubleExato ||
+                n > kMaxInteiroDoubleExato) {
+                return false;
+            }
+            out = static_cast<double>(n);
+            return true;
+        }
+
+        bool passaDoDouble(const QVariant& v) {
+            double d = 0.0;
+            return v.typeId() != QMetaType::Double && v.typeId() != QMetaType::Float &&
+                   !extrairDoubleExato(v, d);
         }
 
         bool salvarSnapshotWalSqlite(const QString& origem, const QString& destino,
                                      const TokenCancelamento& token, QString* erro) {
             if (token.cancelado()) {
                 if (erro) {
-                    *erro = QStringLiteral("Operacao cancelada.");
+                    *erro = QStringLiteral("Operação cancelada.");
                 }
                 return false;
             }
@@ -300,7 +340,7 @@ namespace mdb2sql {
                 db.setDatabaseName(origem);
                 db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
                 if (!db.open()) {
-                    erroLocal = db.lastError().text();
+                    erroLocal = textoDoErro(db.lastError());
                 } else {
                     QSqlQuery q(db);
                     q.prepare(QStringLiteral("VACUUM INTO ?"));
@@ -308,7 +348,7 @@ namespace mdb2sql {
                     if (q.exec()) {
                         ok = true;
                     } else {
-                        erroLocal = q.lastError().text();
+                        erroLocal = textoDoErro(q.lastError());
                     }
                     db.close();
                 }
@@ -318,7 +358,7 @@ namespace mdb2sql {
             if (!ok || token.cancelado()) {
                 QFile::remove(staging);
                 if (erro) {
-                    *erro = token.cancelado() ? QStringLiteral("Operacao cancelada.") : erroLocal;
+                    *erro = token.cancelado() ? QStringLiteral("Operação cancelada.") : erroLocal;
                 }
                 return false;
             }
@@ -330,7 +370,7 @@ namespace mdb2sql {
                 return {};
             }
             if (v.typeId() == QMetaType::QByteArray) {
-                return QString::fromLatin1(v.toByteArray().toHex());
+                return textoDeBytes(v.toByteArray());
             }
             return formatarEscalarSqlite(v);
         }
@@ -461,58 +501,24 @@ namespace mdb2sql {
 
         bool gravarCursorParaTabelaDuckDb(const DuckDbApi& api, duckdb_connection_c conn,
                                           const QString& nomeTabela, ICursorDados& cursor,
-                                          const QList<ColunaEsquema>* esquemaOpcional,
                                           const TokenCancelamento& token, QString* erroOut) {
-            const QStringList colunas = cursor.colunas();
-            const QList<bool> numericas = cursor.colunasNumericas();
+            const QStringList colunas = nomesUnicosColunas(cursor.colunas());
+            const QStringList tiposDeclarados = cursor.tiposDeclarados();
             if (colunas.isEmpty()) {
                 return true;
             }
             QStringList defs;
             QList<QString> tiposAlvo;
-            QList<QPair<qsizetype, QString>> promocoesPosCarga;
-            defs.reserve(colunas.size());
-            tiposAlvo.reserve(colunas.size());
+            QList<PromocaoDuckDb> promocoes;
+            QList<bool> semTipo; // unknown type: the first value decides it
             for (qsizetype c = 0; c < colunas.size(); ++c) {
-                QString tipoDuck = QStringLiteral("VARCHAR");
-                if (esquemaOpcional) {
-                    for (const ColunaEsquema& ce : *esquemaOpcional) {
-                        if (ce.nome == colunas.at(c)) {
-                            const QString tUp = ce.tipo.trimmed().toUpper();
-                            if (tUp == QLatin1StringView("UBIGINT")) {
-                                tipoDuck = QStringLiteral("UBIGINT");
-                            } else if (ehTipoAltaPrecisaoDuck(tUp)) {
-                                // Stream exact decimal/128-bit text via VARCHAR, then promote cleanly.
-                                tipoDuck = QStringLiteral("VARCHAR");
-                                const QString promSegura = normalizarPromocaoDuckDb(tUp);
-                                if (!promSegura.isEmpty()) {
-                                    promocoesPosCarga.append({c, promSegura});
-                                }
-                            } else if (ehTipoInteiroAssinadoSql(tUp)) {
-                                tipoDuck = QStringLiteral("BIGINT");
-                            } else if (ce.ehNumerica) {
-                                tipoDuck = QStringLiteral("DOUBLE");
-                            } else if (tUp.contains(QLatin1StringView("BLOB")) ||
-                                       tUp.contains(QLatin1StringView("BYTEA")) ||
-                                       tUp.contains(QLatin1StringView("BINARY"))) {
-                                tipoDuck = QStringLiteral("BLOB");
-                            } else if (tUp.contains(QLatin1StringView("TIMESTAMP")) ||
-                                       tUp.contains(QLatin1StringView("DATETIME"))) {
-                                tipoDuck = QStringLiteral("TIMESTAMP");
-                            } else if (tUp == QLatin1StringView("DATE")) {
-                                tipoDuck = QStringLiteral("DATE");
-                            } else if (tUp == QLatin1StringView("TIME")) {
-                                tipoDuck = QStringLiteral("TIME");
-                            }
-                            break;
-                        }
-                    }
-                } else if (c < numericas.size() && numericas.at(c)) {
-                    tipoDuck = QStringLiteral("BIGINT");
-                }
-                tiposAlvo.append(tipoDuck);
-                defs.append(
-                    QStringLiteral("%1 %2").arg(citarIdentificadorSql(colunas.at(c)), tipoDuck));
+                const QString declarado = tiposDeclarados.value(c).trimmed().toUpper();
+                const QString inicial = tipoInicialDuckDb(declarado);
+                semTipo.append(inicial.isEmpty());
+                tiposAlvo.append(inicial.isEmpty() ? QStringLiteral("VARCHAR") : inicial);
+                promocoes.append(promocaoParaTipo(declarado));
+                defs.append(QStringLiteral("%1 %2").arg(citarIdentificadorSql(colunas.at(c)),
+                                                        tiposAlvo.last()));
             }
 
             const auto executarDdl = [&](const QString& ddl, const QString& fallbackMsg) -> bool {
@@ -564,11 +570,12 @@ namespace mdb2sql {
             QVariantList linhaAtual;
             linhaAtual.resize(colunas.size());
             QList<bool> viuNegativo(colunas.size(), false);
+            QList<bool> viuInteiroGrande(colunas.size(), false); // beyond what a DOUBLE holds exactly
             while (cursor.proximo()) {
                 if ((lidas & 0xFF) == 0 && token.cancelado()) {
                     ok = false;
                     if (erroOut) {
-                        *erroOut = QStringLiteral("Exportacao cancelada.");
+                        *erroOut = kExportacaoCancelada.toString();
                     }
                     break;
                 }
@@ -583,13 +590,25 @@ namespace mdb2sql {
                     if (!v.isValid() || v.isNull()) {
                         continue;
                     }
+                    if (!promocoes.at(c).tipo.isEmpty() &&
+                        !cabeNaPromocao(formatarCelulaCsv(v), promocoes.at(c))) {
+                        promocoes[c] = {};
+                    }
+                    if (std::exchange(semTipo[c], false)) {
+                        const QString tipoValor = tipoDoValorDuckDb(v);
+                        if (tipoValor != tiposAlvo.at(c)) {
+                            ajustesTipo.append({c, tipoValor});
+                        }
+                        viuNegativo[c] = tipoValor == QLatin1StringView("BIGINT") && v.toLongLong() < 0;
+                        viuInteiroGrande[c] = passaDoDouble(v);
+                        continue;
+                    }
                     const QString& tipo = tiposAlvo.at(c);
                     if (tipo == QLatin1StringView("BIGINT")) {
                         qlonglong n = 0;
                         if (extrairInt64Exato(v, n)) {
-                            if (n < 0) {
-                                viuNegativo[c] = true;
-                            }
+                            viuNegativo[c] = viuNegativo.at(c) || n < 0;
+                            viuInteiroGrande[c] = viuInteiroGrande.at(c) || passaDoDouble(v);
                         } else {
                             qulonglong u = 0;
                             double d = 0.0;
@@ -598,9 +617,9 @@ namespace mdb2sql {
                                     ajustesTipo.append({c, QStringLiteral("UBIGINT")});
                                 } else {
                                     ajustesTipo.append({c, QStringLiteral("VARCHAR")});
-                                    promocoesPosCarga.append({c, QStringLiteral("HUGEINT")});
+                                    promocoes[c] = promocaoParaTipo(QStringLiteral("HUGEINT"));
                                 }
-                            } else if (extrairDoubleFinito(v, d)) {
+                            } else if (!viuInteiroGrande.at(c) && extrairDoubleExato(v, d)) {
                                 ajustesTipo.append({c, QStringLiteral("DOUBLE")});
                             } else {
                                 ajustesTipo.append({c, QStringLiteral("VARCHAR")});
@@ -613,9 +632,12 @@ namespace mdb2sql {
                         }
                     } else if (tipo == QLatin1StringView("DOUBLE")) {
                         double d = 0.0;
-                        if (!extrairDoubleFinito(v, d)) {
+                        if (!extrairDoubleExato(v, d)) {
                             ajustesTipo.append({c, QStringLiteral("VARCHAR")});
                         }
+                    } else if (tipo == QLatin1StringView("BOOLEAN") &&
+                               v.typeId() != QMetaType::Bool) {
+                        ajustesTipo.append({c, QStringLiteral("VARCHAR")});
                     } else if (tipo == QLatin1StringView("BLOB") &&
                                v.typeId() != QMetaType::QByteArray) {
                         ajustesTipo.append({c, QStringLiteral("VARCHAR")});
@@ -675,8 +697,10 @@ namespace mdb2sql {
                         st = api.append_uint64(appender, u);
                     } else if (tiposAlvo.at(c) == QLatin1StringView("DOUBLE")) {
                         double d = 0.0;
-                        extrairDoubleFinito(v, d);
+                        extrairDoubleExato(v, d);
                         st = api.append_double(appender, d);
+                    } else if (tiposAlvo.at(c) == QLatin1StringView("BOOLEAN")) {
+                        st = api.append_bool(appender, v.toBool());
                     } else if (tiposAlvo.at(c) == QLatin1StringView("BLOB")) {
                         const QByteArray b = v.toByteArray();
                         st = api.append_blob(appender, b.constData(),
@@ -715,108 +739,66 @@ namespace mdb2sql {
                     if (erroOut) {
                         *erroOut = resumirErroMotor(
                             msg ? QString::fromUtf8(msg)
-                                : QStringLiteral("Erro ao finalizar gravacao DuckDB"));
+                                : QStringLiteral("Erro ao finalizar gravação DuckDB"));
                     }
                 }
                 api.appender_destroy(&appender);
             }
-            if (ok && !promocoesPosCarga.isEmpty()) {
-                for (const auto& prom : promocoesPosCarga) {
-                    const QString alterSql =
-                        QStringLiteral("ALTER TABLE %1 ALTER COLUMN %2 SET DATA TYPE %3")
-                            .arg(citarIdentificadorSql(nomeTabela),
-                                 citarIdentificadorSql(colunas.at(prom.first)), prom.second);
-                    const QByteArray ddlUtf8 = alterSql.toUtf8();
-                    duckdb_result_c resProm{};
-                    // Best-effort promotion: keep exact VARCHAR if source had mixed dirty text.
-                    api.query(conn, ddlUtf8.constData(), &resProm);
-                    api.destroy_result(&resProm);
+            for (qsizetype c = 0; ok && c < colunas.size(); ++c) {
+                if (!promocoes.at(c).tipo.isEmpty() &&
+                    !executarDdl(QStringLiteral("ALTER TABLE %1 ALTER COLUMN %2 SET DATA TYPE %3")
+                                     .arg(citarIdentificadorSql(nomeTabela),
+                                          citarIdentificadorSql(colunas.at(c)), promocoes.at(c).tipo),
+                                 QStringLiteral("Erro ao ajustar tipo de coluna DuckDB"))) {
+                    ok = false;
                 }
             }
             return ok;
         }
 
-        QVariant normalizarValorParaSqlite(const QVariant& v) {
-            if (v.typeId() == QMetaType::ULongLong &&
-                v.toULongLong() >
-                    static_cast<qulonglong>((std::numeric_limits<qlonglong>::max)())) {
-                return QString::number(v.toULongLong());
-            }
-            return v;
-        }
-
         bool gravarCursorNaTabelaSqlite(QSqlDatabase& db, const QString& nomeTabela,
                                         ICursorDados& cursor, const TokenCancelamento& token,
                                         QString* erroOut) {
-            const QStringList cols = cursor.colunas();
-            if (cols.isEmpty()) {
+            const QStringList nomes = nomesUnicosColunas(cursor.colunas());
+            if (nomes.isEmpty()) {
                 return true;
             }
-            // Empty declared type gives SQLite BLOB/NONE affinity: every row preserves its exact
-            // storage class (INTEGER, REAL, TEXT, BLOB, NULL) without rounding >53-bit ints or
-            // coercing leading-zero strings on any row.
-            QStringList defs;
-            QStringList ph;
-            defs.reserve(cols.size());
-            ph.reserve(cols.size());
-            for (qsizetype i = 0; i < cols.size(); ++i) {
-                defs.append(citarIdentificadorSql(cols.at(i)));
-                ph.append(QStringLiteral("?"));
+            // A column of unknown type is declared without one: SQLite then keeps every value as it came.
+            const QStringList tipos = cursor.tiposDeclarados();
+            QList<ColunaGravada> colunas;
+            for (qsizetype c = 0; c < nomes.size(); ++c) {
+                colunas.append({nomes.at(c), tipoSqliteDeclarado(tipos.value(c))});
             }
-
-            const QString tabAlvo =
-                nomeTabela.trimmed().isEmpty() ? QStringLiteral("resultado") : nomeTabela;
-            QSqlQuery ddl(db);
-            if (!ddl.exec(QStringLiteral("CREATE TABLE %1 (%2)")
-                              .arg(citarIdentificadorSql(tabAlvo),
-                                   defs.join(QStringLiteral(", "))))) {
+            GravadorSqlite gravador(
+                db, nomeTabela.trimmed().isEmpty() ? QStringLiteral("resultado") : nomeTabela, colunas,
+                token.inteirosLargos());
+            const auto falhar = [erroOut](const QString& motivo) {
                 if (erroOut) {
-                    *erroOut = ddl.lastError().text();
+                    *erroOut = motivo;
                 }
                 return false;
+            };
+            if (!gravador.criar()) {
+                return falhar(gravador.erro());
             }
-
-            QSqlQuery ins(db);
-            if (!ins.prepare(QStringLiteral("INSERT INTO %1 VALUES (%2)")
-                                 .arg(citarIdentificadorSql(tabAlvo),
-                                      ph.join(QStringLiteral(", "))))) {
-                if (erroOut) {
-                    *erroOut = ins.lastError().text();
-                }
-                return false;
-            }
-
-            qint64 lidas = 0;
-            while (cursor.proximo()) {
+            QVariantList linha(nomes.size());
+            for (qint64 lidas = 0; cursor.proximo(); ++lidas) {
                 if ((lidas & 0xFF) == 0 && token.cancelado()) {
-                    if (erroOut) {
-                        *erroOut = QStringLiteral("Exportacao cancelada.");
-                    }
-                    return false;
+                    return falhar(kExportacaoCancelada.toString());
                 }
-                ++lidas;
-                for (qsizetype c = 0; c < cols.size(); ++c) {
-                    ins.addBindValue(normalizarValorParaSqlite(cursor.valor(static_cast<int>(c))));
+                for (qsizetype c = 0; c < nomes.size(); ++c) {
+                    linha[c] = cursor.valor(static_cast<int>(c));
                 }
-                if (!ins.exec()) {
-                    if (erroOut) {
-                        *erroOut = ins.lastError().text();
-                    }
-                    return false;
+                if (!gravador.inserir(linha)) {
+                    return falhar(gravador.erro());
                 }
             }
-            if (!cursor.erro().isEmpty()) {
-                if (erroOut) {
-                    *erroOut = cursor.erro();
-                }
-                return false;
-            }
-            return true;
+            return cursor.erro().isEmpty() || falhar(cursor.erro());
         }
 
         bool executarGravacaoSqliteAtomica(
-            const QString& destino, const QString& prefixoStaging, QString* erroOut,
-            const std::function<bool(QSqlDatabase&)>& corpo) {
+            const QString& destino, const QString& prefixoStaging, const TokenCancelamento& token,
+            QString* erroOut, const std::function<bool(QSqlDatabase&)>& corpo) {
             int seq = 0;
             const QString staging =
                 criarArquivoStaging(destino, prefixoStaging, &seq, erroOut);
@@ -832,7 +814,7 @@ namespace mdb2sql {
                 if (!db.open()) {
                     ok = false;
                     if (erroOut) {
-                        *erroOut = db.lastError().text();
+                        *erroOut = textoDoErro(db.lastError());
                     }
                 } else {
                     QSqlQuery q(db);
@@ -840,16 +822,24 @@ namespace mdb2sql {
                     if (!q.exec(QStringLiteral("BEGIN TRANSACTION"))) {
                         ok = false;
                         if (erroOut) {
-                            *erroOut = q.lastError().text();
+                            *erroOut = textoDoErro(q.lastError());
                         }
                     }
                     if (ok) {
                         ok = corpo(db);
                     }
+                    if (InteirosLargos* largos = token.inteirosLargos(); largos && !largos->colunas.isEmpty()) {
+                        if (!ok) {
+                            largos->colunas.clear(); // another failure, or canceled: that is what the window shows
+                        } else if (erroOut) {
+                            *erroOut = QStringLiteral("Há inteiros que não cabem nos 64 bits do SQLite.");
+                        }
+                        ok = false; // nothing is written before the user chooses
+                    }
                     if (ok) {
                         ok = q.exec(QStringLiteral("COMMIT"));
                         if (!ok && erroOut) {
-                            *erroOut = q.lastError().text();
+                            *erroOut = textoDoErro(q.lastError());
                         }
                     } else {
                         q.exec(QStringLiteral("ROLLBACK"));
@@ -869,7 +859,7 @@ namespace mdb2sql {
                                          const QString& destino, const TokenCancelamento& token,
                                          QString* erroOut) {
             return executarGravacaoSqliteAtomica(
-                destino, QStringLiteral("cur2sql"), erroOut, [&](QSqlDatabase& db) {
+                destino, QStringLiteral("cur2sql"), token, erroOut, [&](QSqlDatabase& db) {
                     return gravarCursorNaTabelaSqlite(db, nomeTabela, cursor, token, erroOut);
                 });
         }
@@ -918,7 +908,7 @@ namespace mdb2sql {
         const QDir destDir = destInfo.absoluteDir();
         if (!destDir.exists()) {
             if (erro) {
-                *erro = QStringLiteral("Pasta de destino nao encontrada: %1")
+                *erro = QStringLiteral("Pasta de destino não encontrada: %1")
                             .arg(destDir.absolutePath());
             }
             return {};
@@ -982,7 +972,7 @@ namespace mdb2sql {
         while (cursor.proximo()) {
             if ((lidas & 0xFF) == 0 && token.cancelado()) {
                 if (erro) {
-                    *erro = QStringLiteral("Exportacao cancelada.");
+                    *erro = kExportacaoCancelada.toString();
                 }
                 arquivo.cancelWriting();
                 return false;
@@ -1008,7 +998,7 @@ namespace mdb2sql {
         if (mesmoCaminho(catalogo.caminho(), destino)) {
             if (erro) {
                 *erro =
-                    QStringLiteral("Nao e possivel sobrescrever o arquivo atualmente aberto.");
+                    kDestinoAberto.toString();
             }
             return false;
         }
@@ -1027,7 +1017,7 @@ namespace mdb2sql {
         if (mesmoCaminho(catalogo.caminho(), destino)) {
             if (erro) {
                 *erro =
-                    QStringLiteral("Nao e possivel sobrescrever o arquivo atualmente aberto.");
+                    kDestinoAberto.toString();
             }
             return false;
         }
@@ -1076,7 +1066,7 @@ namespace mdb2sql {
         for (const auto& par : abas) {
             if (token.cancelado()) {
                 if (erro) {
-                    *erro = QStringLiteral("Exportacao cancelada.");
+                    *erro = kExportacaoCancelada.toString();
                 }
                 xlsx.cancelar();
                 return false;
@@ -1094,14 +1084,14 @@ namespace mdb2sql {
         bool validarBancoParaExportar(IMotorBanco& motor, const QString& destino, QString* erro) {
             if (!motor.aberto()) {
                 if (erro) {
-                    *erro = QStringLiteral("Nenhum banco aberto");
+                    *erro = kNenhumBancoAberto.toString();
                 }
                 return false;
             }
             if (!destino.isEmpty() && mesmoCaminho(motor.caminho(), destino)) {
                 if (erro) {
                     *erro =
-                        QStringLiteral("Nao e possivel sobrescrever o arquivo atualmente aberto.");
+                        kDestinoAberto.toString();
                 }
                 return false;
             }
@@ -1166,6 +1156,17 @@ namespace mdb2sql {
             if (ok) {
                 ok = corpo(api, conn);
             }
+            if (ok) {
+                // The close would drop a failed checkpoint (full disk) without a word, and the .wal goes away below.
+                duckdb_result_c res{};
+                ok = api.query(conn, "CHECKPOINT", &res) == DuckDBSuccessC;
+                if (!ok && erro) {
+                    const char* msg = api.result_error(&res);
+                    *erro = resumirErroMotor(msg ? QString::fromUtf8(msg)
+                                                 : QStringLiteral("Erro ao finalizar gravação DuckDB"));
+                }
+                api.destroy_result(&res);
+            }
             if (conn.internal_ptr != nullptr) {
                 api.disconnect_db(&conn);
             }
@@ -1180,44 +1181,29 @@ namespace mdb2sql {
         }
 
         bool percorrerVarreduraEntradas(
-            IMotorBanco& motor, const QList<EntradaCatalogo>& entradas, bool pularVisoes,
-            bool pedirEsquema, const TokenCancelamento& token,
-            const CallbackProgressoExportacao& progresso, QString* erro,
-            const std::function<bool(int indice, const EntradaCatalogo& ent, ICursorDados& cur,
-                                     const QList<ColunaEsquema>& esq)>& consumidor) {
+            IMotorBanco& motor, const QList<EntradaCatalogo>& entradas,
+            const TokenCancelamento& token, const CallbackProgressoExportacao& progresso,
+            QString* erro,
+            const std::function<bool(int indice, const EntradaCatalogo& ent, ICursorDados& cur)>&
+                consumidor) {
             const int total = static_cast<int>(entradas.size());
             for (int i = 0; i < total; ++i) {
                 if (token.cancelado()) {
                     if (erro) {
-                        *erro = QStringLiteral("Exportacao cancelada.");
+                        *erro = kExportacaoCancelada.toString();
                     }
                     return false;
                 }
                 const EntradaCatalogo& ent = entradas.at(i);
-                if (pularVisoes && ent.visao) {
-                    continue;
-                }
                 if (progresso) {
                     progresso(i + 1, total, ent.nome);
                 }
-                QList<ColunaEsquema> esq;
-                auto cur = motor.abrirCursorVarredura(ent.nome, pedirEsquema ? &esq : nullptr);
-                if (!cur) {
-                    if (ent.visao) {
-                        continue;
-                    }
-                    if (erro) {
-                        *erro = QStringLiteral("%1: %2").arg(ent.nome, motor.erro());
-                    }
-                    return false;
-                }
-                if (!consumidor(i, ent, *cur, esq)) {
-                    // Only skip broken-view cursor read errors; never swallow disk/writer failures.
-                    if (ent.visao && !token.cancelado() && !cur->erro().isEmpty()) {
-                        if (erro) {
-                            erro->clear();
-                        }
-                        continue;
+                // A table or view that cannot be read stops the export (never a file with a table missing).
+                auto cur = motor.abrirCursorVarredura(ent.nome, nullptr);
+                if (!cur || !consumidor(i, ent, *cur)) {
+                    const QString motivo = cur ? cur->erro() : motor.erro();
+                    if (erro && !motivo.isEmpty() && !token.cancelado()) {
+                        *erro = QStringLiteral("%1: %2").arg(ent.nome, motivo);
                     }
                     return false;
                 }
@@ -1235,8 +1221,7 @@ namespace mdb2sql {
         return executarGravacaoDuckDbAtomica(
             destino, QStringLiteral("duckexp"), erro,
             [&](const DuckDbApi& api, duckdb_connection_c conn) {
-                return gravarCursorParaTabelaDuckDb(api, conn, tabAlvo, cursor, nullptr, token,
-                                                    erro);
+                return gravarCursorParaTabelaDuckDb(api, conn, tabAlvo, cursor, token, erro);
             });
     }
 
@@ -1284,8 +1269,8 @@ namespace mdb2sql {
             return false;
         }
         const bool ok = percorrerVarreduraEntradas(
-            motor, *entradas, false, false, token, progresso, erro,
-            [&](int, const EntradaCatalogo& ent, ICursorDados& cur, const QList<ColunaEsquema>&) {
+            motor, *entradas, token, progresso, erro,
+            [&](int, const EntradaCatalogo& ent, ICursorDados& cur) {
                 return xlsx.escreverCursor(ent.nome, cur, token, erro);
             });
         if (!ok) {
@@ -1309,56 +1294,21 @@ namespace mdb2sql {
             return nome;
         }
 
-        QList<ColunaEsquema> inferirEsquemaPaginaDuckDb(const PaginaDados& pagina) {
-            QList<ColunaEsquema> esq;
-            esq.reserve(pagina.colunas.size());
-            for (qsizetype c = 0; c < pagina.colunas.size(); ++c) {
-                ColunaEsquema col;
-                col.nome = pagina.colunas.at(c);
-                col.ehNumerica =
-                    (c < pagina.ehNumerica.size()) ? pagina.ehNumerica.at(c) : false;
-                bool viuBlob = false;
-                bool viuOutro = false;
-                for (const QVariantList& row : pagina.linhas) {
-                    const QVariant v = row.value(c);
-                    if (!v.isValid() || v.isNull()) {
-                        continue;
-                    }
-                    if (v.typeId() == QMetaType::QByteArray) {
-                        viuBlob = true;
-                    } else {
-                        viuOutro = true;
-                    }
-                }
-                if (viuBlob && !viuOutro) {
-                    col.tipo = QStringLiteral("BLOB");
-                    col.ehNumerica = false;
-                } else if (col.ehNumerica) {
-                    col.tipo = QStringLiteral("BIGINT");
-                } else {
-                    col.tipo = QStringLiteral("VARCHAR");
-                }
-                esq.append(std::move(col));
-            }
-            return esq;
-        }
-
         bool percorrerAbasExportacao(
             const QList<QPair<QString, PaginaDados>>& abas, const TokenCancelamento& token,
             QString* erro,
-            const std::function<bool(const QString&, const PaginaDados&, ICursorDados&)>&
-                gravarTabela) {
+            const std::function<bool(const QString&, ICursorDados&)>& gravarTabela) {
             QSet<QString> usados;
             for (const auto& par : abas) {
                 if (token.cancelado()) {
                     if (erro) {
-                        *erro = QStringLiteral("Exportacao cancelada.");
+                        *erro = kExportacaoCancelada.toString();
                     }
                     return false;
                 }
                 const QString nomeTab = nomeTabelaExportUnico(par.first, usados);
                 CursorPaginaDados cur(par.second);
-                if (!gravarTabela(nomeTab, par.second, cur)) {
+                if (!gravarTabela(nomeTab, cur)) {
                     return false;
                 }
             }
@@ -1376,21 +1326,17 @@ namespace mdb2sql {
                 destino, QStringLiteral("pages2duck"), erro,
                 [&](const DuckDbApi& api, duckdb_connection_c conn) {
                     return percorrerAbasExportacao(
-                        abas, token, erro,
-                        [&](const QString& nomeTab, const PaginaDados& pag, ICursorDados& cur) {
-                            const QList<ColunaEsquema> esq = inferirEsquemaPaginaDuckDb(pag);
-                            return gravarCursorParaTabelaDuckDb(api, conn, nomeTab, cur, &esq,
-                                                                token, erro);
+                        abas, token, erro, [&](const QString& nomeTab, ICursorDados& cur) {
+                            return gravarCursorParaTabelaDuckDb(api, conn, nomeTab, cur, token, erro);
                         });
                 });
         }
         if (ext == QLatin1StringView("sqlite") || ext == QLatin1StringView("sqlite3") ||
             ext == QLatin1StringView("db")) {
             return executarGravacaoSqliteAtomica(
-                destino, QStringLiteral("pages2sql"), erro, [&](QSqlDatabase& db) {
+                destino, QStringLiteral("pages2sql"), token, erro, [&](QSqlDatabase& db) {
                     return percorrerAbasExportacao(
-                        abas, token, erro,
-                        [&](const QString& nomeTab, const PaginaDados&, ICursorDados& cur) {
+                        abas, token, erro, [&](const QString& nomeTab, ICursorDados& cur) {
                             return gravarCursorNaTabelaSqlite(db, nomeTab, cur, token, erro);
                         });
                 });
@@ -1410,24 +1356,26 @@ namespace mdb2sql {
             destino, QStringLiteral("db2duck"), erro,
             [&](const DuckDbApi& api, duckdb_connection_c conn) {
                 return percorrerVarreduraEntradas(
-                    motor, *entradas, false, true, token, progresso, erro,
-                    [&](int, const EntradaCatalogo& ent, ICursorDados& cur,
-                        const QList<ColunaEsquema>& esq) {
-                        if (!gravarCursorParaTabelaDuckDb(api, conn, ent.nome, cur, &esq, token,
-                                                          erro)) {
-                            if (ent.visao && !token.cancelado() && !cur.erro().isEmpty()) {
-                                // Drop partial table if a broken view failed mid-read.
-                                const QByteArray dropSql =
-                                    QStringLiteral("DROP TABLE IF EXISTS %1")
-                                        .arg(citarIdentificadorSql(ent.nome))
-                                        .toUtf8();
-                                duckdb_result_c dropRes{};
-                                api.query(conn, dropSql.constData(), &dropRes);
-                                api.destroy_result(&dropRes);
-                            }
-                            return false;
-                        }
-                        return true;
+                    motor, *entradas, token, progresso, erro,
+                    [&](int, const EntradaCatalogo& ent, ICursorDados& cur) {
+                        return gravarCursorParaTabelaDuckDb(api, conn, ent.nome, cur, token, erro);
+                    });
+            });
+    }
+
+    bool gravarBancoEmSqlite(IMotorBanco& motor, const QString& destino,
+                             const TokenCancelamento& token,
+                             const CallbackProgressoExportacao& progresso, QString* erro) {
+        const auto entradas = obterEntradasParaExportar(motor, destino, erro);
+        if (!entradas) {
+            return false;
+        }
+        return executarGravacaoSqliteAtomica(
+            destino, QStringLiteral("db2sqlite"), token, erro, [&](QSqlDatabase& db) {
+                return percorrerVarreduraEntradas(
+                    motor, *entradas, token, progresso, erro,
+                    [&](int, const EntradaCatalogo& ent, ICursorDados& cur) {
+                        return gravarCursorNaTabelaSqlite(db, ent.nome, cur, token, erro);
                     });
             });
     }
@@ -1455,7 +1403,7 @@ namespace mdb2sql {
         QDir dirAlvo(pastaDestino);
         if (!dirAlvo.exists() && !dirAlvo.mkpath(QStringLiteral("."))) {
             if (erro) {
-                *erro = QStringLiteral("Nao foi possivel criar a pasta: %1").arg(pastaDestino);
+                *erro = QStringLiteral("Não foi possível criar a pasta: %1").arg(pastaDestino);
             }
             return false;
         }
@@ -1473,15 +1421,15 @@ namespace mdb2sql {
         QDir dirStaging(dirStagingPath);
         if (!dirStaging.mkpath(QStringLiteral("."))) {
             if (erro) {
-                *erro = QStringLiteral("Falha ao criar pasta temporaria em %1").arg(pastaDestino);
+                *erro = QStringLiteral("Falha ao criar pasta temporária em %1").arg(pastaDestino);
             }
             return false;
         }
 
         QList<int> indicesGravados;
         bool ok = percorrerVarreduraEntradas(
-            motor, *entradas, false, false, token, progresso, erro,
-            [&](int idx, const EntradaCatalogo&, ICursorDados& cur, const QList<ColunaEsquema>&) {
+            motor, *entradas, token, progresso, erro,
+            [&](int idx, const EntradaCatalogo&, ICursorDados& cur) {
                 const QString arqTemp = dirStaging.filePath(arquivosCsv.at(idx));
                 if (!exportarCursorCsv(cur, arqTemp, separador, comBom, token, erro)) {
                     QFile::remove(arqTemp);
@@ -1576,19 +1524,19 @@ namespace mdb2sql {
                            const TokenCancelamento& token, QString* erro) {
         if (token.cancelado()) {
             if (erro) {
-                *erro = QStringLiteral("Operacao cancelada.");
+                *erro = QStringLiteral("Operação cancelada.");
             }
             return false;
         }
         if (origem.isEmpty() || !QFileInfo::exists(origem)) {
             if (erro) {
-                *erro = QStringLiteral("Arquivo de origem nao encontrado.");
+                *erro = QStringLiteral("Arquivo de origem não encontrado.");
             }
             return false;
         }
         if (mesmoCaminho(origem, destino)) {
             if (erro) {
-                *erro = QStringLiteral("Nao e possivel sobrescrever o arquivo atualmente aberto.");
+                *erro = kDestinoAberto.toString();
             }
             return false;
         }
@@ -1613,7 +1561,7 @@ namespace mdb2sql {
         while (!in.atEnd()) {
             if (token.cancelado()) {
                 if (erro) {
-                    *erro = QStringLiteral("Operacao cancelada.");
+                    *erro = QStringLiteral("Operação cancelada.");
                 }
                 out.cancelWriting();
                 return false;

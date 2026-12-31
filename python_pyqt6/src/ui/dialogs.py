@@ -269,7 +269,7 @@ PROGRESS_WIDTHS = (502, 682)
 
 
 def widest_text(texts: list[str]) -> str:
-    """O texto mais largo em pixels na letra das caixas: o mais longo em letras pode ser mais estreito (cubic no PR 36:
+    """O texto mais largo em pixels na letra das caixas: o mais longo em letras pode ser mais estreito (PR 36:
     "MMM" e mais largo que "iiiii") e a caixa de andamento, fixa nele, cortaria o outro."""
     return max(texts, key=QFontMetrics(QGuiApplication.font()).horizontalAdvance, default="")
 
@@ -387,7 +387,7 @@ class ChoiceBox(QDialog):
         self.choice = escape
         # a caixa tem sempre a largura de `widths` (QUESTION_WIDTH, 580, as 4); o texto que cabe fica numa linha, o resto quebra
         self.setFixedWidth(widths[0])
-        self.text = BreakableLabel(breakable(text, self.fontMetrics(), widths[1]))  # Ctrl+C sem os ZWSP (cubic 4906793608)
+        self.text = BreakableLabel(breakable(text, self.fontMetrics(), widths[1]))  # Ctrl+C sem os ZWSP
         self.text.setWordWrap(True)
         self.text.setFixedWidth(widths[1])
         self.buttons: dict[str, QPushButton] = {}

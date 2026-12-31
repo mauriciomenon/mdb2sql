@@ -3,11 +3,30 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
   Mdb2sqlCppQt6
-  VERSION 0.3.3
+  VERSION 0.3.4
   LANGUAGES CXX)
 if(WIN32)
   enable_language(RC)
 endif()
+
+# Commit shown in Ajuda > Sobre: the packaging scripts pass it, a build in the clone reads it from Git.
+set(MDB2SQL_COMMIT "$ENV{MDB2SQL_SHORT_SHA}")
+if(NOT MDB2SQL_COMMIT)
+  execute_process(
+    COMMAND git rev-parse HEAD
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE MDB2SQL_COMMIT
+    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+endif()
+if(NOT MDB2SQL_COMMIT)
+  set(MDB2SQL_COMMIT "dev")
+endif()
+string(TIMESTAMP MDB2SQL_MOMENTO "%Y-%m-%dT%H:%M")
+# Only the file that shows them is compiled again when they change.
+set_source_files_properties(
+  src/ui/Caixas.cpp
+  PROPERTIES COMPILE_DEFINITIONS
+             "MDB2SQL_COMMIT=\"${MDB2SQL_COMMIT}\";MDB2SQL_MOMENTO=\"${MDB2SQL_MOMENTO}\"")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,6 +83,8 @@ add_library(
   src/infra/ConversorAccessOdbc.cpp
   src/infra/EscritorXlsx.h
   src/infra/EscritorXlsx.cpp
+  src/infra/GravadorSqlite.h
+  src/infra/GravadorSqlite.cpp
   src/infra/PesquisaTermos.h
   src/infra/PesquisaTermos.cpp
   src/infra/Exportador.h
@@ -89,7 +110,15 @@ target_link_libraries(mdb2sql_modelos PUBLIC mdb2sql_dominio Qt6::Core)
 qt_add_executable(
   mdb2sql_cpp_qt6 WIN32
   src/main.cpp
+  src/ui/BotaoAngulo.h
+  src/ui/Caixas.h
+  src/ui/Caixas.cpp
+  src/ui/DicaTermos.h
+  src/ui/DicaTermos.cpp
   src/ui/LayoutFluxo.h
+  src/ui/DicaTexto.h
+  src/ui/ListaTabelas.h
+  src/ui/RotuloElidido.h
   src/ui/Tema.h
   src/ui/PainelLog.h
   src/ui/PainelLog.cpp
@@ -191,6 +220,10 @@ if(MDB2SQL_BUILD_TESTS)
   add_executable(
     mdb2sql_ui_termos_tests
     tests/PainelPesquisaAvancadaTests.cpp
+    src/ui/Caixas.h
+    src/ui/Caixas.cpp
+    src/ui/DicaTermos.h
+    src/ui/DicaTermos.cpp
     src/ui/LayoutFluxo.h
     src/ui/Tema.h
     src/ui/PainelPesquisaAvancada.h
@@ -210,6 +243,14 @@ if(MDB2SQL_BUILD_TESTS)
   add_test(NAME mdb2sql_ui_termos_tests COMMAND mdb2sql_ui_termos_tests)
   set_tests_properties(mdb2sql_ui_termos_tests PROPERTIES LABELS "ui" TIMEOUT 60)
 
+  add_executable(mdb2sql_regressao_tests tests/RegressaoDadosTests.cpp)
+  target_link_libraries(mdb2sql_regressao_tests PRIVATE mdb2sql_infra Qt6::Test)
+  if(TARGET mdb2sql_duckdb_dll)
+    add_dependencies(mdb2sql_regressao_tests mdb2sql_duckdb_dll)
+  endif()
+  add_test(NAME mdb2sql_regressao_tests COMMAND mdb2sql_regressao_tests)
+  set_tests_properties(mdb2sql_regressao_tests PROPERTIES LABELS "infra" TIMEOUT 60)
+
   add_executable(mdb2sql_fatia3_tests tests/Fatia3Tests.cpp)
   target_link_libraries(mdb2sql_fatia3_tests PRIVATE mdb2sql_infra Qt6::Test)
   target_compile_definitions(mdb2sql_fatia3_tests
@@ -226,6 +267,10 @@ if(MDB2SQL_BUILD_TESTS)
   add_executable(
     mdb2sql_janela_tests
     tests/JanelaPrincipalTests.cpp
+    src/ui/Caixas.h
+    src/ui/Caixas.cpp
+    src/ui/DicaTermos.h
+    src/ui/DicaTermos.cpp
     src/ui/LayoutFluxo.h
     src/ui/Tema.h
     src/ui/PainelLog.h
@@ -245,6 +290,9 @@ if(MDB2SQL_BUILD_TESTS)
   target_compile_definitions(mdb2sql_janela_tests PRIVATE MDB2SQL_VERSAO="${PROJECT_VERSION}")
   target_link_libraries(mdb2sql_janela_tests PRIVATE mdb2sql_modelos mdb2sql_infra Qt6::Widgets
                                                      Qt6::Test)
+  if(TARGET mdb2sql_duckdb_dll)
+    add_dependencies(mdb2sql_janela_tests mdb2sql_duckdb_dll)
+  endif()
   add_test(NAME mdb2sql_janela_tests COMMAND mdb2sql_janela_tests)
   set_tests_properties(mdb2sql_janela_tests PROPERTIES LABELS "ui" TIMEOUT 60)
 endif()

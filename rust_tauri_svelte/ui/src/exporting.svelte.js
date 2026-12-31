@@ -7,6 +7,9 @@ import { ROW_ID } from './grid.js';
 import { EXPORT_MENU } from './menus.js';
 import { baseName, defaultSaveDir, dirOf, joinPath, stem, suggestedName } from './paths.js';
 
+const WIDE_ERROR = '[[wide.title]]\n'; // sqlite_io.rs export: a lista das colunas com inteiros que nao cabem vem depois, em JSON
+const WIDE_SHOWN = 5; // colunas na pergunta; as outras viram "e mais N colunas"
+
 export function attachExporting(s) {
   // NIVEL BASICO: O que cada exportacao precisa para estar habilitada (a lista e fixa; o que nao se aplica fica
   // desabilitado)
@@ -109,34 +112,70 @@ export function attachExporting(s) {
     }
   }
 
-  // NIVEL BASICO: Roda a exportacao (ou o Salvar do banco inteiro) com a barra de progresso e Cancelar; no fim, a frase
-  // com as tabelas ou linhas gravadas (e as abas, se foi Excel); unit null: a copia do SQLite convertido (frase de salvo).
-  // Devolve true se gravou
-  async function runExport(request, unit) {
-    let finish;
-    s.exportEnd = new Promise((resolve) => (finish = resolve));
-    // como o Python: "Exportar" / "Exportando para <arquivo>"; Arquivo > Salvar: "Salvar" / "Salvando em <arquivo>" (decisao 10)
+  // a caixa de andamento: "Exportar" / "Exportando para <arquivo>"; Arquivo > Salvar: "Salvar" / "Salvando em <arquivo>",
+  // como o Python (decisao 10)
+  async function openProgress(request) {
     const saving = request.scope === 'database' || request.scope === 'converted';
     s.progress = { title: saving ? 'file.save' : 'file.export', saving, name: baseName(request.path), path: request.path, done: 0, total: 0, item: '' };
     s.progressDialog.showModal();
     await tick();
     s.sameSize(s.progressDialog.querySelector('.actions'), [['common.cancel']]);
     s.progressDialog.querySelector('button.default')?.focus();
+  }
+
+  // o erro da exportacao na tela; os inteiros que nao cabem no SQLite voltam para a pergunta (askWide). O Cancelar: aviso
+  // "Exportacao cancelada: <arquivo> nao foi gravado", como o Python (TA-A12)
+  function exportFailed(err, request) {
+    const text = String(err);
+    if (text.startsWith(WIDE_ERROR)) return JSON.parse(text.slice(WIDE_ERROR.length));
+    if (text === '[[err.exportCancelled]]') s.showWarning('export.cancelled', { name: baseName(request.path) });
+    else exportError(err);
+    return null;
+  }
+
+  // NIVEL BASICO: Roda a exportacao (ou o Salvar do banco inteiro) com a barra de progresso e Cancelar; no fim, a frase
+  // com as tabelas ou linhas gravadas (e as abas, se foi Excel); unit null: a copia do SQLite convertido (frase de salvo).
+  // Devolve true se gravou
+  async function runExport(request, unit) {
+    let finish, wide;
+    s.exportEnd = new Promise((resolve) => (finish = resolve));
+    await openProgress(request);
     try {
       const done = await invoke('export', { request });
       const values = { count: s.fmt(done.count), sheets: s.fmt(done.sheets ?? 0), path: request.path };
       s.showStatus(unit ? `status.exported${unit}${done.sheets == null ? '' : 'Sheets'}` : 'status.sqliteSaved', values);
       return true;
     } catch (err) {
-      // o Cancelar: aviso "Exportacao cancelada: <arquivo> nao foi gravado", como o Python (TA-A12)
-      if (String(err) === '[[err.exportCancelled]]') s.showWarning('export.cancelled', { name: baseName(request.path) });
-      else exportError(err);
-      return false;
+      wide = exportFailed(err, request);
     } finally {
       s.progress = null;
       s.progressDialog.close();
       finish();
     }
+    if (!wide) return false;
+    const choice = await askWide(wide);
+    if (choice === 'limit' || choice === 'text') return runExport({ ...request, wide: choice }, unit);
+    s.error = { key: 'export.cancelled', values: { name: baseName(request.path) } }; // Cancelar, Esc ou X: erro (dono 28/12)
+    s.note('error', s.error);
+    return false;
+  }
+
+  // NIVEL BASICO: Inteiros que nao cabem no SQLite (dono 28/12): nada foi gravado; a pergunta mostra cada coluna com o valor
+  // e o que seria gravado. Devolve "limit" (o maior valor aceito, o padrao), "text" (o texto exato) ou outro = cancelar
+  function askWide(columns) {
+    const lines = columns.slice(0, WIDE_SHOWN).map((c) => `${c.column}\n${c.value}\u00a0→\u00a0${c.limit}`);
+    if (columns.length > WIDE_SHOWN) lines.push(s.t('wide.more', { count: s.fmt(columns.length - WIDE_SHOWN) }));
+    s.reply(null); // a pergunta de sair com a exportacao em andamento, se estiver na tela: vale Voltar
+    return s.ask({
+      title: s.t('wide.title'),
+      text: [s.t('wide.ask', { count: s.fmt(columns.reduce((n, c) => n + c.count, 0)) }), '', ...lines].join('\n'),
+      x: 'common.cancel', wide: true,
+      buttons: [
+        { id: 'limit', key: 'wide.limit', primary: true, right: true },
+        { id: 'text', key: 'wide.text', right: true },
+        { id: 'cancel', key: 'common.cancel', right: true },
+      ],
+    });
   }
 
   // "Falha na exportacao: <motor>" (o prefixo do Python, TA-D7); a frase inteira do catalogo (arquivo preso, o banco

@@ -134,7 +134,7 @@ export function useTermGrid(app: AppCtx) {
         fail(err);
         const back = shown.current.res === termsRes ? shown.current : { res: termsRes, table: '', key: {} };
         // the same table failed: back to the rows of the grid on screen, so Fit to window at this height asks again
-        // (cubic, PR 35)
+        // (PR 35)
         if (back.table === termsTable) {
           asked.current = a;
           return;
@@ -164,7 +164,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
   // owner 17/12 ("more examples, if they fit"): the third example of a mode only when it fits whole in the box (at 720 px
   // it showed cut): .short hides it while the chosen frame passes the bottom of the box (as Rust fitRules); jsdom measures 0.
   // Measured again when the box can change height, as the Rows fit of DataTab.tsx: the window, the Log, the dividers, the
-  // table list width (a narrow tab wraps the label line and the mode line, so the box gets shorter; cubic, PR 36)
+  // table list width (a narrow tab wraps the Exact | Contains line and the mode line, so the box gets shorter; PR 36)
   const rulesRef = useRef<HTMLDivElement>(null);
   const emptyBox = !termsText;
   const { logOpen, logHeight, navWidth } = app;
@@ -197,21 +197,17 @@ export function TermsTab({ app }: { app: AppCtx }) {
   };
   return (
     <>
-      {/* Advanced Search (standard 22, mockup v8), top to bottom: the label line and the terms (Enter searches,
+      {/* Advanced Search (standard 22, mockup v8), top to bottom: the Exact | Contains line and the terms (Enter searches,
           Ctrl+Enter a new line), then "N input lines" | Clear Search; a faint line; the result (summary, tables and grid,
           "showing"), then Preferences... | Export... Copy Data Save; a faint line; the terms not found with Copy
           under them at the right. Every button the same size; Search, Save and that Copy highlighted. The tab
           scrolls when it does not fit; nothing scrolls by itself */}
       {view === 'terms' && (
         <div className="terms">
-          {/* owner 16/12 (request 102): the label, Exact | Contains (the scope pair of the Data tab; the mode of this
-              search, the state Preferences... shows), and at the right the help and the ? of "How the search compares";
-              14h: the label in the box of a field that takes no input (.read-field), the ? the classic help circle (the
-              SVG of Rust) */}
+          {/* owner 16/12 (request 102): Exact | Contains (the scope pair of the Data tab; the mode of this search, the state
+              Preferences... shows), and at the right the help and the ? of "How the search compares", the classic help
+              circle (the SVG of Rust); owner 29/12: no "Search terms" label before the pair */}
           <div className="terms-head">
-            <label className="terms-label read-field" htmlFor="terms-text">
-              {t('terms.label')}
-            </label>
             <div className="tabs" role="radiogroup" aria-label={t('menu.termMatch')} title={t('terms.matchTip')}>
               {MATCHES.map((m) => (
                 <button key={m} role="radio" aria-checked={match === m} onClick={() => setMatch(m)}>
