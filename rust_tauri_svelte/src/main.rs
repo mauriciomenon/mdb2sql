@@ -79,12 +79,19 @@ impl AppState {
         !self.exiting.load(Ordering::SeqCst) && pending
     }
 
-    // outro banco (ou nenhum): a pesquisa de termos em andamento para e o resultado guardado some
-    fn drop_terms(&self) {
-        self.terms_run.fetch_add(1, Ordering::SeqCst);
+    // Cancelar ou outra pesquisa de termos: a que esta em andamento para e o resultado guardado fica. Devolve o numero da
+    // proxima
+    fn stop_terms(&self) -> u64 {
+        let run = self.terms_run.fetch_add(1, Ordering::SeqCst) + 1;
         if let Some((_, handle)) = lock(&self.terms_interrupt).take() {
             handle.interrupt();
         }
+        run
+    }
+
+    // outro banco (ou nenhum): a pesquisa de termos em andamento para e o resultado guardado some
+    fn drop_terms(&self) {
+        self.stop_terms();
         lock(&self.terms).take();
     }
 }
@@ -523,22 +530,22 @@ fn cancel_export(state: State<'_, AppState>) {
 }
 
 // NIVEL BASICO: Pesquisa de termos (aba Termos): cada termo x tabela com acerto e quantas linhas. table = so esta
-// tabela; sem ela, todas. O progresso vai como eventos "terms-progress"; cancel_terms (ou outra pesquisa) para
-// NIVEL TECNICO: runs on a connection of its own, which stays in the state with the hit tables for the grid, the
-// copy and the report; an older result is dropped before the new search starts
+// tabela; sem ela, todas. before = as etapas anteriores (No resultado): so as linhas que passaram por elas. O progresso
+// vai como eventos "terms-progress"; cancel_terms (ou outra pesquisa) para
+// NIVEL TECNICO: runs on a connection of its own, which stays in the state with the terms for the grid, the copy and
+// the report; an older result is dropped only when the new one arrives, so a cancelled search changes nothing
 #[tauri::command]
-async fn search_terms(app: AppHandle, terms: Vec<String>, ignore: terms::Ignore, whole: bool, table: Option<String>) -> Result<Vec<TermHit>, String> {
+async fn search_terms(app: AppHandle, before: Option<Vec<terms::SearchStep>>, terms: Vec<String>, ignore: terms::Ignore, whole: bool, table: Option<String>) -> Result<Vec<TermHit>, String> {
     blocking(app, move |state, app| {
         // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
-        terms_request(state, &terms, ignore, whole, table, &mut |done, total, item| drop(app.emit("terms-progress", Progress { done, total, item })))
+        terms_request(state, &before.unwrap_or_default(), &terms, ignore, whole, table, &mut |done, total, item| drop(app.emit("terms-progress", Progress { done, total, item })))
     })
     .await
 }
 
 // a pesquisa sem a janela (os testes a executam): `shown` recebe o progresso, da copia do SQLite e de cada tabela
-fn terms_request(state: &AppState, terms: &[String], ignore: terms::Ignore, whole: bool, table: Option<String>, shown: &mut dyn FnMut(usize, usize, &str)) -> Result<Vec<TermHit>, String> {
-    state.drop_terms();
-    let run = state.terms_run.load(Ordering::SeqCst);
+fn terms_request(state: &AppState, before: &[terms::SearchStep], terms: &[String], ignore: terms::Ignore, whole: bool, table: Option<String>, shown: &mut dyn FnMut(usize, usize, &str)) -> Result<Vec<TermHit>, String> {
+    let run = state.stop_terms();
     let stopped = || state.terms_run.load(Ordering::SeqCst) != run;
     let cancelled = || "[[err.searchCancelled]]".to_string();
     let tables = match &table {
@@ -554,7 +561,8 @@ fn terms_request(state: &AppState, terms: &[String], ignore: terms::Ignore, whol
     };
     let conn = state.db_manager.export_connection_only(table.as_deref(), true, &mut progress)?;
     *lock(&state.terms_interrupt) = Some((run, conn.interrupt_handle()));
-    let found = terms::search(&conn, terms, ignore, whole, &tables, &mut progress);
+    let earlier = before.iter().try_for_each(|step| terms::add_step(&conn, &step.terms, step.ignore, step.whole));
+    let found = earlier.and_then(|()| terms::search(&conn, terms, ignore, whole, &tables, &mut progress));
     lock(&state.terms_interrupt).take_if(|(owner, _)| *owner == run);
     // consulta interrompida no meio: o erro do motor vira "Pesquisa cancelada"
     let hits = found.map_err(|e| if stopped() { cancelled() } else { e })?;
@@ -562,8 +570,8 @@ fn terms_request(state: &AppState, terms: &[String], ignore: terms::Ignore, whol
     if stopped() {
         return Err(cancelled());
     }
-    // os acertos vem agrupados por tabela, na ordem da lista
-    let mut with_hits: Vec<String> = hits.iter().map(|hit| hit.table.clone()).collect();
+    // os acertos vem agrupados por tabela, na ordem da lista; a tabela que so passou pelas etapas anteriores (0) fica de fora
+    let mut with_hits: Vec<String> = hits.iter().filter(|hit| hit.count > 0).map(|hit| hit.table.clone()).collect();
     with_hits.dedup();
     *slot = Some(TermsRun { conn, tables: with_hits });
     Ok(hits)
@@ -571,7 +579,7 @@ fn terms_request(state: &AppState, terms: &[String], ignore: terms::Ignore, whol
 
 #[tauri::command]
 fn cancel_terms(state: State<'_, AppState>) {
-    state.drop_terms();
+    state.stop_terms();
 }
 
 // NIVEL BASICO: Linhas achadas de uma tabela na ultima pesquisa de termos: so as colunas da tabela, cada linha uma vez;

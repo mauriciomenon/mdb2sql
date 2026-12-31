@@ -164,6 +164,12 @@ export default {
   'terms.notFound': 'No encontrados ({count})',
   'terms.copyHits': 'Copiar las filas encontradas en esta tabla',
   'terms.copied': '{count} {count|fila copiada|filas copiadas}',
+  'terms.newSearch': 'Nueva búsqueda',
+  'terms.inResults': 'En el resultado',
+  'terms.target': 'Dónde buscar',
+  'terms.more': '(+{count} {count|término|términos})',
+  'terms.stepTip': 'Etapa {step} ({mode}) — clic para editar',
+  'terms.stepRemove': 'Quitar etapa {step}',
 
   'marks.tip': 'Marcar filas',
   'marks.count': ', {count} {count|marcada|marcadas}',

@@ -177,8 +177,9 @@ input[type='checkbox']:checked::after {
   padding: 4px 10px;
 }
 
-/* seletor de duas opcoes (Choice.svelte: escopo da aba Dados, modo da Pesquisa Avancada): dois botoes colados numa caixa
-   so; o escolhido como a tabela escolhida na lista */
+/* seletor de duas opcoes (Choice.svelte: escopo da aba Dados, modo e Nova pesquisa | No resultado da Pesquisa Avancada):
+   dois botoes colados numa caixa so; o escolhido como a tabela escolhida na lista */
+.terms-bar .scope,
 .table-bar .scope {
   display: inline-flex;
   flex-shrink: 0;

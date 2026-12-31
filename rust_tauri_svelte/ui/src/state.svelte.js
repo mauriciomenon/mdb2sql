@@ -225,9 +225,17 @@ export class AppState {
   termList = $derived(parseTerms(this.termsText, this.ignore)); // { terms, repeated }
   inputLines = $derived(termLines(this.termsText).length); // as linhas da caixa (secao 22)
   prefs = $state.raw(null); // a janela de Preferencias aberta: { general (so a de Configuracoes), terms, tab }
-  termsRun = 0; // numero da pesquisa de termos que vale; a resposta de uma anterior e descartada
+  termsRun = 0; // numero do resultado de termos que vale; a grade de um anterior e descartada
   termsWork = $state.raw(null); // { done, total, item } da pesquisa em andamento
-  termsResult = $state.raw(null); // { terms, tables: [{ table, count }], notFound, found, rows }
+  // pesquisa em etapas (1.5.11, como o Python): as que valem, [{ text (a caixa), terms, ignore, match }], cada uma filtra
+  // as linhas da anterior, todas na tabela termsOnly (null: todas), a da primeira
+  termsSteps = $state.raw([]);
+  termsOnly = null;
+  termsTarget = $state('new'); // 'new' (Nova pesquisa) | 'results' (No resultado: a caixa vira mais uma etapa)
+  // as faixas na caixa: uma etapa so em Nova pesquisa ja tem o texto dela na caixa
+  shownSteps = $derived(this.termsTarget === 'results' || this.termsSteps.length > 1 ? this.termsSteps : []);
+  canBackTerms = $derived(!this.busy && this.shownSteps.length > 0);
+  termsResult = $state.raw(null); // { terms, only, modes, tables: [{ table, count }], notFound, found, rows }
   termsTable = $state(''); // tabela escolhida na lista das que tem acerto
   termsPage = $state.raw(null); // { columns, rows, table, run, key } dela (ate o limite de linhas; key: a grade)
   termsWaiting = $state(''); // a tabela escolhida cujas linhas passaram de 1 s: "Carregando {tabela}" e a barra

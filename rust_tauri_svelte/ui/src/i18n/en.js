@@ -163,6 +163,12 @@ export default {
   'terms.notFound': 'Not found ({count})',
   'terms.copyHits': 'Copy the rows found in this table',
   'terms.copied': '{count} {count|row|rows} copied',
+  'terms.newSearch': 'New search',
+  'terms.inResults': 'In results',
+  'terms.target': 'Search target',
+  'terms.more': '(+{count} {count|term|terms})',
+  'terms.stepTip': 'Step {step} ({mode}) — click to edit',
+  'terms.stepRemove': 'Remove step {step}',
 
   'marks.tip': 'Mark rows',
   'marks.count': ', {count} marked',

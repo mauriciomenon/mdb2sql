@@ -1511,11 +1511,11 @@ mod tests {
         state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let mut steps = Vec::new();
         let mut shown = |done: usize, total: usize, item: &str| steps.push((done, total, item.to_string()));
-        crate::terms_request(&state, &["1".to_string()], Default::default(), true, Some("b".to_string()), &mut shown).unwrap();
+        crate::terms_request(&state, &[], &["1".to_string()], Default::default(), true, Some("b".to_string()), &mut shown).unwrap();
         assert_eq!(steps, [(0, 1, "b".to_string()), (0, 1, "b".to_string())]);
         // em todas as tabelas, copia so "a" (que faltava) e pesquisa as duas
         steps.clear();
-        crate::terms_request(&state, &["1".to_string()], Default::default(), true, None, &mut |done, total, item| steps.push((done, total, item.to_string()))).unwrap();
+        crate::terms_request(&state, &[], &["1".to_string()], Default::default(), true, None, &mut |done, total, item| steps.push((done, total, item.to_string()))).unwrap();
         assert_eq!(steps, [(0, 1, "a".to_string()), (0, 2, "a".to_string()), (1, 2, "b".to_string())]);
     }
 
@@ -1540,7 +1540,7 @@ mod tests {
         let mut marked = req("marked", "b_marked.csv", Some("b"));
         marked.ids = vec![serde_json::json!(0)];
         crate::export_work(&state, &marked, &mut ok_progress()).unwrap();
-        crate::terms_request(&state, &["1".to_string()], Default::default(), true, Some("b".to_string()), &mut |_, _, _| {}).unwrap();
+        crate::terms_request(&state, &[], &["1".to_string()], Default::default(), true, Some("b".to_string()), &mut |_, _, _| {}).unwrap();
         let terms_dir = dir.path().join("terms_out");
         std::fs::create_dir(&terms_dir).unwrap();
         crate::export_work(&state, &req("terms", "terms_out", None), &mut ok_progress()).unwrap();
@@ -1926,7 +1926,7 @@ mod tests {
         assert_eq!(read(values), ["100 9007199254740993 integer 18446744073709551615 text", "20 1 integer 7 text", "3 null null", exact[0], exact[1]]);
 
         // o relatorio da Pesquisa Avancada pergunta do mesmo jeito
-        crate::terms_request(&state, &["100".to_string()], Default::default(), true, None, &mut |_, _, _| {}).unwrap();
+        crate::terms_request(&state, &[], &["100".to_string()], Default::default(), true, None, &mut |_, _, _| {}).unwrap();
         assert!(save("terms", None).unwrap_err().contains("\"a.u\""));
         save("terms", Some("limit")).unwrap();
         assert_eq!(read("SELECT concat_ws(' ', h, u) FROM a"), ["100 9223372036854775807"]);
@@ -2453,6 +2453,50 @@ mod tests {
         let names: Vec<&str> = rows.columns.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["Termo", "Termo_", "v"]);
         assert_eq!(rows.rows, [json!({ "Termo": "a", "Termo_": "b", "v": 1 })]);
+    }
+
+    // 1.5.11: pesquisa em etapas como o Python (test_terms.py test_search_steps_filter_on_filter_and_step_missing): a linha
+    // passa em todas as etapas, tambem numa view (sem rowid); o ord segue de uma etapa para a outra (o termo de uma anterior
+    // vem com 0 linhas; o que falta nao foi encontrado); a grade e as tabelas do relatorio sao as da ultima; sem a do meio
+    // voltam as linhas que ela tirava. Cancelar deixa o resultado de antes
+    #[test]
+    fn search_steps_filter_the_rows_already_found_and_a_cancel_keeps_the_last_result() {
+        use crate::backend::terms::{self, SearchStep, TermHit};
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("steps.duckdb");
+        let points = "INSERT INTO pts VALUES (50, 238, 'U9A', ' GENERADOR CGS '), (50, 242, 'U9A', 'turbina cgi'), (52, 8, 'u9a', NULL)";
+        duckdb::Connection::open(&path)
+            .unwrap()
+            .execute_batch(&format!("CREATE TABLE pts (rtu INTEGER, pnt INTEGER, sub VARCHAR, name VARCHAR); {points}; CREATE VIEW pts_v AS SELECT * FROM pts; CREATE TABLE other (txt VARCHAR); INSERT INTO other VALUES ('U9A')"))
+            .unwrap();
+        let state = crate::AppState::new(Default::default(), None);
+        state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let step = |terms: [&str; 2], whole: bool| SearchStep { terms: terms.map(String::from).to_vec(), ignore: Default::default(), whole };
+        let last = ["50".to_string(), "MISSING_3".to_string()];
+        let search = |before: &[SearchStep], shown: &mut dyn FnMut(usize, usize, &str)| crate::terms_request(&state, before, &last, Default::default(), true, None, shown);
+        let grid = || {
+            let slot = state.terms.lock().unwrap();
+            let run = slot.as_ref().unwrap();
+            let found = |table: &String| (table.clone(), terms::rows(&run.conn, table, usize::MAX).unwrap().rows.iter().map(|r| r["pnt"].as_i64().unwrap()).collect::<Vec<_>>());
+            run.tables.iter().map(found).collect::<Vec<_>>()
+        };
+        let hits = |list: &[(usize, &str, i64)]| list.iter().map(|&(ord, table, count)| TermHit { ord, table: table.to_string(), count }).collect::<Vec<_>>();
+        let rows = |pnt: &[i64]| ["pts", "pts_v"].map(|table| (table.to_string(), pnt.to_vec()));
+
+        let three = [step(["U9A", "MISSING_1"], true), step(["generador", "MISSING_2"], false)];
+        let found = search(&three, &mut |_, _, _| {}).unwrap();
+        assert_eq!(found, hits(&[(0, "other", 0), (0, "pts", 0), (2, "pts", 0), (4, "pts", 1), (0, "pts_v", 0), (2, "pts_v", 0), (4, "pts_v", 1)]));
+        assert_eq!(grid(), rows(&[238]));
+        let two = [step(["U9A", "MISSING_1"], true)];
+        let found = search(&two, &mut |_, _, _| {}).unwrap();
+        assert_eq!(found, hits(&[(0, "other", 0), (0, "pts", 0), (2, "pts", 2), (0, "pts_v", 0), (2, "pts_v", 2)]));
+        assert_eq!(grid(), rows(&[238, 242]));
+
+        let cancelled = search(&three, &mut |_, _, _| _ = state.stop_terms());
+        assert_eq!(cancelled.err().as_deref(), Some("[[err.searchCancelled]]"));
+        assert_eq!(grid(), rows(&[238, 242]), "the last result stays");
+        state.drop_terms(); // another file
+        assert!(state.terms.lock().unwrap().is_none());
     }
 
     // secao 22: com as Preferencias mantendo a linha em branco, o termo vazio acha as celulas vazias (sem espacos nas

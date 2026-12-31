@@ -5,7 +5,7 @@
   import Grid from './Grid.svelte';
   import { termsShare as share } from './state.svelte.js';
   import Menu from './Menu.svelte';
-  import { EXPORT_MENU, MATCHES } from './menus.js';
+  import { EXPORT_MENU, MATCHES, TARGETS } from './menus.js';
   import { cellsText, TERM_EXAMPLES, visibleColumns } from './grid.js';
 
   // hiding: as ocultas e o menu do cabecalho da grade (dono 14/12: o menu inteiro em toda grade)
@@ -13,8 +13,17 @@
     t, fmt, termsText = $bindable(), termsKeydown, inputLines, match = $bindable(), termsScope, sameWidth, clearTerms, termsResult, runTerms, canRunTerms,
     termsKey, termsValues, termsTable, openTermsTable, termsPage, termsWaiting, grid = $bindable(), cell = $bindable(), nullText,
     showStatus, showError, termsExtra, openPrefs, openMenu, toggleMenu, canExport, commands, run, subPath = $bindable(),
-    copyTermHits, startExport, copyNotFound, hiding, showHow,
+    copyTermHits, startExport, copyNotFound, hiding, showHow, hasSteps, steps, target, setTarget, canBack, back, takeStep,
   } = $props();
+
+  // as faixas das etapas (1.5.11), como no Python: "1. termo1, termo2 (+3 termos) · Contém"; a dica com a etapa inteira
+  const LABEL_TERMS = 2;
+  const TIP_TERMS = 30;
+  const shorten = (terms, max, sep, end) => terms.slice(0, max).join(sep) + (terms.length > max ? end + t('terms.more', { count: fmt(terms.length - max) }) : '');
+  const stepLabel = (step, i) => `${i + 1}. ${shorten(step.terms, LABEL_TERMS, ', ', ' ')} · ${t(`match.${step.match}`)}`;
+  const stepTip = (step, i) => `${t('terms.stepTip', { step: fmt(i + 1), mode: t(`match.${step.match}`) })}\n${shorten(step.terms, TIP_TERMS, '\n', '\n')}`;
+  // a dica da caixa vazia embaixo das faixas: so com esta altura livre (px), como o Python
+  const RULES_MIN = 54;
 
   // Salvar/Exportar... da barra de saida: os 4 formatos de Exportar > Relatorio da Pesquisa Avancada
   const TERMS_EXPORT = EXPORT_MENU.find(([id]) => id === 'export.terms')[2];
@@ -48,6 +57,7 @@
       // linha da moldura quebra, entao .one nao a muda), depois .one medido no que aparece, como o min-width: max-content
       // do Go; na ordem inversa a copia de need() levava o .short da medida anterior (PR 36)
       const box = getComputedStyle(node);
+      node.classList.toggle('none', steps.length > 0 && node.clientHeight - 2 * parseFloat(box.paddingBottom) < RULES_MIN);
       const bottom = node.getBoundingClientRect().bottom - parseFloat(box.paddingBottom) - parseFloat(box.borderBottomWidth);
       node.classList.toggle('short', node.firstElementChild?.getBoundingClientRect().bottom > bottom + 0.5);
       node.classList.toggle('one', [...node.children].some((frame) => need(frame) > frame.getBoundingClientRect().width + 0.5));
@@ -76,7 +86,8 @@
 </script>
 
         <!-- secao 22 (mockup v8 aprovado pelo dono), de cima para baixo: a linha do Exato | Contem e a caixa dos termos (Enter
-             pesquisa, Ctrl+Enter quebra a linha); "N linhas de entrada" | Limpar Pesquisar; linha tenue; o resultado
+             pesquisa, Ctrl+Enter quebra a linha; em cima, as etapas); "N linhas de entrada" | Nova pesquisa/No resultado
+             Limpar Voltar Pesquisar; linha tenue; o resultado
              (resumo, tabelas e grade, a contagem); Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao
              encontrados com Copiar embaixo a direita. Botoes da mesma largura (sameWidth); em destaque so Pesquisar,
              Salvar e esse Copiar. A aba rola quando nao cabe; nada rola sozinho -->
@@ -92,7 +103,20 @@
           </div>
           <!-- a caixa vazia mostra a regra e 3 exemplos de cada modo (2 ate 17/12), lado a lado, o escolhido a esquerda, como um
                placeholder: no tom apagado, some com texto e nao pega o clique (vai para a caixa) -->
-          <div class="terms-box" bind:this={boxes[0]} style:flex-grow={share[0]}>
+          <div class="terms-box" bind:this={boxes[0]} style:flex-grow={share[0]} style:--steps={steps.length}>
+            {#if steps.length}
+              <!-- as etapas anteriores (1.5.11, como o Python): o clique na faixa edita, o × tira; as outras de novo -->
+              <div class="terms-steps">
+                {#each steps as step, i}
+                  <div class="terms-step">
+                    <button type="button" class="step-edit" title={stepTip(step, i)} onclick={() => takeStep(i, true)}>{stepLabel(step, i)}</button>
+                    <button type="button" class="step-remove" title={t('terms.stepRemove', { step: fmt(i + 1) })} aria-label={t('terms.stepRemove', { step: fmt(i + 1) })} onclick={() => takeStep(i, false)}>
+                      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7m0-7-7 7" /></svg>
+                    </button>
+                  </div>
+                {/each}
+              </div>
+            {/if}
             <textarea
               id="terms-text"
               bind:value={termsText}
@@ -103,7 +127,7 @@
               onkeydown={termsKeydown}
             ></textarea>
             {#if !termsText}
-              <div id="terms-rules" class="terms-rules" aria-hidden="true" use:fitRules={[t, match]}>
+              <div id="terms-rules" class="terms-rules" aria-hidden="true" use:fitRules={[t, match, steps]}>
                 {#each modes as [id]}
                   <div class="terms-rule">
                     <p>{t(id === 'whole' ? 'terms.ruleWhole' : 'terms.ruleContains')}</p>
@@ -117,7 +141,9 @@
           </div>
           <div class="terms-bar">
             <span class="terms-lines">{#each modeParts as part, i}{#if i}{' '}{/if}<span>{part}</span>{/each}</span>
-            <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms} disabled={!termsText && !termsResult}>{t('terms.clear')}</button>
+            <Choice options={TARGETS} value={target} pick={setTarget} label={t('terms.target')} off={hasSteps ? undefined : 'results'} {t} />
+            <button type="button" class="secondary" style:width={sameWidth} onclick={clearTerms} disabled={!termsText && !termsResult && !hasSteps}>{t('terms.clear')}</button>
+            <button type="button" class="secondary" style:width={sameWidth} onclick={back} disabled={!canBack}>{t('common.back')}</button>
             <button type="button" style:width={sameWidth} onclick={runTerms} disabled={!canRunTerms}>{t('terms.search')}</button>
           </div>
           <hr class="faint divider" onpointerdown={(e) => drag(e, 0)} />
@@ -253,8 +279,8 @@
     background-clip: content-box;
   }
 
-  /* "N linhas de entrada" a esquerda; Limpar e Pesquisar a direita. Preferencias... a esquerda; Exportar..., Copiar
-     Dados e Salvar a direita */
+  /* "N linhas de entrada" a esquerda; Nova pesquisa | No resultado, Limpar, Voltar e Pesquisar a direita. Preferencias...
+     a esquerda; Exportar..., Copiar Dados e Salvar a direita */
   .terms-bar,
   .terms-actions {
     display: flex;
@@ -264,15 +290,20 @@
     gap: 8px;
   }
 
+  .terms-bar {
+    row-gap: var(--tight); /* as duas linhas da janela estreita, como o Python */
+  }
+
   .terms-lines,
   .terms-actions .prefs-button {
     margin-right: auto;
   }
 
-  /* 1.5.0: a linha com o modo ativo e longa; na janela estreita o texto quebra e Limpar e Pesquisar ficam na linha */
+  /* 1.5.0: a linha com o modo ativo e longa; na janela estreita o texto quebra. 1.5.11: nunca com menos que os 160 px do
+     Python: o par fica ao lado e os 3 botoes descem */
   .terms-lines {
     flex: 1 1 0;
-    min-width: 0;
+    min-width: 160px;
   }
 
   .terms-lines > span {
@@ -316,11 +347,104 @@
      o clique vai para a caixa; o que nao cabe e cortado, como um placeholder */
   .terms-box {
     display: grid;
+    container-type: size; /* os cqh do --steps-h */
+    --steps-h: 0px;
   }
 
   .terms-box > * {
     grid-area: 1 / 1;
     min-height: 0;
+  }
+
+  /* 1.5.11: as faixas das etapas, dentro da borda da caixa, no topo, as medidas do Python: 24 px cada e a linha de baixo,
+     ate metade da caixa (dai em diante rolam). O texto e a dica comecam embaixo delas: a borda de cima da altura das
+     faixas, que a cobrem menos a linha de 1 px da caixa */
+  .terms-box:has(.terms-steps) {
+    --step-row: 24px;
+    --step-close: 18px;
+    --steps-h: min(calc(var(--steps) * var(--step-row) + 1px), calc(50cqh - 1px));
+  }
+
+  .terms-box > :is(textarea, .terms-rules) {
+    border-top-width: calc(var(--steps-h) + 1px);
+  }
+
+  .terms-steps {
+    z-index: 1;
+    box-sizing: border-box;
+    height: var(--steps-h);
+    margin: 1px 1px 0;
+    overflow: hidden auto;
+    background: var(--row-alt);
+    border-bottom: 1px solid var(--line);
+    border-radius: 3px 3px 0 0; /* os 4 px da caixa menos a borda */
+  }
+
+  .terms-step {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: calc(100cqw - 2px); /* a barra de rolagem fica sobre o respiro da direita: o × nao anda quando ela aparece */
+    height: var(--step-row);
+    padding-right: var(--box-pad-x);
+    color: var(--muted);
+  }
+
+  .terms-step + .terms-step {
+    box-shadow: inset 0 1px var(--line); /* a linha entre as faixas, sem tirar 1 px da altura delas */
+  }
+
+  .terms-step:hover {
+    background: var(--row-hover);
+  }
+
+  .terms-step button {
+    border-color: transparent;
+    background: none;
+    color: inherit;
+  }
+
+  .terms-step .step-edit {
+    flex: 1;
+    align-self: stretch; /* a faixa inteira e clicavel */
+    min-width: 0;
+    overflow: hidden; /* a faixa e uma linha; a etapa inteira esta na dica */
+    padding: 0 6px 0 var(--box-pad-x);
+    border: 0;
+    text-align: left;
+  }
+
+  .terms-step .step-edit:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .terms-step .step-remove {
+    display: grid;
+    width: var(--step-close);
+    height: var(--step-close);
+    padding: 0;
+    border-radius: 3px;
+  }
+
+  .terms-step:hover .step-remove {
+    background: var(--surface);
+    border-color: var(--border);
+  }
+
+  .terms-step:hover .step-edit:hover,
+  .terms-step:hover .step-remove {
+    color: var(--text);
+  }
+
+  .terms-step .step-remove:hover {
+    border-color: var(--control-border);
+  }
+
+  .step-remove svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
   }
 
   /* dono 16/12 14h10: os dois modos lado a lado, cada um numa metade da caixa (o escolhido a esquerda), nunca um embaixo
@@ -350,6 +474,10 @@
   /* dono 17/12: o terceiro exemplo (as 3 celulas depois da regra e de 2 exemplos) so quando cabe inteiro (fitRules) */
   .terms-rules:global(.short) .terms-rule > :nth-child(n + 8) {
     display: none;
+  }
+
+  .terms-rules:global(.none) {
+    visibility: hidden; /* as faixas nao deixam altura para a regra e os exemplos (RULES_MIN) */
   }
 
   /* cada modo sem moldura (dono 17/12): a regra numa linha, depois os exemplos (termo | encontra | nao

@@ -1,10 +1,11 @@
 // NIVEL BASICO: Pesquisa de termos (aba Termos): acha, em todas as colunas das tabelas do escopo, as linhas com uma
 // celula igual a um termo (valor inteiro) ou que contem um termo. A celula entra como texto (CAST para VARCHAR);
 // maiusculas, acentos e espacos nas pontas nao contam ("acao" acha "ação", como a aba Dados; dono 16/12). Serve para
-// qualquer banco e qualquer tabela.
+// qualquer banco e qualquer tabela. Em etapas (1.5.11, como o Python): cada etapa pesquisa so nas linhas que passaram
+// pelas anteriores.
 //
 // NIVEL TECNICO: runs in the engine, on a connection of its own (a clone of the session one). The terms and the mode
-// of the search go to temporary tables once; each table of the scope gets one query that counts its hits, with no
+// of each step go to temporary tables once; each table of the scope gets one query that counts its hits, with no
 // table of its own (onda 4: one CREATE + COUNT + DROP per table before). The grid, the copy and the report run the
 // same query of one table for its rows. Temporary tables belong to the connection: the open file never changes.
 
@@ -13,9 +14,9 @@ use duckdb::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-const TERMS: &str = "\"mdb2sql terms\""; // (ord INTEGER, term VARCHAR): os termos na ordem colada
-const KEYS: &str = "\"mdb2sql keys\""; // (ord INTEGER, key VARCHAR): chaves do valor inteiro de cada termo (texto e numero)
-const MODE: &str = "\"mdb2sql mode\""; // (whole, numbers, empty): como a ultima pesquisa desta conexao comparou
+const TERMS: &str = "\"mdb2sql terms\""; // (step, ord, term): os termos de cada etapa na ordem colada (add_step)
+const KEYS: &str = "\"mdb2sql keys\""; // (step, ord, key): chaves do valor inteiro de cada termo (texto e numero)
+const MODE: &str = "\"mdb2sql mode\""; // (step, lines, whole, numbers, empty): as linhas de cada etapa e como ela compara
 const RID: &str = "\"mdb2sql rid\"";
 
 // NIVEL BASICO: Leituras de numero do TERMO (secoes 13 a e 20, regra frouxa: ha dados em formato EUA e BR/Europa), as
@@ -30,10 +31,14 @@ const NUMBER_READINGS: &str = "CREATE OR REPLACE TEMP MACRO mdb2sql_n1(s) AS CAS
      THEN replace(replace(s, '.', ''), ',', '.') END; \
    CREATE OR REPLACE TEMP MACRO mdb2sql_key(x) AS 'n:' || CAST(TRY_CAST(x AS DOUBLE) AS VARCHAR);";
 
-// chaves dos termos: o texto e as leituras de numero (NULL, de termo que nao e numero, fica de fora)
-fn term_keys() -> String {
-    let reading = |n: &str| format!("SELECT ord, mdb2sql_key({n}(trim(term))) AS key FROM {TERMS} WHERE key IS NOT NULL");
-    format!("SELECT ord, 't:' || strip_accents(lower(trim(term))) AS key FROM {TERMS} UNION ALL {} UNION ALL {}", reading("mdb2sql_n1"), reading("mdb2sql_n2"))
+// chaves dos termos da etapa: o texto e as leituras de numero (NULL, de termo que nao e numero, fica de fora)
+fn term_keys(step: i64) -> String {
+    let reading = |n: &str| format!("SELECT step, ord, mdb2sql_key({n}(trim(term))) AS key FROM {TERMS} WHERE step = {step} AND key IS NOT NULL");
+    format!(
+        "SELECT step, ord, 't:' || strip_accents(lower(trim(term))) AS key FROM {TERMS} WHERE step = {step} UNION ALL {} UNION ALL {}",
+        reading("mdb2sql_n1"),
+        reading("mdb2sql_n2")
+    )
 }
 
 // NIVEL BASICO: Chaves de uma celula no valor inteiro: 't:' + o texto; com termo numerico, a coluna NUMERICA do schema
@@ -66,6 +71,14 @@ pub struct Ignore {
     pub dash: bool,
 }
 
+// NIVEL BASICO: Uma etapa anterior da pesquisa: as linhas da caixa, as Preferencias e o modo dela
+#[derive(Debug, Deserialize)]
+pub struct SearchStep {
+    pub terms: Vec<String>,
+    pub ignore: Ignore,
+    pub whole: bool,
+}
+
 // NIVEL BASICO: Os termos das linhas, como o Go (CleanTerms) e o Zig (parse): sem espacos nas pontas, sem as linhas
 // de `ignore` e cada termo uma vez (maiusculas e minusculas Unicode iguais: "Tensão" = "TENSÃO"), com a posicao da
 // linha na lista recebida (o `ord` dos acertos aponta a linha que a tela mandou)
@@ -80,60 +93,114 @@ pub fn clean(lines: &[String], ignore: Ignore) -> Vec<(usize, &str)> {
         .collect()
 }
 
-// a pesquisa gravada na conexao (MODE) e o catalogo das tabelas (o relatorio cria views com os mesmos nomes)
+// uma etapa da pesquisa gravada na conexao (MODE)
 struct Mode {
     whole: bool,
     numbers: bool,
     empty: bool,
-    catalog: String,
 }
 
-fn mode(conn: &Connection) -> Result<Mode, String> {
-    let sql = format!("SELECT whole, numbers, empty, current_database(), current_schema() FROM {MODE}");
-    conn.query_row(&sql, [], |r| {
-        let catalog = format!("{}.{}", ident(&r.get::<_, String>(3)?), ident(&r.get::<_, String>(4)?));
-        Ok(Mode { whole: r.get(0)?, numbers: r.get(1)?, empty: r.get(2)?, catalog })
-    })
-    .map_err(|e| e.to_string())
+// as etapas, na ordem, e o catalogo das tabelas (o relatorio cria views com os mesmos nomes)
+fn modes(conn: &Connection) -> Result<(String, Vec<Mode>), String> {
+    let catalog = conn.query_row("SELECT current_database(), current_schema()", [], |r| {
+        Ok(format!("{}.{}", ident(&r.get::<_, String>(0)?), ident(&r.get::<_, String>(1)?)))
+    });
+    let steps = conn
+        .prepare(&format!("SELECT whole, numbers, empty FROM {MODE} ORDER BY step"))
+        .and_then(|mut stmt| stmt.query_map([], |r| Ok(Mode { whole: r.get(0)?, numbers: r.get(1)?, empty: r.get(2)? }))?.collect());
+    catalog.and_then(|catalog| Ok((catalog, steps?))).map_err(|e| e.to_string())
 }
 
-// NIVEL BASICO: WITH das linhas de `table` achadas pela pesquisa da conexao: base (as linhas com a identidade RID), cell
-// e hit (ord, rid), cada termo x linha achada uma vez
+// NIVEL BASICO: WITH das linhas de `table` achadas pela pesquisa da conexao: base (as linhas com a identidade RID) e, de
+// cada etapa, cell e hit (ord, rid), cada termo x linha achada uma vez. A etapa so le as linhas que a anterior achou; a
+// ultima e `hit`, as de antes hit0, hit1...
 // NIVEL TECNICO: whole value unnests the cells of each row and hash-joins them with the terms (the time does not grow
 // with the number of terms); contains joins the row text (cells joined by a line break, which a term never has) with
 // every term
-fn hit_cte(conn: &Connection, mode: &Mode, table: &str, cols: &[(String, String)]) -> String {
-    let source = format!("{}.{}", mode.catalog, ident(table));
+fn hit_cte(conn: &Connection, (catalog, steps): &(String, Vec<Mode>), table: &str, cols: &[(String, String)]) -> String {
+    let source = format!("{catalog}.{}", ident(table));
     // identidade da linha so dentro deste comando: o rowid; sem ele (view, ou coluna propria chamada rowid), a ordem de
     // leitura, guardada (MATERIALIZED) para as duas leituras verem a mesma
     let rowid = !cols.iter().any(|(c, _)| c.eq_ignore_ascii_case("rowid")) && conn.prepare(&format!("SELECT rowid FROM {source} LIMIT 0")).is_ok();
     let (rid, kept) = if rowid { ("rowid", "") } else { ("row_number() OVER ()", "MATERIALIZED ") };
-    let text: Vec<String> = cols.iter().map(|(c, _)| format!("CAST({} AS VARCHAR)", ident(c))).collect();
-    let (cell, hit) = if mode.whole {
+    let mut cte = format!("WITH base AS {kept}(SELECT {rid} AS {RID}, * FROM {source})");
+    for (i, mode) in steps.iter().enumerate() {
+        let (cell, on) = step_match(mode, cols);
+        let (list, once) = if mode.whole { (KEYS, "DISTINCT ") } else { (TERMS, "") };
+        let from = if i == 0 { String::new() } else { format!(" WHERE {RID} IN (SELECT rid FROM hit{})", i - 1) };
+        let hit = if i + 1 == steps.len() { "hit".to_string() } else { format!("hit{i}") };
+        cte += &format!(
+            ", cell{i} AS (SELECT {RID} AS rid, {cell} FROM base{from}), \
+             {hit} AS (SELECT {once}k.ord, c.rid FROM cell{i} c JOIN (SELECT * FROM {list} WHERE step = {i}) k ON {on})"
+        );
+    }
+    cte
+}
+
+// o que uma etapa le de cada linha (cell) e quando um termo k a acha
+fn step_match(mode: &Mode, cols: &[(String, String)]) -> (String, String) {
+    if mode.whole {
         // sem termo numerico, so o texto (o custo de antes); com ele, as celulas numericas pelo valor e as de texto
         // tambem pelas leituras de numero delas
         let cells: Vec<String> = cols.iter().map(|(c, kind)| cell_keys(&ident(c), kind, mode.numbers)).collect();
-        (format!("unnest(flatten([{}])) AS cell", cells.join(", ")), format!("SELECT DISTINCT k.ord, c.rid FROM cell c JOIN {KEYS} k ON c.cell = k.key"))
-    } else {
-        let joined = format!("strip_accents(lower(concat_ws(chr(10), {}))) AS cell", text.join(", "));
-        if mode.empty {
-            // o termo vazio acha as celulas vazias (como no valor inteiro), nunca todas as linhas
-            let trimmed: Vec<String> = text.iter().map(|c| format!("trim({c})")).collect();
-            (
-                format!("{joined}, [{}] AS cells", trimmed.join(", ")),
-                format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON CASE WHEN trim(k.term) = '' THEN list_contains(c.cells, '') \
-                         ELSE strip_accents(lower(trim(k.term))) <> '' AND contains(c.cell, strip_accents(lower(trim(k.term)))) END"),
-            )
-        } else {
-            (joined, format!("SELECT k.ord, c.rid FROM cell c JOIN {TERMS} k ON strip_accents(lower(trim(k.term))) <> '' AND contains(c.cell, strip_accents(lower(trim(k.term))))"))
-        }
-    };
-    format!("WITH base AS {kept}(SELECT {rid} AS {RID}, * FROM {source}), cell AS (SELECT {RID} AS rid, {cell} FROM base), hit AS ({hit})")
+        return (format!("unnest(flatten([{}])) AS cell", cells.join(", ")), "c.cell = k.key".to_string());
+    }
+    let text: Vec<String> = cols.iter().map(|(c, _)| format!("CAST({} AS VARCHAR)", ident(c))).collect();
+    let joined = format!("strip_accents(lower(concat_ws(chr(10), {}))) AS cell", text.join(", "));
+    let found = "strip_accents(lower(trim(k.term))) <> '' AND contains(c.cell, strip_accents(lower(trim(k.term))))";
+    if !mode.empty {
+        return (joined, found.to_string());
+    }
+    // o termo vazio acha as celulas vazias (como no valor inteiro), nunca todas as linhas
+    let trimmed: Vec<String> = text.iter().map(|c| format!("trim({c})")).collect();
+    (format!("{joined}, [{}] AS cells", trimmed.join(", ")), format!("CASE WHEN trim(k.term) = '' THEN list_contains(c.cells, '') ELSE {found} END"))
 }
 
-// NIVEL BASICO: Pesquisa `terms` (as linhas da caixa, limpas por `clean` com `ignore`) nas tabelas `tables`, na ordem
-// delas. whole: valor inteiro (a celula e o termo); senao contem. Devolve cada termo x tabela com acerto; o que nao
-// aparece nao foi encontrado. progress(feitas, total, tabela) roda antes de cada tabela e devolve Err para cancelar
+// NIVEL BASICO: Grava na conexao mais uma etapa da pesquisa, depois das que ja estao nela: as linhas da caixa, limpas por
+// `clean` com `ignore`. whole: valor inteiro (a celula e o termo); senao contem. O ord dos termos segue o da etapa
+// anterior, como numa lista so
+pub fn add_step(conn: &Connection, lines: &[String], ignore: Ignore, whole: bool) -> Result<(), String> {
+    let terms = clean(lines, ignore);
+    let run = |sql: &str| conn.execute_batch(sql).map_err(|e| e.to_string());
+    run(&format!(
+        "{NUMBER_READINGS} CREATE TEMP TABLE IF NOT EXISTS {TERMS} (step INTEGER, ord INTEGER, term VARCHAR); \
+         CREATE TEMP TABLE IF NOT EXISTS {KEYS} (step INTEGER, ord INTEGER, key VARCHAR); \
+         CREATE TEMP TABLE IF NOT EXISTS {MODE} (step INTEGER, lines INTEGER, whole BOOLEAN, numbers BOOLEAN, empty BOOLEAN)"
+    ))?;
+    let (step, first): (i64, i64) = conn
+        .query_row(&format!("SELECT count(*), coalesce(sum(lines), 0)::BIGINT FROM {MODE}"), [], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(|e| e.to_string())?;
+    run("BEGIN TRANSACTION")?;
+    {
+        let mut insert = conn.prepare(&format!("INSERT INTO {TERMS} VALUES (?, ?, ?)")).map_err(|e| e.to_string())?;
+        // a linha em branco so chega aqui quando as Preferencias a mantem (secao 22): o termo vazio acha celula vazia
+        for &(ord, term) in &terms {
+            insert.execute(duckdb::params![step, first + ord as i64, term]).map_err(|e| e.to_string())?;
+        }
+    }
+    run("COMMIT")?;
+    // termo que so difere de um anterior pelos acentos e repetido ("AÇÃO" depois de "acao", como a tela conta): o motor
+    // dobra os acentos com a mesma regra da comparacao (sem biblioteca de Unicode a mais no Rust). A chave dobrada vazia
+    // (so marcas de acento) fica o proprio termo: nao e a linha em branco (PR 35, como o parseTerms da tela)
+    let key = |t: &str| format!("coalesce(nullif(strip_accents(lower({t}.term)), ''), {t}.term)");
+    run(&format!(
+        "DELETE FROM {TERMS} t WHERE t.step = {step} AND EXISTS (SELECT 1 FROM {TERMS} o WHERE o.step = t.step AND o.ord < t.ord AND {} = {})",
+        key("o"),
+        key("t")
+    ))?;
+    // valor inteiro: chaves 't:' + o texto e, de termo ou celula que se le como numero, 'n:' + cada leitura dele
+    let empty = terms.iter().any(|(_, term)| term.is_empty());
+    run(&format!(
+        "INSERT INTO {KEYS} {}; INSERT INTO {MODE} SELECT {step}, {}, {whole}, \
+         {whole} AND (SELECT count(*) > 0 FROM {KEYS} WHERE step = {step} AND starts_with(key, 'n:')), {empty}",
+        term_keys(step),
+        lines.len()
+    ))
+}
+
+// NIVEL BASICO: Pesquisa `terms` (a ultima etapa: add_step) nas tabelas `tables`, na ordem delas. Devolve cada termo x
+// tabela com acerto; o que nao aparece nao foi encontrado. Termo de uma etapa anterior vem com 0 linhas: a contagem e da
+// ultima. progress(feitas, total, tabela) roda antes de cada tabela e devolve Err para cancelar
 pub fn search(
     conn: &Connection,
     terms: &[String],
@@ -142,32 +209,9 @@ pub fn search(
     tables: &[String],
     progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
 ) -> Result<Vec<TermHit>, String> {
-    let terms = clean(terms, ignore);
-    let run = |sql: &str| conn.execute_batch(sql).map_err(|e| e.to_string());
-    run(&format!(
-        "CREATE TEMP TABLE {TERMS} (ord INTEGER, term VARCHAR); BEGIN TRANSACTION"
-    ))?;
-    {
-        let mut insert = conn.prepare(&format!("INSERT INTO {TERMS} VALUES (?, ?)")).map_err(|e| e.to_string())?;
-        // a linha em branco so chega aqui quando as Preferencias a mantem (secao 22): o termo vazio acha celula vazia
-        for &(ord, term) in &terms {
-            insert.execute(duckdb::params![ord as i64, term]).map_err(|e| e.to_string())?;
-        }
-    }
-    run("COMMIT")?;
-    // termo que so difere de um anterior pelos acentos e repetido ("AÇÃO" depois de "acao", como a tela conta): o motor
-    // dobra os acentos com a mesma regra da comparacao (sem biblioteca de Unicode a mais no Rust). A chave dobrada vazia
-    // (so marcas de acento) fica o proprio termo: nao e a linha em branco (PR 35, como o parseTerms da tela)
-    let key = |t: &str| format!("coalesce(nullif(strip_accents(lower({t}.term)), ''), {t}.term)");
-    run(&format!("DELETE FROM {TERMS} t WHERE EXISTS (SELECT 1 FROM {TERMS} o WHERE o.ord < t.ord AND {} = {})", key("o"), key("t")))?;
-    // valor inteiro: chaves 't:' + o texto e, de termo ou celula que se le como numero, 'n:' + cada leitura dele
-    let empty = terms.iter().any(|(_, term)| term.is_empty());
-    run(&format!(
-        "{NUMBER_READINGS} CREATE TEMP TABLE {KEYS} AS {}; CREATE OR REPLACE TEMP TABLE {MODE} AS SELECT {whole} AS whole, \
-         {whole} AND (SELECT count(*) > 0 FROM {KEYS} WHERE starts_with(key, 'n:')) AS numbers, {empty} AS empty",
-        term_keys()
-    ))?;
-    let mode = mode(conn)?;
+    add_step(conn, terms, ignore, whole)?;
+    let steps = modes(conn)?;
+    let earlier: String = (1..steps.1.len()).map(|i| format!(" UNION ALL SELECT DISTINCT ord, 0 FROM hit{}", i - 1)).collect();
     let columns = all_columns(conn)?;
     let mut hits = Vec::new();
     for (i, table) in tables.iter().enumerate() {
@@ -179,8 +223,8 @@ pub fn search(
         // termo que so achou linhas ja contadas vem com 0 (foi encontrado)
         let sql = format!(
             "{} SELECT ord, count(*) FILTER (WHERE n = 1) FROM (SELECT ord, row_number() OVER (PARTITION BY rid ORDER BY ord) AS n \
-             FROM hit) GROUP BY 1 ORDER BY 1",
-            hit_cte(conn, &mode, table, cols)
+             FROM hit) GROUP BY 1{earlier} ORDER BY 1",
+            hit_cte(conn, &steps, table, cols)
         );
         let found: Vec<(i64, i64)> = conn
             .prepare(&sql)
@@ -194,12 +238,12 @@ pub fn search(
 // colunas da tabela achada e o SELECT das linhas dela: so as colunas da tabela, com os titulos e os tipos dela; cada
 // linha uma vez, na ordem do primeiro termo que a achou e depois na da tabela (secao 19 d)
 fn hit_select(conn: &Connection, table: &str) -> Result<(Vec<ColumnSchema>, String), String> {
-    let mode = mode(conn)?;
+    let steps = modes(conn)?;
     let cols = all_columns(conn)?.remove(table).ok_or_else(|| format!("Table not found: {table}"))?;
     let select = format!(
         "{} SELECT base.* EXCLUDE ({RID}) FROM (SELECT rid, min(ord) AS ord FROM hit GROUP BY rid) h JOIN base ON base.{RID} = h.rid \
          ORDER BY h.ord, h.rid",
-        hit_cte(conn, &mode, table, &cols)
+        hit_cte(conn, &steps, table, &cols)
     );
     Ok((cols.into_iter().map(|(name, col_type)| ColumnSchema { name, col_type, null: "YES".to_string() }).collect(), select))
 }

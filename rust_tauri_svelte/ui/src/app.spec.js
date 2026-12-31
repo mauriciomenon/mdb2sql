@@ -2504,7 +2504,7 @@ test('Advanced Search tab: the parts in order, the buttons the same width, its E
   // dono 16/12 (pedido 102): a caixa vazia mostra as regras dos modos (era o texto de fundo); o modo ao lado do rotulo,
   // nada de Tabela atual | Todas as tabelas na aba
   expect(document.querySelector('.terms-rule p').textContent).toBe('Exact: the whole cell equals the term');
-  expect([...document.querySelectorAll('.terms-tab [role="radio"]')].map((r) => r.textContent)).toEqual(['Exact', 'Contains']);
+  expect([...document.querySelectorAll('.terms-tab [role="radio"]')].map((r) => r.textContent)).toEqual(['Exact', 'Contains', 'New search', 'In results']); // 1.5.11: o par das etapas
   await fireEvent.input(box, { target: { value: 'zz\na' } });
   await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   await waitFor(() => expect(document.getElementById('terms-summary').textContent.trim()).toMatch(/^Found \(\d+ of /)); // the result is shown (the line is always there, 1.5.3)
@@ -2747,6 +2747,129 @@ test('Advanced Search: the first table comes chosen, Rows reloads it, a late pag
   await waitFor(() => expect(screen.getByText(/rows 1 to 2 of 2/)).toBeTruthy());
   await termsTab();
   expect(document.getElementById('terms-summary').textContent.trim()).toBe('Found (0)'); // the line stays, with the title (1.5.3; owner 17/12)
+});
+
+// 1.5.11: pesquisa em etapas, como o Python (test_main_window.py test_advanced_search_filter_on_filter_...). O ord dos
+// acertos segue de uma etapa para a outra; o backend so conta as linhas da ultima (tests.rs search_steps_...)
+const ANY = { blank: true, dash: true };
+const strips = () => [...document.querySelectorAll('.step-edit')].map((b) => b.textContent);
+const part = (name, role = 'button') => within(document.querySelector('.terms-bar')).getByRole(role, { name });
+// a caixa, as faixas, o resumo, as tabelas achadas e os nao encontrados na tela
+const onTab = () => ({
+  box: document.getElementById('terms-text').value, strips: strips(), summary: document.getElementById('terms-summary').textContent,
+  tables: [...document.querySelectorAll('.terms-found .found button')].map((b) => b.textContent), missing: document.querySelector('.not-found textarea').value,
+});
+async function searchTerms(text) {
+  const n = count('search_terms');
+  await fireEvent.input(document.getElementById('terms-text'), { target: { value: text } });
+  await fireEvent.click(part('Search'));
+  await waitFor(() => expect([count('search_terms'), dialog('progress').open]).toEqual([n + 1, false]));
+}
+
+test('Advanced Search in steps: In results filters the rows found, strips above the box, remove, edit and Back', async () => {
+  const HITS = [
+    [{ ord: 0, table: 'ALPHA', count: 2 }, { ord: 1, table: 'BETA', count: 1 }],
+    [{ ord: 0, table: 'ALPHA', count: 0 }, { ord: 1, table: 'BETA', count: 0 }, { ord: 3, table: 'BETA', count: 1 }],
+    [{ ord: 0, table: 'ALPHA', count: 0 }, { ord: 3, table: 'ALPHA', count: 0 }, { ord: 5, table: 'ALPHA', count: 1 }],
+  ];
+  backend.search_terms = ({ before = [] }) => HITS[before.length];
+  await openApp();
+  await termsTab();
+  expect([part('New search', 'radio').getAttribute('aria-checked'), part('In results', 'radio').disabled, part('Back').disabled]).toEqual(['true', true, true]);
+  const first = { box: 'U9A\nturbina cgi\nMISSING_1', strips: [], summary: 'Found (2 of 3 terms): 3 rows in 2 tables (Exact)', tables: ['ALPHA (2)', 'BETA (1)'], missing: 'MISSING_1' };
+  await searchTerms(first.box);
+  expect([onTab(), part('In results', 'radio').disabled, part('Back').disabled]).toEqual([first, false, true]); // uma etapa em Nova pesquisa: nada a voltar
+  // No resultado: a etapa 1 vira faixa e a caixa fica livre; Voltar com uma etapa so sai dele, sem pesquisar
+  await fireEvent.click(part('In results', 'radio'));
+  const strip = '1. U9A, turbina cgi (+1 term) · Exact';
+  expect([onTab(), part('Back').disabled, document.activeElement.id]).toEqual([{ ...first, box: '', strips: [strip] }, false, 'terms-text']);
+  await fireEvent.click(part('Back'));
+  expect([onTab(), count('search_terms')]).toEqual([first, 1]);
+  // etapa 2: so nas linhas ja achadas (before); a tabela que so passou pela 1 sai; os nao encontrados das duas
+  await fireEvent.click(part('In results', 'radio'));
+  await fireEvent.click(within(document.querySelector('.terms-head')).getByRole('radio', { name: 'Contains' }));
+  await searchTerms('cgi\nMISSING_2');
+  const one = { terms: ['U9A', 'turbina cgi', 'MISSING_1'], ignore: ANY, whole: true };
+  const two = { terms: ['cgi', 'MISSING_2'], ignore: ANY, whole: false };
+  expect(last('search_terms')).toEqual({ before: [one], ...two, table: null });
+  expect(onTab()).toEqual({ box: '', strips: [strip, '2. cgi, MISSING_2 · Contains'], summary: 'Found (3 of 5 terms): 1 row in 1 table (Exact → Contains)', tables: ['BETA (1)'], missing: 'MISSING_1\nMISSING_2' });
+  await searchTerms('50');
+  const three = { terms: ['50'], ignore: ANY, whole: false };
+  expect(last('search_terms')).toEqual({ before: [one, two], ...three, table: null });
+  // o × da etapa do meio: as outras duas de novo, na ordem
+  await fireEvent.click(screen.getByRole('button', { name: 'Remove step 2' }));
+  await waitFor(() => expect([last('search_terms'), dialog('progress').open]).toEqual([{ before: [one], ...three, table: null }, false]));
+  expect(strips()).toEqual([strip, '2. 50 · Contains']);
+  // clicar na faixa 1 edita: o texto e o modo dela na caixa, a outra fica
+  await fireEvent.click(screen.getByRole('button', { name: strip }));
+  await waitFor(() => expect([last('search_terms'), dialog('progress').open]).toEqual([{ ...three, table: null }, false]));
+  expect([onTab().box, strips(), document.querySelector('.terms-lines').textContent]).toEqual([first.box, ['1. 50 · Contains'], '3 input lines · Exact · All tables']);
+  await searchTerms(first.box);
+  expect([last('search_terms').before, strips()]).toEqual([[three], ['1. 50 · Contains', strip.replace('1.', '2.')]]);
+  // Voltar: a ultima etapa sai, o texto e o modo da que fica, em Nova pesquisa
+  await fireEvent.click(part('Back'));
+  await waitFor(() => expect([last('search_terms'), dialog('progress').open]).toEqual([{ ...three, table: null }, false]));
+  expect([onTab().box, strips(), part('New search', 'radio').getAttribute('aria-checked'), part('Back').disabled]).toEqual(['50', [], 'true', true]);
+});
+
+test('Advanced Search in steps: Cancel keeps the result and never duplicates a step', async () => {
+  backend.search_terms = ({ before = [] }) => [{ ord: before.length, table: 'ALPHA', count: 1 }];
+  await openApp();
+  await termsTab();
+  await searchTerms('Ana');
+  await fireEvent.click(part('In results', 'radio'));
+  await searchTerms('9.5');
+  const two = onTab();
+  expect(two).toMatchObject({ box: '', strips: ['1. Ana · Exact', '2. 9.5 · Exact'], tables: ['ALPHA (1)'], summary: 'Found (1 of 2 terms): 1 row in 1 table (Exact → Exact)' });
+  backend.search_terms = () => Promise.reject('[[err.searchCancelled]]');
+  await searchTerms('x'); // mais uma etapa, cancelada: nada muda, o texto fica na caixa
+  expect([onTab(), statusText()]).toEqual([{ ...two, box: 'x' }, 'Search cancelled']);
+  await fireEvent.click(screen.getByRole('button', { name: '1. Ana · Exact' })); // editar, cancelado: a etapa so na caixa, como o Python
+  await waitFor(() => expect([count('search_terms'), dialog('progress').open]).toEqual([4, false]));
+  expect(onTab()).toEqual({ ...two, box: 'Ana', strips: ['1. 9.5 · Exact'] });
+  expect(cell(screen.getByRole('region', { name: 'Rows of ALPHA' }), 'a')).toBeTruthy(); // e a grade
+});
+
+test('Advanced Search in steps: F5 and another file give the pasted list back and drop the steps; Clear empties all', async () => {
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
+  await openApp();
+  await termsTab();
+  const reset = { strips: [], summary: 'Found (0)', tables: [], missing: '' };
+  for (const again of [() => key('F5'), () => openPath('C:\\db\\u.duckdb')]) {
+    await searchTerms('a\nb');
+    await fireEvent.click(part('In results', 'radio'));
+    expect(onTab().box).toBe('');
+    const loads = count('load_database');
+    await again();
+    await waitFor(() => expect([count('load_database'), onTab()]).toEqual([loads + 1, { box: 'a\nb', ...reset }]));
+    expect([part('New search', 'radio').getAttribute('aria-checked'), part('In results', 'radio').disabled]).toEqual(['true', true]);
+    await waitFor(() => expect(part('Search').disabled).toBe(false));
+  }
+  await searchTerms('a\nb');
+  await fireEvent.click(part('In results', 'radio'));
+  await fireEvent.click(part('Clear'));
+  expect([onTab(), part('In results', 'radio').disabled, part('Clear').disabled]).toEqual([{ box: '', ...reset }, true, true]);
+  // o × da unica etapa: tudo sai, sem a lista de volta na caixa (como o Python)
+  await searchTerms('a');
+  await fireEvent.click(part('In results', 'radio')), await fireEvent.click(screen.getByRole('button', { name: 'Remove step 1' }));
+  expect(onTab()).toEqual({ box: '', ...reset });
+});
+
+test('Advanced Search in steps: the tip lists up to 30 terms; another language redoes strips, tips and summary', async () => {
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 1 }];
+  await openApp();
+  await termsTab();
+  const terms = Array.from({ length: 32 }, (_, i) => `t${i + 1}`);
+  await searchTerms(terms.join('\n'));
+  await fireEvent.click(part('In results', 'radio'));
+  await searchTerms('x');
+  const tips = () => [...document.querySelectorAll('.terms-step button')].map((b) => b.title);
+  const shown = terms.slice(0, 30).join('\n');
+  expect(tips()).toEqual([`Step 1 (Exact) — click to edit\n${shown}\n(+2 terms)`, 'Remove step 1', 'Step 2 (Exact) — click to edit\nx', 'Remove step 2']);
+  await pick('Settings', 'Language', 'Português (Brasil)');
+  expect([strips(), tips()]).toEqual([['1. t1, t2 (+30 termos) · Exato', '2. x · Exato'], [`Etapa 1 (Exato) — clique para editar\n${shown}\n(+2 termos)`, 'Remover etapa 1', 'Etapa 2 (Exato) — clique para editar\nx', 'Remover etapa 2']]);
+  expect(onTab().summary).toBe('Encontrados (1 de 33 termos): 1 linha em 1 tabela (Exato → Exato)');
+  expect([...document.querySelectorAll('.terms-bar button')].map((b) => b.textContent)).toEqual(['Nova pesquisa', 'No resultado', 'Limpar', 'Voltar', 'Pesquisar']);
 });
 
 // revisao 1.4.1: Sair (Ctrl+Q) com a janela de progresso da Pesquisa Avancada cancela a pesquisa e sai sem perguntar

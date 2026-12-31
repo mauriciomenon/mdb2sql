@@ -142,24 +142,25 @@ export function withTemplate(sql, tpl) {
 }
 
 export function parseTerms(text, ignore = { blank: true, dash: true }) {
+  const lines = termLines(text).map((line) => line.trim()).filter((term) => !(ignore.blank && !term) && !(ignore.dash && term === '-'));
+  const terms = uniqueTerms(lines);
+  return { terms, repeated: lines.length - terms.length };
+}
+
+// cada termo uma vez, o primeiro: sem caixa nem acentos, como a pesquisa (dono 16/12); o fold vazio (so marcas de acento)
+// fica o proprio termo: nao e a linha em branco (PR 35)
+export function uniqueTerms(terms) {
   const seen = new Set();
-  const terms = [];
-  let repeated = 0;
-  for (const line of termLines(text)) {
-    const term = line.trim();
-    if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
-    // sem caixa nem acentos, como a pesquisa (dono 16/12); o fold vazio (so marcas de acento) fica o proprio termo: nao e a
-    // linha em branco (PR 35)
+  return terms.filter((term) => {
     const key = fold(term) || term;
-    if (seen.has(key)) repeated++;
-    else terms.push(term);
-    seen.add(key);
-  }
-  return { terms, repeated };
+    return !seen.has(key) && seen.add(key);
+  });
 }
 
 // resultado da pesquisa (hits = [{ ord, table, count }] do backend, na ordem das tabelas): tabelas com acerto e as
-// linhas de cada uma, termos nao encontrados na ordem colada, quantos termos foram achados e o total de linhas
+// linhas de cada uma, termos nao encontrados na ordem colada, quantos termos foram achados e o total de linhas. Em etapas
+// (1.5.11): os termos de todas, uma lista depois da outra; o termo de duas etapas conta uma vez, e a tabela que so passou
+// pelas anteriores (0 linhas) fica de fora
 export function termsOutcome(terms, hits) {
   const tables = [];
   const found = new Set();
@@ -169,10 +170,11 @@ export function termsOutcome(terms, hits) {
     if (last?.table === table) last.count += count;
     else tables.push({ table, count });
   }
+  const notFound = uniqueTerms(terms.filter((_, ord) => !found.has(ord)));
   return {
-    tables,
-    notFound: terms.filter((_, ord) => !found.has(ord)),
-    found: found.size,
+    tables: tables.filter((t) => t.count),
+    notFound,
+    found: uniqueTerms(terms).length - notFound.length,
     rows: tables.reduce((sum, t) => sum + t.count, 0),
   };
 }

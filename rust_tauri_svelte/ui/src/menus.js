@@ -30,6 +30,11 @@ export const MATCHES = [
   ['whole', 'match.whole'],
   ['contains', 'match.contains'],
 ];
+// Pesquisa Avancada (1.5.11, como o Python): a pesquisa comeca de novo ou filtra as linhas ja achadas (mais uma etapa)
+export const TARGETS = [
+  ['new', 'terms.newSearch'],
+  ['results', 'terms.inResults'],
+];
 
 // subitens "<id>.<formato>" com o texto do formato (CSV..., Excel (.xlsx)...)
 const formats = (id, ...list) => list.map((format) => [`${id}.${format}`, `format.${format}`]);

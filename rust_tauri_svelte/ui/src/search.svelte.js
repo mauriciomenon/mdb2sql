@@ -3,10 +3,11 @@
 // do estado
 import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
-import { pageRows, resolveContext, rowsArea, rowsToTsv, sqlTemplate, termsOutcome, withTemplate } from './grid.js';
+import { pageRows, resolveContext, rowsArea, rowsToTsv, sqlTemplate, termsOutcome, uniqueTerms, withTemplate } from './grid.js';
 import { DEFAULT_ROWS, FIT_ROWS } from './menus.js';
 
 export function attachSearch(s) {
+  let termsSearch = 0; // numero da pesquisa de termos em andamento; a resposta de uma anterior e descartada
   let termsReq = 0; // numero da carga da grade da aba Termos que vale para a espera
   let termsRows = DEFAULT_ROWS; // as linhas pedidas na ultima carga da grade (Ajustar a janela: fora da tela ficam)
   // a grade da tabela pedida: outro Linhas fica com ela; outra tabela, ate A de novo antes de B chegar, ganha outra (Zig)
@@ -54,21 +55,30 @@ export function attachSearch(s) {
     s.focusSql();
   }
 
-  // esquece a pesquisa de termos (outra pesquisa, outro arquivo): a resposta da que estiver em andamento e descartada
-  function dropTerms() {
+  // sai o resultado da tela: a carga da grade dele que estiver em andamento e descartada
+  function dropResult() {
     s.termsRun++;
-    s.termsWork = null;
     s.termsResult = null;
     s.termsTable = '';
     s.termsPage = null;
     s.termsWaiting = ''; // a espera da tabela que estava carregando sai junto (09/12)
   }
 
-  // Limpar (barra de saida da Pesquisa Avancada, secao 21): apaga os termos e o resultado
+  // esquece a pesquisa de termos (F5, outro arquivo, Fechar): a resposta da que estiver em andamento e descartada; em No
+  // resultado a lista colada so esta na etapa 1 e volta para a caixa, como no Python
+  function dropTerms() {
+    termsSearch++;
+    s.termsWork = null;
+    if (s.termsSteps.length && !s.termsText) s.termsText = s.termsSteps[0].text;
+    Object.assign(s, { termsSteps: [], termsOnly: null, termsTarget: 'new' });
+    dropResult();
+  }
+
+  // Limpar (barra de saida da Pesquisa Avancada, secao 21): apaga os termos, as etapas e o resultado
   function clearTerms() {
     if (s.termsWork) invoke('cancel_terms');
-    s.termsText = '';
     s.dropTerms();
+    s.termsText = '';
   }
 
   // caixa dos termos (secao 21): Enter pesquisa; Ctrl+Enter quebra a linha onde esta o cursor (o colado do Excel ja vem
@@ -83,39 +93,50 @@ export function attachSearch(s) {
     s.termsText = box.value;
   }
 
-  // NIVEL BASICO: Pesquisar termos (botao Pesquisar, Enter na caixa dos termos e Exibir > Pesquisar termos): o backend pesquisa no motor, em todas as colunas
-  // das tabelas do escopo, com progresso e Cancelar. Mostra o resumo, as tabelas com acerto (a primeira ja escolhida) e
-  // os termos nao encontrados
-  async function runTerms() {
+  // NIVEL BASICO: Pesquisar termos (botao Pesquisar, Enter na caixa dos termos e Exibir > Pesquisar termos). Nova pesquisa
+  // comeca de novo; No resultado poe a caixa como mais uma etapa, na mesma tabela das outras
+  function runTerms() {
     if (!s.canRunTerms) return;
-    s.dropTerms();
-    const run = s.termsRun;
-    const { terms } = s.termList;
+    const step = { text: s.termsText, terms: s.termList.terms, ignore: s.ignore, match: s.match };
+    if (s.termsTarget === 'results') return runSteps([...s.termsSteps, step], s.termsOnly, true);
+    return runSteps([step], s.termsScope === 'table' ? s.selectedTable : null);
+  }
+
+  // NIVEL BASICO: Pesquisa as etapas: o backend pesquisa no motor, em todas as colunas das tabelas do escopo, com progresso
+  // e Cancelar. Mostra o resumo, as tabelas com acerto (a primeira ja escolhida) e os termos nao encontrados. Cancelada ou
+  // com erro, o resultado e as etapas de antes ficam. typed: a caixa virou a ultima etapa e fica vazia
+  async function runSteps(steps, table, typed = false) {
+    const run = ++termsSearch;
     s.busy = true;
     s.termsWork = { done: 0, total: 0, item: '' };
     // durante a busca, a janela de progresso com Cancelar, como nas outras 3 (revisao 30/11): "Pesquisar termos", ja em
     // "tabela 1 de N (a primeira)" como o Python (as tabelas na ordem do backend), com o foco no Cancelar (TA-A6, TA-D6)
-    const table = s.termsScope === 'table' ? s.selectedTable : null;
     const tables = table ? [table] : s.tables;
-    const match = s.match; // o resumo diz o modo desta pesquisa, nao o marcado depois (dono 16/12, pedido 98 b)
     s.progress = { title: 'terms.run', terms: true, path: '', done: 0, total: tables.length, item: tables[0] ?? '' };
     s.progressDialog.showModal();
     await tick();
     s.sameSize(s.progressDialog.querySelector('.actions'), [['common.cancel']]);
     s.progressDialog.querySelector('button.default')?.focus();
     try {
-      const hits = await invoke('search_terms', { terms, ignore: s.ignore, whole: match === 'whole', table });
-      if (run !== s.termsRun) return;
-      s.termsResult = { terms, only: table, match, ...termsOutcome(terms, hits) };
+      const asked = steps.map(({ terms, ignore, match }) => ({ terms, ignore, whole: match === 'whole' }));
+      const before = asked.length > 1 ? asked.slice(0, -1) : undefined;
+      const hits = await invoke('search_terms', { before, ...asked.at(-1), table });
+      if (run !== termsSearch) return;
+      dropResult();
+      Object.assign(s, { termsSteps: steps, termsOnly: table });
+      if (typed) s.termsText = '';
+      const terms = steps.flatMap((step) => step.terms);
+      // modes: o resumo diz o modo de cada etapa desta pesquisa, nao o marcado depois (dono 16/12, pedido 98 b)
+      s.termsResult = { terms: uniqueTerms(terms), only: table, modes: steps.map((step) => step.match), ...termsOutcome(terms, hits) };
       // 1.5.3: o resumo fica so na aba (a linha de status continua com o arquivo aberto), como Python, Go e Zig; o erro
       // antigo ja visto no Log sai dela, como o setError do Go
       s.error = null;
       if (s.termsResult.tables.length) await s.openTermsTable(s.termsResult.tables[0].table);
     } catch (err) {
       // o Cancelar da janela de progresso: aviso "Pesquisa cancelada", nao erro (decisao 9)
-      if (run === s.termsRun) String(err) === '[[err.searchCancelled]]' ? s.showWarning('err.searchCancelled') : s.showError(err, 'status.error');
+      if (run === termsSearch) String(err) === '[[err.searchCancelled]]' ? s.showWarning('err.searchCancelled') : s.showError(err, 'status.error');
     } finally {
-      if (run === s.termsRun) s.termsWork = null;
+      if (run === termsSearch) s.termsWork = null;
       if (s.progress?.terms) {
         s.progress = null;
         s.progressDialog.close();
@@ -124,7 +145,50 @@ export function attachSearch(s) {
     }
   }
 
-  const termsValues = (r) => ({ found: s.fmt(r.found), total: s.fmt(r.terms.length), rows: s.fmt(r.rows), tables: s.fmt(r.tables.length), table: r.only, mode: s.t(`match.${r.match}`) });
+  const focusBox = () => document.getElementById('terms-text')?.focus();
+
+  // Nova pesquisa | No resultado: a etapa unica sai da caixa (vira faixa) ou volta para ela
+  function setTermsTarget(target) {
+    if (s.termsSteps.length === 1) {
+      const [{ text }] = s.termsSteps;
+      if (target === 'results' && s.termsText === text) s.termsText = '';
+      if (target === 'new' && !s.termsText) s.termsText = text;
+    }
+    s.termsTarget = target;
+    focusBox();
+  }
+
+  // Voltar, tirar e editar: as etapas mudam ja, e nao so no fim: Cancelar deixava a antiga junto da editada (como o Python)
+  function rerun(steps, target) {
+    Object.assign(s, { termsSteps: steps, termsTarget: target });
+    focusBox();
+    return runSteps(steps, s.termsOnly);
+  }
+
+  // NIVEL BASICO: Voltar tira a ultima etapa: o resultado e a caixa da anterior. Com uma so, sai do No resultado
+  function backTerms() {
+    if (!s.canBackTerms) return;
+    const left = s.termsSteps.slice(0, -1);
+    const { match, text } = left.length === 1 ? left[0] : s.termsSteps.at(-1);
+    s.termsText = text;
+    if (!left.length) return setTermsTarget('new');
+    s.match = match;
+    return rerun(left, left.length === 1 ? 'new' : 'results');
+  }
+
+  // o × de uma faixa tira a etapa; o clique na faixa (edit) tambem a poe na caixa. As outras sao pesquisadas de novo
+  function takeStep(i, edit) {
+    if (s.busy) return;
+    const { match, text } = s.termsSteps[i];
+    const left = s.termsSteps.filter((_, n) => n !== i);
+    if (edit) Object.assign(s, { match, termsText: text });
+    if (left.length) return rerun(left, 'results');
+    s.termsSteps = left; // a unica: nada volta para a caixa
+    s.dropTerms();
+    focusBox();
+  }
+
+  const termsValues = (r) => ({ found: s.fmt(r.found), total: s.fmt(r.terms.length), rows: s.fmt(r.rows), tables: s.fmt(r.tables.length), table: r.only, mode: r.modes.map((mode) => s.t(`match.${mode}`)).join(' → ') });
   // pesquisa so na tabela escolhida: o resumo diz "(só em {tabela})", para nunca parecer que o termo nao existe no banco
   const termsKey = (r) => (r.only ? 'terms.summaryIn' : 'terms.summary');
 
@@ -183,6 +247,6 @@ export function attachSearch(s) {
     if (await s.copyText(list.join('\r\n'))) s.showStatus('terms.copied', { count: s.fmt(list.length) });
   }
 
-  Object.assign(s, { runSql, insertTemplate, dropTerms, clearTerms, termsKeydown, runTerms, termsValues, termsKey, openTermsTable, fitTerms, copyTermHits, copyNotFound });
+  Object.assign(s, { runSql, insertTemplate, dropTerms, clearTerms, termsKeydown, runTerms, setTermsTarget, backTerms, takeStep, termsValues, termsKey, openTermsTable, fitTerms, copyTermHits, copyNotFound });
   Object.defineProperty(s, 'termsExtra', { get: () => termsExtra });
 }
