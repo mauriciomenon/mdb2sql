@@ -286,19 +286,25 @@ namespace mdb2sql {
 
         class CursorTermos final : public ICursorDados {
         public:
-            CursorTermos(std::unique_ptr<ICursorDados> origem, QList<EtapaCompilada> etapas)
+            CursorTermos(std::unique_ptr<ICursorDados> origem, QList<EtapaCompilada> etapas, TokenCancelamento token)
                 : origem_(std::move(origem)),
                   etapas_(std::move(etapas)),
+                  token_(std::move(token)),
                   numericas_(origem_->colunasNumericas()) {}
 
             QStringList colunas() const override { return origem_->colunas(); }
             QList<bool> colunasNumericas() const override { return numericas_; }
             QStringList tiposDeclarados() const override { return origem_->tiposDeclarados(); }
-            QString erro() const override { return origem_->erro(); }
+            QString erro() const override { return cancelado_ ? kExportacaoCancelada.toString() : origem_->erro(); }
             QVariant valor(int indiceColuna) const override { return linha_.value(indiceColuna); }
 
             bool proximo() override {
                 while (origem_->proximo()) {
+                    // The writer only sees the rows found: between two of them the cancel is checked here.
+                    if ((lidas_++ & 0xFF) == 0 && token_.cancelado()) {
+                        cancelado_ = true;
+                        return false;
+                    }
                     linha_ = lerLinha(*origem_, static_cast<int>(numericas_.size()));
                     if (linhaPassaEmTodas(linha_, numericas_, etapas_)) {
                         return true;
@@ -310,15 +316,18 @@ namespace mdb2sql {
         private:
             std::unique_ptr<ICursorDados> origem_;
             QList<EtapaCompilada> etapas_;
+            TokenCancelamento token_;
             QList<bool> numericas_;
             QVariantList linha_;
+            qint64 lidas_ = 0;
+            bool cancelado_ = false;
         };
 
     } // namespace
 
     std::unique_ptr<ICursorDados> abrirCursorTermos(IMotorBanco& motor,
                                                     const QList<EtapaPesquisaTermos>& etapas,
-                                                    const QString& tabela) {
+                                                    const QString& tabela, const TokenCancelamento& token) {
         QList<EtapaCompilada> compiladas;
         for (const EtapaPesquisaTermos& etapa : etapas) {
             EtapaCompilada comp = compilarEtapa(etapa);
@@ -330,7 +339,7 @@ namespace mdb2sql {
         if (!origem) {
             return nullptr;
         }
-        return std::make_unique<CursorTermos>(std::move(origem), std::move(compiladas));
+        return std::make_unique<CursorTermos>(std::move(origem), std::move(compiladas), token);
     }
 
     ResultadoPesquisaTermos pesquisarEtapasTermos(IMotorBanco& catalogo,

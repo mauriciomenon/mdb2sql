@@ -46,6 +46,21 @@ class PesquisaTermosTests : public QObject {
     Q_OBJECT
 
 private slots:
+    // Cancel works also while no row matches: the cursor stops and says why, so no shorter file is delivered.
+    void cursorCanceladoParaComErro() {
+        QTemporaryDir dir;
+        const QString banco = dir.filePath(QStringLiteral("c.sqlite"));
+        criarBancoSql(banco, {QStringLiteral("CREATE TABLE t (a TEXT)"), QStringLiteral("INSERT INTO t VALUES ('x'), ('y')")});
+        mdb2sql::CatalogoSqlite catalogo;
+        QVERIFY(catalogo.abrir(banco));
+        const QList<mdb2sql::EtapaPesquisaTermos> etapas{{QStringLiteral("nada"), {}}};
+        const auto token = mdb2sql::TokenCancelamento::criar();
+        token.cancelar();
+        const auto cursor = mdb2sql::abrirCursorTermos(catalogo, etapas, QStringLiteral("t"), token);
+        QVERIFY(cursor && !cursor->proximo());
+        QCOMPARE(cursor->erro(), mdb2sql::kExportacaoCancelada.toString());
+    }
+
     void normalizacaoELeituraNumerica() {
         QCOMPARE(mdb2sql::normalizarTexto(QStringLiteral("Tensão")), QStringLiteral("tensao"));
         QCOMPARE(mdb2sql::normalizarTexto(QStringLiteral("TENSÃO")), QStringLiteral("tensao"));

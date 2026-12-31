@@ -32,10 +32,11 @@ namespace mdb2sql {
         const QString& tabelaRestrita = {}, const std::function<bool()>& cancelado = {});
 
     // Streams every row of `tabela` that passes all the steps (no row limit), for the exports.
-    // `motor` must outlive the cursor; nullptr = the table cannot be read (motor.erro()).
+    // `motor` must outlive the cursor; nullptr = the table cannot be read (motor.erro()). A canceled `token` ends the cursor
+    // with an error, also between two rows found.
     [[nodiscard]] std::unique_ptr<ICursorDados>
     abrirCursorTermos(IMotorBanco& motor, const QList<EtapaPesquisaTermos>& etapas,
-                      const QString& tabela);
+                      const QString& tabela, const TokenCancelamento& token = {});
 
     // Returns a copy of pagina keeping only rows whose row key belongs to marcas.
     [[nodiscard]] PaginaDados filtrarPaginaMarcada(const PaginaDados& pagina,

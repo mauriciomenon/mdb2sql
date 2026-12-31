@@ -288,16 +288,35 @@ fn bytes_text(bytes: &[u8]) -> String {
     }
 }
 
+fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
+}
+
+// A regra do DuckDB: vazio, NULL, espaco na ponta ou um dos sinais da propria escrita
+fn quoted_if_needed(text: String) -> String {
+    let edge = |c: Option<char>| c.is_none_or(|c| matches!(c, ' ' | '\t'..='\r'));
+    let plain = !edge(text.chars().next())
+        && !edge(text.chars().last())
+        && !text.eq_ignore_ascii_case("null")
+        && !text.contains(['"', '\'', '(', ')', ',', ':', '=', '[', '\\', ']', '{', '}']);
+    if plain { text } else { quoted(&text) }
+}
+
 // NIVEL BASICO: Os tipos do DuckDB que nao sao um valor so, com o texto que o proprio DuckDB escreve: [1, 2], {'k': 1}, {1=a}
 fn nested_text(value: &duckdb::types::Value) -> String {
     use duckdb::types::Value as V;
     let joined = |parts: Vec<String>| parts.join(", ");
+    // um valor simples dentro de outro leva aspas quando se confundiria com a escrita da lista: ['a,b', '', 'NULL', NULL]
+    let part = |v: &V| match v {
+        V::Null | V::List(_) | V::Array(_) | V::Struct(_) | V::Map(_) | V::Union(_) => nested_text(v),
+        single => quoted_if_needed(nested_text(single)),
+    };
     match value {
         V::Null => "NULL".to_string(),
         V::Enum(text) => text.clone(),
-        V::List(items) | V::Array(items) => format!("[{}]", joined(items.iter().map(nested_text).collect())),
-        V::Struct(fields) => format!("{{{}}}", joined(fields.iter().map(|(name, v)| format!("'{name}': {}", nested_text(v))).collect())),
-        V::Map(pairs) => format!("{{{}}}", joined(pairs.iter().map(|(k, v)| format!("{}={}", nested_text(k), nested_text(v))).collect())),
+        V::List(items) | V::Array(items) => format!("[{}]", joined(items.iter().map(part).collect())),
+        V::Struct(fields) => format!("{{{}}}", joined(fields.iter().map(|(name, v)| format!("{}: {}", quoted(name), part(v))).collect())),
+        V::Map(pairs) => format!("{{{}}}", joined(pairs.iter().map(|(k, v)| format!("{}={}", part(k), part(v))).collect())),
         V::Union(inner) => nested_text(inner),
         V::Geometry(bytes) => bytes_text(bytes),
         V::Interval { months, days, nanos } => {

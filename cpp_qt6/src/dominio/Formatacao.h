@@ -13,6 +13,9 @@ namespace mdb2sql {
     // Decimals of a declared DECIMAL(p,s) or NUMERIC(p,s); -1 in the other types.
     [[nodiscard]] int casasDecimais(const QString& tipoDeclarado);
 
+    // The shortest number that is the same Single: 0.1F -> 0.1 (not 0.10000000149011612), 1.2345678F -> 1.2345678.
+    [[nodiscard]] double doubleDoSingle(float valor);
+
     // Formats a non-null, non-BLOB scalar QVariant (compact formatting for integer-valued floats).
     [[nodiscard]] QString formatarEscalar(const QVariant& valor);
 

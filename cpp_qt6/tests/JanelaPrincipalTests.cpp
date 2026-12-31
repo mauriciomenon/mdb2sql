@@ -593,6 +593,19 @@ private slots:
         QCOMPARE(cena.janela.findChild<QLineEdit*>(QStringLiteral("campoCaminho"))->text(),
                  QDir::toNativeSeparators(cena.caminho));
     }
+
+    // Canceled after the new file had opened: the path on screen is the one of the data, never the previous one.
+    void cancelamentoTardioMostraOCaminhoDoArquivoAberto() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        const QString novo = cena.dir.filePath(QStringLiteral("novo.sqlite"));
+        criarBancoSql(novo, {QStringLiteral("CREATE TABLE nova (id INTEGER)"), QStringLiteral("INSERT INTO nova VALUES (1)")});
+        cena.janela.abrirBanco(novo);
+        mdb2sql::testes::esperarWorker(*cena.janela.findChild<mdb2sql::ControladorBanco*>());
+        cena.janela.findChild<QToolButton*>(QStringLiteral("botaoCancelarTrabalho"))->click();
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("nova: linha 1 de 1"));
+        QCOMPARE(cena.janela.findChild<QLineEdit*>(QStringLiteral("campoCaminho"))->text(), QDir::toNativeSeparators(novo));
+    }
 };
 
 QTEST_MAIN(JanelaPrincipalTests)

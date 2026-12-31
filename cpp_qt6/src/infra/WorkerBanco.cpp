@@ -91,9 +91,21 @@ namespace mdb2sql {
     }
 
     void WorkerBanco::retomarBancoAnterior(quint64 geracao) {
-        if (motor_ && geracao == geracaoBanco_->load(std::memory_order_acquire)) {
+        if (!motor_ || geracao != geracaoBanco_->load(std::memory_order_acquire)) {
+            return;
+        }
+        if (ultimaAbertura_.geracao + 1 == geracao) {
+            anunciarAbertura(geracao); // canceled too late: the new file is already the open one
+        } else {
             iniciarContagens(geracao);
         }
+    }
+
+    void WorkerBanco::anunciarAbertura(quint64 geracao) {
+        emit origemBancoAtualizada(geracao, ultimaAbertura_.convertido, ultimaAbertura_.caminhoEfetivo);
+        emit motorAberto(geracao, ultimaAbertura_.motor);
+        emit bancoAberto(geracao, caminhoOriginal_, ultimaAbertura_.entradas);
+        iniciarContagens(geracao);
     }
 
     void WorkerBanco::iniciarContagens(quint64 geracao) {
@@ -223,14 +235,10 @@ namespace mdb2sql {
             descricaoMotor = motor_->nomeMotor();
         }
 
-        if (geracao != geracaoBanco_->load(std::memory_order_acquire)) {
-            return;
+        ultimaAbertura_ = {geracao, ehAccess, caminhoEfetivo, descricaoMotor, *entradas};
+        if (geracao == geracaoBanco_->load(std::memory_order_acquire)) {
+            anunciarAbertura(geracao);
         }
-        emit origemBancoAtualizada(geracao, ehAccess, caminhoEfetivo);
-        emit motorAberto(geracao, descricaoMotor);
-        emit bancoAberto(geracao, caminho, *entradas);
-
-        iniciarContagens(geracao);
     }
 
     void WorkerBanco::fecharBanco(quint64 geracao) {
@@ -453,8 +461,8 @@ namespace mdb2sql {
                                            const QList<EtapaPesquisaTermos>& etapas,
                                            const QString& tabela, const QString& destino,
                                            const TokenCancelamento& token) {
-        executarExportacaoCursor(geracaoBanco, tabela, destino, token, [this, &etapas, &tabela] {
-            return abrirCursorTermos(*motor_, etapas, tabela);
+        executarExportacaoCursor(geracaoBanco, tabela, destino, token, [this, &etapas, &tabela, &token] {
+            return abrirCursorTermos(*motor_, etapas, tabela, token);
         });
     }
 
