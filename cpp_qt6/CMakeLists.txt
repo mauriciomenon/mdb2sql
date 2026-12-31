@@ -107,25 +107,34 @@ add_library(
 target_include_directories(mdb2sql_modelos PUBLIC src)
 target_link_libraries(mdb2sql_modelos PUBLIC mdb2sql_dominio Qt6::Core)
 
-qt_add_executable(
-  mdb2sql_cpp_qt6 WIN32
-  src/main.cpp
-  src/ui/BotaoAngulo.h
-  src/ui/Caixas.h
-  src/ui/Caixas.cpp
-  src/ui/DicaTermos.h
-  src/ui/DicaTermos.cpp
-  src/ui/LayoutFluxo.h
-  src/ui/DicaTexto.h
-  src/ui/ListaTabelas.h
-  src/ui/RotuloElidido.h
-  src/ui/Tema.h
-  src/ui/PainelLog.h
-  src/ui/PainelLog.cpp
-  src/ui/PainelPesquisaAvancada.h
-  src/ui/PainelPesquisaAvancada.cpp
-  src/ui/JanelaPrincipal.h
-  src/ui/JanelaPrincipal.cpp)
+# The Advanced Search panel and the dialogs, then the whole window: also compiled in their tests.
+set(MDB2SQL_UI_PESQUISA
+    src/ui/Caixas.h
+    src/ui/Caixas.cpp
+    src/ui/DicaTermos.h
+    src/ui/DicaTermos.cpp
+    src/ui/LayoutFluxo.h
+    src/ui/Tema.h
+    src/ui/PainelPesquisaAvancada.h
+    src/ui/PainelPesquisaAvancada.cpp)
+set(MDB2SQL_UI_JANELA
+    ${MDB2SQL_UI_PESQUISA}
+    src/ui/BotaoAngulo.h
+    src/ui/DicaTexto.h
+    src/ui/Grades.h
+    src/ui/ListaTabelas.h
+    src/ui/RotuloElidido.h
+    src/ui/PainelLog.h
+    src/ui/PainelLog.cpp
+    src/ui/JanelaPrincipal.h
+    src/ui/JanelaPrincipal.cpp
+    src/ui/JanelaDados.cpp
+    src/ui/JanelaExportacao.cpp
+    src/ui/JanelaGrades.cpp
+    src/ui/JanelaMenus.cpp
+    src/ui/JanelaSql.cpp
+    src/ui/JanelaTabelas.cpp)
+qt_add_executable(mdb2sql_cpp_qt6 WIN32 src/main.cpp ${MDB2SQL_UI_JANELA})
 if(WIN32)
   set(MDB2SQL_ICO_PATH "${CMAKE_CURRENT_SOURCE_DIR}/resources/mdb2sql.ico")
   configure_file(resources/mdb2sql.rc.in "${CMAKE_CURRENT_BINARY_DIR}/mdb2sql.rc" @ONLY)
@@ -217,17 +226,7 @@ if(MDB2SQL_BUILD_TESTS)
   add_test(NAME mdb2sql_termos_tests COMMAND mdb2sql_termos_tests)
   set_tests_properties(mdb2sql_termos_tests PROPERTIES LABELS "infra" TIMEOUT 60)
 
-  add_executable(
-    mdb2sql_ui_termos_tests
-    tests/PainelPesquisaAvancadaTests.cpp
-    src/ui/Caixas.h
-    src/ui/Caixas.cpp
-    src/ui/DicaTermos.h
-    src/ui/DicaTermos.cpp
-    src/ui/LayoutFluxo.h
-    src/ui/Tema.h
-    src/ui/PainelPesquisaAvancada.h
-    src/ui/PainelPesquisaAvancada.cpp)
+  add_executable(mdb2sql_ui_termos_tests tests/PainelPesquisaAvancadaTests.cpp ${MDB2SQL_UI_PESQUISA})
   qt_add_resources(
     mdb2sql_ui_termos_tests
     "mdb2sql_icones_teste"
@@ -264,21 +263,7 @@ if(MDB2SQL_BUILD_TESTS)
   add_test(NAME mdb2sql_fatia3_tests COMMAND mdb2sql_fatia3_tests)
   set_tests_properties(mdb2sql_fatia3_tests PROPERTIES LABELS "infra" TIMEOUT 60)
 
-  add_executable(
-    mdb2sql_janela_tests
-    tests/JanelaPrincipalTests.cpp
-    src/ui/Caixas.h
-    src/ui/Caixas.cpp
-    src/ui/DicaTermos.h
-    src/ui/DicaTermos.cpp
-    src/ui/LayoutFluxo.h
-    src/ui/Tema.h
-    src/ui/PainelLog.h
-    src/ui/PainelLog.cpp
-    src/ui/PainelPesquisaAvancada.h
-    src/ui/PainelPesquisaAvancada.cpp
-    src/ui/JanelaPrincipal.h
-    src/ui/JanelaPrincipal.cpp)
+  add_executable(mdb2sql_janela_tests tests/JanelaPrincipalTests.cpp ${MDB2SQL_UI_JANELA})
   qt_add_resources(
     mdb2sql_janela_tests
     "mdb2sql_icones_janela_teste"

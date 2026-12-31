@@ -1,0 +1,115 @@
+// What the grids of the main window have in common: the setup and the copies.
+#include "ui/Grades.h"
+#include "ui/JanelaPrincipal.h"
+
+#include "ui/DicaTexto.h"
+#include "ui/PainelPesquisaAvancada.h"
+#include "ui/Tema.h"
+
+#include <QApplication>
+#include <QClipboard>
+#include <QHeaderView>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QTabWidget>
+#include <QTableView>
+
+namespace mdb2sql {
+
+    void configurarGradePadrao(QTableView* grade) {
+        grade->setItemDelegate(new DelegadoDicaTexto(grade));
+        grade->setAlternatingRowColors(true);
+        grade->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        grade->setSelectionBehavior(QAbstractItemView::SelectItems);
+        grade->setSelectionMode(QAbstractItemView::SingleSelection);
+        grade->setSortingEnabled(false);
+        grade->setWordWrap(false);
+        grade->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+        grade->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+        grade->verticalHeader()->setDefaultSectionSize(tema::alturaLinhaGrade);
+        grade->horizontalHeader()->setFixedHeight(tema::alturaCabecalhoGrade);
+        grade->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        grade->horizontalHeader()->setHighlightSections(false);
+        grade->horizontalHeader()->setMaximumSectionSize(tema::larguraMaxColuna);
+        grade->horizontalHeader()->setStretchLastSection(false);
+    }
+
+    bool JanelaPrincipal::obterSelecaoGradeAtiva(const ModeloPaginaTabela** modelo,
+                                                 QModelIndex* indice) const {
+        const int aba = abas_->currentIndex();
+        if (aba == 3) {
+            return painelTermos_ && painelTermos_->obterSelecaoResultado(modelo, indice);
+        }
+        const QTableView* grade = nullptr;
+        const ModeloPaginaTabela* alvo = nullptr;
+        if (aba == 0) {
+            grade = gradeDados_;
+            alvo = modeloDados_;
+        } else if (aba == 1) {
+            grade = gradeSchema_;
+            alvo = modeloSchema_;
+        } else if (aba == 2) {
+            grade = gradeSql_;
+            alvo = modeloSql_;
+        }
+        if (!grade || !alvo) {
+            return false;
+        }
+        const QModelIndex idx = grade->currentIndex();
+        if (!idx.isValid()) {
+            return false;
+        }
+        if (modelo) {
+            *modelo = alvo;
+        }
+        if (indice) {
+            *indice = idx;
+        }
+        return true;
+    }
+
+    void JanelaPrincipal::copiarCelulaAtiva() const {
+        if (QWidget* foco = QApplication::focusWidget()) {
+            if (auto* ed = qobject_cast<QLineEdit*>(foco)) {
+                if (ed->hasSelectedText()) {
+                    ed->copy();
+                }
+                return;
+            }
+            if (auto* pe = qobject_cast<QPlainTextEdit*>(foco)) {
+                if (pe->textCursor().hasSelection()) {
+                    pe->copy();
+                }
+                return;
+            }
+        }
+        const ModeloPaginaTabela* modelo = nullptr;
+        QModelIndex idx;
+        if (!obterSelecaoGradeAtiva(&modelo, &idx) || !modelo) {
+            return;
+        }
+        const int colDados = modelo->colunaMarcaHabilitada() ? (idx.column() - 1) : idx.column();
+        if (colDados < 0) {
+            return;
+        }
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->setText(modelo->textoCelulaBruto(idx.row(), colDados));
+        }
+    }
+
+    void JanelaPrincipal::copiarLinhaAtiva(bool comCabecalho) const {
+        const ModeloPaginaTabela* modelo = nullptr;
+        QModelIndex idx;
+        if (!obterSelecaoGradeAtiva(&modelo, &idx) || !modelo) {
+            return;
+        }
+        QString texto = modelo->linhaComoTsv(idx.row());
+        if (comCabecalho) {
+            texto = modelo->cabecalhoComoTsv() + QLatin1Char('\n') + texto;
+        }
+        if (QClipboard* cb = QApplication::clipboard()) {
+            cb->setText(texto);
+        }
+    }
+
+} // namespace mdb2sql
