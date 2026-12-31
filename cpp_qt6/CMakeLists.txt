@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
   Mdb2sqlCppQt6
-  VERSION 0.3.4
+  VERSION 1.5.11
   LANGUAGES CXX)
 if(WIN32)
   enable_language(RC)
