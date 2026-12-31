@@ -4,6 +4,7 @@
 
 #include "dominio/Formatacao.h"
 #include "ui/Caixas.h"
+#include "ui/Colunas.h"
 #include "ui/Grades.h"
 #include "ui/LayoutFluxo.h"
 #include "ui/PainelPesquisaAvancada.h"
@@ -25,6 +26,7 @@
 #include <QTabWidget>
 #include <QTableView>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -83,20 +85,21 @@ namespace mdb2sql {
         layoutLinhas->addWidget(rotuloLinhas);
         layoutLinhas->addWidget(seletorLinhas_);
 
+        botaoColunas_ = comDica(comTexto(new QPushButton, "action.columns"), "tip.columns");
+        botaoColunas_->setObjectName(QStringLiteral("botaoColunas"));
+        botaoColunas_->setFixedHeight(tema::alturaControle);
+
         controles->addWidget(buscaDados_);
         controles->addWidget(grupoLinhas);
+        controles->addWidget(botaoColunas_);
         layout->addLayout(controles);
 
         // Active filters strip (hidden when no filter is active).
         barraFiltros_ = new QWidget;
-        auto* layoutFiltros = new QHBoxLayout(barraFiltros_);
-        layoutFiltros->setContentsMargins(0, 0, 0, 0);
-        layoutFiltros->setSpacing(tema::espacoGrupo);
-        textoFiltros_ = new RotuloElidido;
-        botaoLimparFiltros_ = comTexto(new QPushButton, "action.clear_filters");
+        barraFiltros_->setObjectName(QStringLiteral("barraFiltros"));
+        barraFiltros_->setLayout(new LayoutFluxo(tema::espacoGrupo, tema::espacoCurto));
+        botaoLimparFiltros_ = comTexto(new QPushButton(barraFiltros_), "action.clear_filters");
         botaoLimparFiltros_->setObjectName(QStringLiteral("botaoLimparFiltros"));
-        layoutFiltros->addWidget(textoFiltros_, 1);
-        layoutFiltros->addWidget(botaoLimparFiltros_);
         barraFiltros_->setVisible(false);
         layout->addWidget(barraFiltros_);
 
@@ -106,6 +109,9 @@ namespace mdb2sql {
         comNome(gradeDados_, "a11y.data");
         gradeDados_->setModel(modeloDados_);
         configurarGradePadrao(gradeDados_);
+        colunasDados_ = new ColunasDaGrade(gradeDados_, [this] { return tabelaAtual_; }, tema::paddingCelulaGradeX);
+        connect(colunasDados_, &ColunasDaGrade::mudou, this, &JanelaPrincipal::contarOcultas);
+        connect(botaoColunas_, &QPushButton::clicked, colunasDados_, &ColunasDaGrade::abrirCaixa);
         gradeDados_->viewport()->installEventFilter(this);
         gradeDados_->horizontalHeader()->setSectionsClickable(true);
         gradeDados_->horizontalHeader()->setSortIndicatorShown(false);
@@ -225,8 +231,8 @@ namespace mdb2sql {
         totalFiltradoAtual_ = pagina.totalFiltrado;
         deslocamentoAtual_ = pagina.deslocamento;
         restaurandoVista_ = false;
-        modeloDados_->definirPagina(pagina);
-        tema::ajustarColunasPorTexto(gradeDados_);
+        colunasDados_->trocarLinhas(std::exchange(tabelaNaGrade_, pagina.tabela) == pagina.tabela,
+                                    [this, &pagina] { modeloDados_->definirPagina(pagina); });
         // By name: after F5 the column may be in another place.
         const auto ordenada = static_cast<int>(pagina.colunas.indexOf(colunaOrdem_));
         QHeaderView* cabecalho = gradeDados_->horizontalHeader();
@@ -348,19 +354,37 @@ namespace mdb2sql {
         if (acaoLimparFiltros_) {
             acaoLimparFiltros_->setEnabled(temFiltros);
         }
-        if (!temFiltros) {
-            barraFiltros_->setVisible(false);
-            textoFiltros_->clear();
-            return;
+        // One button per filter, a click removes it; then Clear filters.
+        QLayout* linha = barraFiltros_->layout();
+        while (QLayoutItem* item = linha->takeAt(0)) {
+            if (item->widget() != botaoLimparFiltros_) {
+                item->widget()->deleteLater();
+                item->widget()->hide();
+            }
+            delete item;
         }
-        QStringList partes;
+        if (temFiltros) {
+            linha->addWidget(new QLabel(t(filtrosAtivos_.size() > 1 ? "filters.many" : "filters.one")));
+        }
         for (const FiltroValor& f : filtrosAtivos_) {
             const QString rotulo = f.rotulo.isEmpty() ? f.valor.toString() : f.rotulo;
-            partes.append(f.ehNulo ? QStringLiteral("%1 IS NULL").arg(f.coluna)
-                                   : QStringLiteral("%1 = %2").arg(f.coluna, rotulo));
+            const QString texto = f.ehNulo ? QStringLiteral("%1 IS NULL").arg(f.coluna)
+                                           : QStringLiteral("%1 = %2").arg(f.coluna, rotulo);
+            auto* botao = new QToolButton;
+            botao->setProperty("filtro", true);
+            botao->setText(QString(texto).replace(QLatin1Char('&'), QStringLiteral("&&")) + QStringLiteral("  \u00D7"));
+            botao->setAccessibleName(t("filters.remove_name").arg(texto));
+            botao->setToolTip(t("filters.remove"));
+            connect(botao, &QToolButton::clicked, this, [this, coluna = f.coluna] {
+                filtrosAtivos_.removeIf([&coluna](const FiltroValor& outro) { return outro.coluna == coluna; });
+                deslocamentoAtual_ = 0;
+                atualizarBarraFiltros();
+                solicitarPaginaAtual();
+            });
+            linha->addWidget(botao);
         }
-        textoFiltros_->setText(t("filters.list").arg(partes.join(QStringLiteral("  |  "))));
-        barraFiltros_->setVisible(true);
+        linha->addWidget(botaoLimparFiltros_);
+        barraFiltros_->setVisible(temFiltros);
     }
 
     void JanelaPrincipal::atualizarControlesPaginacao() {

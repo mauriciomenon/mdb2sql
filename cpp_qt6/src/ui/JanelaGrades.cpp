@@ -2,6 +2,7 @@
 #include "ui/Grades.h"
 #include "ui/JanelaPrincipal.h"
 
+#include "ui/Colunas.h"
 #include "ui/DicaTexto.h"
 #include "ui/PainelPesquisaAvancada.h"
 #include "ui/Tema.h"
@@ -9,7 +10,9 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QHeaderView>
+#include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QTabWidget>
 #include <QTableView>
@@ -32,6 +35,40 @@ namespace mdb2sql {
         grade->horizontalHeader()->setHighlightSections(false);
         grade->horizontalHeader()->setMaximumSectionSize(tema::larguraMaxColuna);
         grade->horizontalHeader()->setStretchLastSection(false);
+    }
+
+    ColunasDaGrade* JanelaPrincipal::colunasDaAba() const {
+        switch (abas_->currentIndex()) {
+        case 0:
+            return colunasDados_;
+        case 1:
+            return colunasSchema_;
+        case 2:
+            return colunasSql_;
+        default:
+            return painelTermos_->colunas();
+        }
+    }
+
+    void JanelaPrincipal::contarOcultas() {
+        const qsizetype ocultas = colunasDaAba()->ocultas().size();
+        rotuloOcultas_->setText(ocultas > 0 ? tq("status.hidden", ocultas) : QString());
+        rotuloOcultas_->setVisible(ocultas > 0);
+    }
+
+    // Right click in the grids that only copy: Schema, SQL and Advanced Search.
+    void JanelaPrincipal::abrirMenuCopia(QTableView* grade, const QPoint& pos) {
+        const QModelIndex celula = grade->indexAt(pos);
+        if (!celula.isValid()) {
+            return;
+        }
+        grade->setCurrentIndex(celula);
+        auto* menu = new QMenu(this);
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->addAction(t("action.copy_value"), this, &JanelaPrincipal::copiarCelulaDaGrade);
+        menu->addAction(t("action.copy_row"), this, [this] { copiarLinhaAtiva(false); });
+        menu->addAction(t("action.copy_row_header"), this, [this] { copiarLinhaAtiva(true); });
+        menu->popup(grade->viewport()->mapToGlobal(pos));
     }
 
     bool JanelaPrincipal::obterSelecaoGradeAtiva(const ModeloPaginaTabela** modelo,
@@ -83,6 +120,10 @@ namespace mdb2sql {
                 return;
             }
         }
+        copiarCelulaDaGrade();
+    }
+
+    void JanelaPrincipal::copiarCelulaDaGrade() const {
         const ModeloPaginaTabela* modelo = nullptr;
         QModelIndex idx;
         if (!obterSelecaoGradeAtiva(&modelo, &idx) || !modelo) {

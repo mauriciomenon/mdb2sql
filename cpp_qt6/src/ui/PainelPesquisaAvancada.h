@@ -33,6 +33,7 @@ class QWheelEvent;
 
 namespace mdb2sql {
 
+    class ColunasDaGrade;
     class DicaTermos;
 
     class BarraEtapasTermos : public QWidget {
@@ -122,6 +123,7 @@ namespace mdb2sql {
         void limpar();
         void definirPreferencias(const PreferenciasPesquisa& preferencias); // the stored ones, for the next searches
         void definirContem(bool contem);
+        [[nodiscard]] ColunasDaGrade* colunas() const;
         [[nodiscard]] bool obterSelecaoResultado(const ModeloPaginaTabela** modelo,
                                                  QModelIndex* indiceFonte) const;
 
@@ -180,6 +182,8 @@ namespace mdb2sql {
         void mostrarTitulos();
         void retraduzir();
         bool pesquisando_ = false;
+        ColunasDaGrade* colunas_ = nullptr;
+        QString tabelaMostrada_;
         void atualizarInfoResultado();
         void abrirPreferencias();
 

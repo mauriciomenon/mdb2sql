@@ -11,6 +11,7 @@
 
 #include <QHeaderView>
 #include <QLineEdit>
+#include <QMenu>
 #include <QSortFilterProxyModel>
 #include <QSplitter>
 #include <QVBoxLayout>
@@ -33,7 +34,7 @@ namespace mdb2sql {
         filtroTabelas_->setClearButtonEnabled(true);
 
         modeloTabelas_ = new ModeloListaTabelas(this);
-        proxyTabelas_ = new QSortFilterProxyModel(this);
+        proxyTabelas_ = new OrdemDasTabelas(this);
         proxyTabelas_->setSourceModel(modeloTabelas_);
         proxyTabelas_->setFilterKeyColumn(ModeloListaTabelas::ColunaNome);
         proxyTabelas_->setFilterRole(ModeloListaTabelas::FiltroRole);
@@ -65,9 +66,44 @@ namespace mdb2sql {
         listaTabelas_->header()->setSectionResizeMode(ModeloListaTabelas::ColunaLinhas,
                                                       QHeaderView::ResizeToContents);
 
+        listaTabelas_->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(listaTabelas_, &QTreeView::customContextMenuRequested, this, [this](const QPoint& pos) {
+            const QString tabela = listaTabelas_->indexAt(pos).data(ModeloListaTabelas::NomeTabelaRole).toString();
+            if (tabela.isEmpty()) {
+                return;
+            }
+            auto* menu = new QMenu(this);
+            menu->setAttribute(Qt::WA_DeleteOnClose);
+            menu->addAction(t(modeloTabelas_->ehFavorita(tabela) ? "fav.remove" : "fav.add"), this,
+                            [this, tabela] { alternarFavorita(tabela); });
+            menu->popup(listaTabelas_->viewport()->mapToGlobal(pos));
+        });
+
         layout->addWidget(filtroTabelas_);
         layout->addWidget(listaTabelas_, 1);
         return painel;
+    }
+
+    // Favorite tables first, with a star; only in memory, by the name of the table: another file and F5 keep them.
+    void JanelaPrincipal::alternarFavorita(const QString& tabela) {
+        if (tabela.isEmpty()) {
+            return;
+        }
+        sincronizandoLista_ = true;
+        modeloTabelas_->alternarFavorita(tabela);
+        proxyTabelas_->invalidate();
+        sincronizandoLista_ = false;
+        ajustarNomeMaisLongo();
+        marcarNaLista(tabelaAtual_);
+    }
+
+    void JanelaPrincipal::ajustarNomeMaisLongo() {
+        int maior = 0;
+        for (int linha = 0; linha < modeloTabelas_->rowCount(); ++linha) {
+            const QString nome = modeloTabelas_->index(linha, ModeloListaTabelas::ColunaNome).data().toString();
+            maior = std::max(maior, listaTabelas_->fontMetrics().horizontalAdvance(nome));
+        }
+        listaTabelas_->definirNomeMaisLongo(maior + tema::respiroNomeTabela);
     }
 
     // As wide as the longest name, from 262 px to 35% of the window, until the user drags the divider.

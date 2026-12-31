@@ -335,33 +335,30 @@ namespace mdb2sql::tema {
 
     // Measures exact column widths from header + loaded cells (matching Python/Go/Rust/Zig)
     // instead of QTableView::resizeColumnsToContents(), which over-pads by ~20 px per column.
-    inline void ajustarColunasPorTexto(QTableView* grade, int colunaInicial = 0,
-                                       int paddingLado = paddingCelulaGradeX) {
+    inline void ajustarColunaPorTexto(QTableView* grade, int coluna, int paddingLado = paddingCelulaGradeX) {
         const QAbstractItemModel* modelo = grade->model();
-        if (!modelo) {
-            return;
-        }
         grade->ensurePolished();
-        const int nCols = modelo->columnCount();
-        const int nRows = modelo->rowCount();
         const QFontMetrics fmDados = grade->fontMetrics();
-        const QFontMetrics fmCab = grade->horizontalHeader()->fontMetrics();
         const int inset =
             grade->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, grade) + 1 +
             paddingLado;
         const int margemCelula = 2 * inset + 2;
         const int margemCab = inset + 16;
-        for (int c = colunaInicial; c < nCols; ++c) {
-            const QString titulo =
-                modelo->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString();
-            int maior = fmCab.horizontalAdvance(titulo) + margemCab;
-            for (int r = 0; r < nRows; ++r) {
-                const QString txt = modelo->data(modelo->index(r, c), Qt::DisplayRole).toString();
-                if (!txt.isEmpty()) {
-                    maior = std::max(maior, fmDados.horizontalAdvance(txt) + margemCelula);
-                }
+        const QString titulo = modelo->headerData(coluna, Qt::Horizontal, Qt::DisplayRole).toString();
+        int maior = grade->horizontalHeader()->fontMetrics().horizontalAdvance(titulo) + margemCab;
+        for (int r = 0; r < modelo->rowCount(); ++r) {
+            const QString txt = modelo->data(modelo->index(r, coluna), Qt::DisplayRole).toString();
+            if (!txt.isEmpty()) {
+                maior = std::max(maior, fmDados.horizontalAdvance(txt) + margemCelula);
             }
-            grade->setColumnWidth(c, std::min(maior, larguraMaxColuna));
+        }
+        grade->setColumnWidth(coluna, std::min(maior, larguraMaxColuna));
+    }
+
+    inline void ajustarColunasPorTexto(QTableView* grade, int colunaInicial = 0,
+                                       int paddingLado = paddingCelulaGradeX) {
+        for (int c = colunaInicial; c < grade->model()->columnCount(); ++c) {
+            ajustarColunaPorTexto(grade, c, paddingLado);
         }
     }
 
@@ -425,6 +422,8 @@ namespace mdb2sql::tema {
                    "QPushButton:disabled { background: %6; color: %7; border-color: %8; }"
                    "QToolButton[angulo] { background: transparent; color: %11; border: none; border-radius: 4px; padding: 0; }"
                    "QToolButton[angulo]:hover, QToolButton#botaoCancelarTrabalho:hover { background: %5; }"
+                   "QToolButton[filtro] { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 3px 8px; }"
+                   "QToolButton[filtro]:hover { border-color: %4; }"
                    "QToolButton#botaoCancelarTrabalho { background: transparent; color: %4; border: none; border-radius: 4px; padding: 0 6px; }"
                    "QCheckBox:disabled { color: %7; }"
                    "QComboBox { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 2px 22px 2px 8px; }"

@@ -116,6 +116,25 @@ namespace mdb2sql {
         return true;
     }
 
+    void ModeloListaTabelas::alternarFavorita(const QString& nome) {
+        if (!favoritas_.remove(nome)) {
+            favoritas_.insert(nome);
+        }
+        const auto it = indicePorNome_.constFind(nome);
+        if (it != indicePorNome_.cend()) {
+            const QModelIndex idx = index(*it, ColunaNome);
+            emit dataChanged(idx, idx, {Qt::DisplayRole, FavoritaRole});
+        }
+    }
+
+    bool OrdemDasTabelas::lessThan(const QModelIndex& a, const QModelIndex& b) const {
+        const bool favorita = a.data(ModeloListaTabelas::FavoritaRole).toBool();
+        if (favorita != b.data(ModeloListaTabelas::FavoritaRole).toBool()) {
+            return favorita == (sortOrder() == Qt::AscendingOrder);
+        }
+        return QSortFilterProxyModel::lessThan(a, b);
+    }
+
     const QList<EntradaCatalogo>& ModeloListaTabelas::entradas() const {
         return entradas_;
     }
@@ -161,6 +180,12 @@ namespace mdb2sql {
         }
         if (role == EhVisaoRole) {
             return item.visao;
+        }
+        if (role == FavoritaRole) {
+            return ehFavorita(item.nome);
+        }
+        if (role == Qt::DisplayRole && c == ColunaNome && ehFavorita(item.nome)) {
+            return QStringLiteral("\u2605 ") + item.nome;
         }
         if (role == EstadoContagemRole) {
             return static_cast<int>(item.estado);

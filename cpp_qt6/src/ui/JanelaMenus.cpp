@@ -2,6 +2,8 @@
 #include "dominio/Idioma.h"
 #include "ui/JanelaPrincipal.h"
 
+#include "ui/Colunas.h"
+#include "ui/ListaTabelas.h"
 #include "ui/PainelLog.h"
 #include "ui/PainelPesquisaAvancada.h"
 #include "ui/Tema.h"
@@ -156,6 +158,18 @@ namespace mdb2sql {
             connect(acaoLim, &QAction::triggered, this,
                     [this, i] { seletorLinhas_->setCurrentIndex(i); });
         }
+
+        acaoColunas_ = comTexto(menuExibir->addAction(QString()), "action.columns");
+        acaoColunas_->setObjectName(QStringLiteral("acaoColunas"));
+        connect(acaoColunas_, &QAction::triggered, this, [this] {
+            abas_->setCurrentIndex(0);
+            colunasDados_->abrirCaixa();
+        });
+        QAction* acaoTabelas = comTexto(menuExibir->addAction(QString()), "action.go_tables");
+        connect(acaoTabelas, &QAction::triggered, this, [this] { listaTabelas_->setFocus(); });
+        acaoFavoritar_ = comTexto(menuExibir->addAction(QString(), QKeySequence(QStringLiteral("Ctrl+D"))), "action.fav_toggle");
+        acaoFavoritar_->setObjectName(QStringLiteral("acaoFavoritar"));
+        connect(acaoFavoritar_, &QAction::triggered, this, [this] { alternarFavorita(tabelaAtual_); });
 
         menuExibir->addSeparator();
         acaoExecutarSql_ = comTexto(menuExibir->addAction(QString()), "action.run_sql");

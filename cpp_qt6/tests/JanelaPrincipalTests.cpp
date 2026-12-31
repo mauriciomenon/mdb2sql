@@ -25,6 +25,7 @@
 #include <QHelpEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -200,6 +201,59 @@ private slots:
         QVERIFY(cena.janela.findChild<QLabel*>(QStringLiteral("resumoPesquisaAvancada"))->text().startsWith(QStringLiteral("Found")));
         mdb2sql::Idioma::instancia().definir(mdb2sql::Lingua::PtBr);
         QCOMPARE(cena.rodape(), rodapeAntes);
+    }
+
+    // Hidden columns: by name, kept with other rows of the same table, gone with another table; one always stays.
+    void colunasOcultasSeguemATabela() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        const auto* grade = cena.janela.findChild<QTableView*>(QStringLiteral("gradeDados"));
+        const auto* aviso = cena.janela.findChild<QLabel*>(QStringLiteral("rotuloOcultas"));
+        const auto oculta = [grade](const QString& nome) {
+            for (int c = 0; c < grade->model()->columnCount(); ++c) {
+                if (grade->model()->headerData(c, Qt::Horizontal).toString() == nome) {
+                    return grade->isColumnHidden(c);
+                }
+            }
+            return true;
+        };
+        cena.janela.findChild<QPushButton*>(QStringLiteral("botaoColunas"))->click();
+        auto* caixa = cena.janela.findChild<QDialog*>(QStringLiteral("caixaColunas"));
+        QVERIFY(caixa);
+        QCOMPARE(caixa->windowTitle(), QStringLiteral("Colunas de zeta"));
+        auto* lista = caixa->findChild<QListWidget*>(QStringLiteral("listaColunas"));
+        lista->item(0)->setCheckState(Qt::Unchecked);
+        QVERIFY(oculta(QStringLiteral("id")) && !oculta(QStringLiteral("nome")));
+        QCOMPARE(aviso->text(), QStringLiteral("1 coluna oculta"));
+        lista->item(1)->setCheckState(Qt::Unchecked); // the last one comes back
+        QCOMPARE(lista->item(1)->checkState(), Qt::Checked);
+        QCOMPARE(caixa->findChild<QLabel*>(QStringLiteral("contagemColunas"))->text(), QStringLiteral("1 de 2 visíveis"));
+        fotografar(*caixa, "cpp_colunas");
+        caixa->close();
+        cena.janela.findChild<QLineEdit*>(QStringLiteral("buscaDados"))->setText(QStringLiteral("yb"));
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linha 1 de 1 encontrada"));
+        QVERIFY(oculta(QStringLiteral("id")));
+        cena.janela.findChild<QLineEdit*>(QStringLiteral("buscaDados"))->clear();
+        cena.escolher(QStringLiteral("alfa"));
+        cena.escolher(QStringLiteral("zeta"));
+        QVERIFY(!oculta(QStringLiteral("id")) && aviso->isHidden());
+    }
+
+    // A favorite goes first with its star, whatever the order, and the open table does not change.
+    void favoritaFicaNoTopo() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        cena.janela.findChild<QAction*>(QStringLiteral("acaoFavoritar"))->trigger();
+        QCOMPARE(cena.lista()->model()->index(0, 0).data().toString(), QStringLiteral("\u2605 zeta"));
+        cena.lista()->sortByColumn(0, Qt::DescendingOrder);
+        QCOMPARE(cena.lista()->model()->index(0, 0).data().toString(), QStringLiteral("\u2605 zeta"));
+        QCOMPARE(cena.lista()->currentIndex().row(), 0);
+        QVERIFY(cena.rodape().startsWith(QStringLiteral("zeta")));
+        cena.janela.findChild<QAction*>(QStringLiteral("acaoReabrir"))->trigger();
+        QTRY_VERIFY(!cena.trabalhando());
+        QCOMPARE(cena.lista()->model()->index(0, 0).data().toString(), QStringLiteral("\u2605 zeta"));
+        cena.janela.findChild<QAction*>(QStringLiteral("acaoFavoritar"))->trigger();
+        QCOMPARE(cena.lista()->model()->index(0, 0).data().toString(), QStringLiteral("zeta"));
     }
 
     // Each choice of the menu works at once, is stored, and the next window opens with it.

@@ -124,6 +124,8 @@ set(MDB2SQL_UI_PESQUISA
     src/ui/CaixaPreferencias.cpp
     src/ui/Caixas.h
     src/ui/Caixas.cpp
+    src/ui/Colunas.h
+    src/ui/Colunas.cpp
     src/ui/Preferencias.h
     src/ui/Preferencias.cpp
     src/ui/DicaTermos.h

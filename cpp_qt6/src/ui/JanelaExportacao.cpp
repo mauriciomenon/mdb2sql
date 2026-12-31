@@ -393,6 +393,9 @@ namespace mdb2sql {
         botaoExportar_->setEnabled(pode);
         acaoSalvarSqlite_->setEnabled(pode);
         acaoExportarTabelaCsv_->setEnabled(pode && !tabelaAtual_.isEmpty());
+        acaoFavoritar_->setEnabled(!tabelaAtual_.isEmpty());
+        acaoColunas_->setEnabled(!tabelaAtual_.isEmpty());
+        botaoColunas_->setEnabled(!tabelaAtual_.isEmpty());
         acaoExportarSqlCsv_->setEnabled(pode && !ultimaSqlExecutada_.isEmpty());
         acaoExportarBancoXlsx_->setEnabled(pode);
         acaoExportarBancoDuckDb_->setEnabled(pode);

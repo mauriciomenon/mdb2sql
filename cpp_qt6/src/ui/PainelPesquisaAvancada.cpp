@@ -2,6 +2,7 @@
 
 #include "dominio/Formatacao.h"
 #include "dominio/Idioma.h"
+#include "ui/Colunas.h"
 #include "ui/DicaTermos.h"
 #include "ui/DicaTexto.h"
 #include "ui/LayoutFluxo.h"
@@ -737,6 +738,9 @@ namespace mdb2sql {
         gradeResultado_->horizontalHeader()->setMaximumSectionSize(tema::larguraMaxColuna);
         gradeResultado_->horizontalHeader()->setStretchLastSection(false);
 
+        colunas_ = new ColunasDaGrade(gradeResultado_, [this] { return modeloResultado_->pagina().tabela; },
+                                      tema::paddingCelulaGradeX);
+
         divisorResultado_->addWidget(listaTabelasHit_);
         divisorResultado_->addWidget(gradeResultado_);
         divisorResultado_->setStretchFactor(0, 0);
@@ -1330,18 +1334,10 @@ namespace mdb2sql {
                                           : hit->pagina;
         proxyResultado_->sort(-1);
         gradeResultado_->horizontalHeader()->setSortIndicatorShown(false);
-        modeloResultado_->definirMarcas(marcasTab);
-        modeloResultado_->definirPagina(pagExibida);
-
-        if (modeloResultado_->columnCount() > 0) {
-            gradeResultado_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
-            gradeResultado_->setColumnWidth(0, tema::larguraColunaMarca);
-            for (int c = 1; c < modeloResultado_->columnCount(); ++c) {
-                gradeResultado_->horizontalHeader()->setSectionResizeMode(
-                    c, QHeaderView::Interactive);
-            }
-            tema::ajustarColunasPorTexto(gradeResultado_, 1);
-        }
+        colunas_->trocarLinhas(std::exchange(tabelaMostrada_, hit->tabela) == hit->tabela, [this, &marcasTab, &pagExibida] {
+            modeloResultado_->definirMarcas(marcasTab);
+            modeloResultado_->definirPagina(pagExibida);
+        });
         atualizarEstadoBotoes();
     }
 
@@ -1563,6 +1559,10 @@ namespace mdb2sql {
 
     QSplitter* PainelPesquisaAvancada::divisorResultado() const {
         return divisorResultado_;
+    }
+
+    ColunasDaGrade* PainelPesquisaAvancada::colunas() const {
+        return colunas_;
     }
 
     QTableView* PainelPesquisaAvancada::gradeResultado() const {

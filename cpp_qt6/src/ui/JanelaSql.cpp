@@ -3,6 +3,7 @@
 #include "ui/JanelaPrincipal.h"
 
 #include "dominio/Formatacao.h"
+#include "ui/Colunas.h"
 #include "ui/Grades.h"
 #include "ui/PainelLog.h"
 #include "ui/RotuloElidido.h"
@@ -44,6 +45,8 @@ namespace mdb2sql {
         gradeSchema_->setStyleSheet(QStringLiteral("QTableView::item { padding: 0 %1px; }"
                                                    "QHeaderView::section:horizontal { padding: 3px 11px; }")
                                         .arg(tema::paddingCelulaSchemaX));
+        colunasSchema_ = new ColunasDaGrade(gradeSchema_, [this] { return tabelaAtual_; }, tema::paddingCelulaSchemaX);
+        connect(colunasSchema_, &ColunasDaGrade::mudou, this, &JanelaPrincipal::contarOcultas);
         layout->addWidget(gradeSchema_, 1);
         return aba;
     }
@@ -79,6 +82,8 @@ namespace mdb2sql {
         comNome(gradeSql_, "a11y.sql_result");
         gradeSql_->setModel(modeloSql_);
         configurarGradePadrao(gradeSql_);
+        colunasSql_ = new ColunasDaGrade(gradeSql_, [] { return t("a11y.sql_result"); }, tema::paddingCelulaGradeX);
+        connect(colunasSql_, &ColunasDaGrade::mudou, this, &JanelaPrincipal::contarOcultas);
 
         layout->addWidget(editorSql_);
         layout->addLayout(barraSql);
@@ -124,8 +129,8 @@ namespace mdb2sql {
             pag.linhas.append(std::move(linha));
         }
         pag.totalFiltrado = pag.linhas.size();
-        modeloSchema_->definirPagina(std::move(pag));
-        tema::ajustarColunasPorTexto(gradeSchema_, 0, tema::paddingCelulaSchemaX);
+        colunasSchema_->trocarLinhas(std::exchange(tabelaNoSchema_, tabelaAtual_) == tabelaAtual_,
+                                     [this, &pag] { modeloSchema_->definirPagina(std::move(pag)); });
     }
 
     void JanelaPrincipal::aoErroEsquema(const QString& /*tabela*/, const QString& mensagem) {
@@ -149,8 +154,7 @@ namespace mdb2sql {
         atualizarAcoesExportacao();
         const qint64 n = pagina.linhas.size();
         const bool trunc = pagina.truncado;
-        modeloSql_->definirPagina(pagina);
-        tema::ajustarColunasPorTexto(gradeSql_);
+        colunasSql_->trocarLinhas(false, [this, &pagina] { modeloSql_->definirPagina(pagina); });
         const QString linhas = trunc ? t("sql.rows_more").arg(formatarNumeroMilhar(n)) : tq("sql.rows", n);
         const QString resumo = QStringLiteral("%1, %2").arg(linhas, tq("sql.columns", pagina.colunas.size()));
         rodapeSql_->setText(resumo);

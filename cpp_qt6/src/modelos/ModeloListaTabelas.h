@@ -6,6 +6,8 @@
 #include <QAbstractTableModel>
 #include <QHash>
 #include <QRegularExpression>
+#include <QSet>
+#include <QSortFilterProxyModel>
 
 namespace mdb2sql {
 
@@ -30,6 +32,7 @@ namespace mdb2sql {
             EstadoContagemRole = Qt::UserRole + 3,
             EhVisaoRole = Qt::UserRole + 4,
             FiltroRole = Qt::UserRole + 5, // name without case and accents
+            FavoritaRole = Qt::UserRole + 6,
         };
 
         explicit ModeloListaTabelas(QObject* pai = nullptr);
@@ -39,6 +42,9 @@ namespace mdb2sql {
 
         // Updates a single table's count in place (emits dataChanged only; preserves selection).
         bool atualizarContagem(const QString& nome, bool ok, qint64 linhas, const QString& erro);
+
+        void alternarFavorita(const QString& nome);
+        [[nodiscard]] bool ehFavorita(const QString& nome) const { return favoritas_.contains(nome); }
 
         [[nodiscard]] const QList<EntradaCatalogo>& entradas() const;
         [[nodiscard]] const EntradaCatalogo* entradaPorNome(const QString& nome) const;
@@ -53,6 +59,16 @@ namespace mdb2sql {
     private:
         QList<EntradaCatalogo> entradas_;
         QHash<QString, int> indicePorNome_;
+        QSet<QString> favoritas_;
+    };
+
+    // The order of the list: the favorite tables always first, in both directions.
+    class OrdemDasTabelas final : public QSortFilterProxyModel {
+    public:
+        using QSortFilterProxyModel::QSortFilterProxyModel;
+
+    protected:
+        [[nodiscard]] bool lessThan(const QModelIndex& a, const QModelIndex& b) const override;
     };
 
 } // namespace mdb2sql

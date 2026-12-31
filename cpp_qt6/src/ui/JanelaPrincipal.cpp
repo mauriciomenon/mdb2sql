@@ -5,6 +5,7 @@
 #include "infra/Exportador.h"
 #include "ui/BotaoAngulo.h"
 #include "ui/Caixas.h"
+#include "ui/Colunas.h"
 #include "ui/ListaTabelas.h"
 #include "ui/PainelLog.h"
 #include "ui/PainelPesquisaAvancada.h"
@@ -194,7 +195,11 @@ namespace mdb2sql {
         comDica(botaoCancelar_, "job.cancel_tip");
         botaoCancelar_->setFixedHeight(tema::tamanhoBotaoLogStatus);
         botaoCancelar_->hide();
+        rotuloOcultas_ = new QLabel;
+        rotuloOcultas_->setObjectName(QStringLiteral("rotuloOcultas"));
+        rotuloOcultas_->hide();
         layoutStatus->addWidget(botaoCancelar_);
+        layoutStatus->addWidget(rotuloOcultas_);
         layoutStatus->addWidget(rotuloMotorStatus_);
         layoutWrapStatus->addWidget(caixaStatus);
         raiz->addWidget(wrapStatus);
@@ -205,6 +210,13 @@ namespace mdb2sql {
         conectarSinais();
         painelTermos_->definirPreferencias(lerPreferenciasPesquisa());
         mostrarNulos();
+        connect(abas_, &QTabWidget::currentChanged, this, &JanelaPrincipal::contarOcultas);
+        connect(painelTermos_->colunas(), &ColunasDaGrade::mudou, this, &JanelaPrincipal::contarOcultas);
+        for (QTableView* grade : {gradeSchema_, gradeSql_, painelTermos_->gradeResultado()}) {
+            grade->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(grade, &QTableView::customContextMenuRequested, this,
+                    [this, grade](const QPoint& pos) { abrirMenuCopia(grade, pos); });
+        }
         atualizarDicaFiltro();
         atualizarControlesPaginacao();
         atualizarAcoesExportacao();
@@ -221,6 +233,7 @@ namespace mdb2sql {
         mostrarEsquema();
         mostrarMotor();
         mostrarNulos();
+        contarOcultas();
         if (caminhoAtual_.isEmpty() && !trabalhando()) {
             mensagemStatus_->setText(t("status.empty"));
         }
@@ -522,6 +535,8 @@ namespace mdb2sql {
         modeloSchema_->limpar();
         modeloSql_->limpar();
         esquemaAtual_.clear();
+        tabelaNaGrade_.clear();
+        tabelaNoSchema_.clear();
         painelTermos_->definirTabelaAtual({});
         atualizarDicaBusca();
         rodapeDados_->clear();
@@ -610,11 +625,7 @@ namespace mdb2sql {
         painelTermos_->definirBancoAberto(true);
 
         modeloTabelas_->definirEntradas(entradas);
-        int nomeMaisLongo = 0;
-        for (const EntradaCatalogo& e : entradas) {
-            nomeMaisLongo = std::max(nomeMaisLongo, listaTabelas_->fontMetrics().horizontalAdvance(e.nome));
-        }
-        listaTabelas_->definirNomeMaisLongo(nomeMaisLongo + tema::respiroNomeTabela);
+        ajustarNomeMaisLongo();
         listaArrastada_ = listaArrastada_ && mesmoBanco;
         ajustarLarguraLista();
         atualizarAcoesSql();

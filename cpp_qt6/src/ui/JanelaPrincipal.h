@@ -36,6 +36,7 @@ class QWidget;
 
 namespace mdb2sql {
 
+    class ColunasDaGrade;
     class ListaTabelas;
     class PainelLog;
     class PainelPesquisaAvancada;
@@ -69,6 +70,11 @@ namespace mdb2sql {
         void mostrarPreferencias();
         void carregarTextosDoQt();
         void mostrarNulos();
+        void contarOcultas(); // "2 hidden columns" in the status bar, of the grid on the screen
+        [[nodiscard]] ColunasDaGrade* colunasDaAba() const;
+        void abrirMenuCopia(QTableView* grade, const QPoint& pos);
+        void alternarFavorita(const QString& tabela);
+        void ajustarNomeMaisLongo();
         [[nodiscard]] int linhasPorPagina(const QTableView* grade) const;
         void ajustarPaginaAJanela();
         QWidget* criarPainelTabelas();
@@ -99,7 +105,8 @@ namespace mdb2sql {
         void atualizarAcoesSql();
         [[nodiscard]] bool obterSelecaoGradeAtiva(const ModeloPaginaTabela** modelo,
                                                   QModelIndex* indice) const;
-        void copiarCelulaAtiva() const;
+        void copiarCelulaAtiva() const;   // the selected text of a box with the focus, else the cell
+        void copiarCelulaDaGrade() const;
         void copiarLinhaAtiva(bool comCabecalho) const;
         void focarBuscaDados();
         void limparFiltrosAtivos();
@@ -202,8 +209,14 @@ namespace mdb2sql {
         QPushButton* botaoAnterior_ = nullptr;
         QPushButton* botaoProxima_ = nullptr;
         QWidget* barraFiltros_ = nullptr;
-        QLabel* textoFiltros_ = nullptr;
+
         QPushButton* botaoLimparFiltros_ = nullptr;
+        QPushButton* botaoColunas_ = nullptr;
+        ColunasDaGrade* colunasDados_ = nullptr;
+        ColunasDaGrade* colunasSchema_ = nullptr;
+        ColunasDaGrade* colunasSql_ = nullptr;
+        QString tabelaNaGrade_;
+        QString tabelaNoSchema_;
         QTableView* gradeDados_ = nullptr;
         ModeloPaginaTabela* modeloDados_ = nullptr;
         QLabel* rodapeDados_ = nullptr;
@@ -242,6 +255,9 @@ namespace mdb2sql {
         QToolButton* botaoCancelar_ = nullptr;
         QLabel* mensagemStatus_ = nullptr;
         QLabel* rotuloMotorStatus_ = nullptr;
+        QLabel* rotuloOcultas_ = nullptr;
+        QAction* acaoFavoritar_ = nullptr;
+        QAction* acaoColunas_ = nullptr;
         QPointer<QDialog> dialogoSobre_;
     };
 
