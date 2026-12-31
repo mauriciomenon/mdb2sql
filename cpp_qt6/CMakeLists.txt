@@ -96,6 +96,8 @@ add_library(
   src/infra/EscritorXlsx.cpp
   src/infra/GravadorSqlite.h
   src/infra/GravadorSqlite.cpp
+  src/infra/LinhasMarcadas.h
+  src/infra/LinhasMarcadas.cpp
   src/infra/PesquisaTermos.h
   src/infra/PesquisaTermos.cpp
   src/infra/Exportador.h

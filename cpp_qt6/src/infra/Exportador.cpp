@@ -171,7 +171,7 @@ namespace mdb2sql {
             QStringList unicos;
             QSet<QString> usados;
             for (const QString& nome : nomes) {
-                const QString base = nome.isEmpty() ? t("sql.tpl.word_column") : nome;
+                const QString base = nome.isEmpty() ? QStringLiteral("coluna") : nome;
                 QString candidato = base;
                 for (int n = 2; usados.contains(candidato.toLower()); ++n) {
                     candidato = QStringLiteral("%1_%2").arg(base, QString::number(n));
@@ -1182,12 +1182,12 @@ namespace mdb2sql {
         }
 
         bool percorrerVarreduraEntradas(
-            IMotorBanco& motor, const QList<EntradaCatalogo>& entradas,
+            IMotorBanco& motor, const QStringList& tabelas, const AbrirTabela& abrir,
             const TokenCancelamento& token, const CallbackProgressoExportacao& progresso,
             QString* erro,
-            const std::function<bool(int indice, const EntradaCatalogo& ent, ICursorDados& cur)>&
+            const std::function<bool(int indice, const QString& tabela, ICursorDados& cur)>&
                 consumidor) {
-            const int total = static_cast<int>(entradas.size());
+            const int total = static_cast<int>(tabelas.size());
             for (int i = 0; i < total; ++i) {
                 if (token.cancelado()) {
                     if (erro) {
@@ -1195,16 +1195,16 @@ namespace mdb2sql {
                     }
                     return false;
                 }
-                const EntradaCatalogo& ent = entradas.at(i);
+                const QString& tabela = tabelas.at(i);
                 if (progresso) {
-                    progresso(i + 1, total, ent.nome);
+                    progresso(i + 1, total, tabela);
                 }
                 // A table or view that cannot be read stops the export (never a file with a table missing).
-                auto cur = motor.abrirCursorVarredura(ent.nome, nullptr);
-                if (!cur || !consumidor(i, ent, *cur)) {
+                auto cur = abrir(motor, tabela);
+                if (!cur || !consumidor(i, tabela, *cur)) {
                     const QString motivo = cur ? cur->erro() : motor.erro();
                     if (erro && !motivo.isEmpty() && !token.cancelado()) {
-                        *erro = QStringLiteral("%1: %2").arg(ent.nome, motivo);
+                        *erro = QStringLiteral("%1: %2").arg(tabela, motivo);
                     }
                     return false;
                 }
@@ -1257,28 +1257,87 @@ namespace mdb2sql {
         return exportarCursorFormato(nomeBase, cur, destino, separadorCsv, comBomCsv, token, erro);
     }
 
+    namespace {
+
+        std::unique_ptr<ICursorDados> abrirInteira(IMotorBanco& motor, const QString& tabela) {
+            return motor.abrirCursorVarredura(tabela, nullptr);
+        }
+
+        QStringList nomesDe(const QList<EntradaCatalogo>& entradas) {
+            QStringList nomes;
+            for (const EntradaCatalogo& entrada : entradas) {
+                nomes.append(entrada.nome);
+            }
+            return nomes;
+        }
+
+        bool gravarPlanilhas(IMotorBanco& motor, const QStringList& tabelas, const AbrirTabela& abrir, const QString& destino,
+                             const TokenCancelamento& token, const CallbackProgressoExportacao& progresso, QString* erro) {
+            EscritorXlsx xlsx;
+            if (!xlsx.abrir(destino, erro)) {
+                return false;
+            }
+            const bool ok = percorrerVarreduraEntradas(
+                motor, tabelas, abrir, token, progresso, erro, [&](int, const QString& tabela, ICursorDados& cur) {
+                    return xlsx.escreverCursor(tabela, cur, token, erro);
+                });
+            if (!ok) {
+                xlsx.cancelar();
+                return false;
+            }
+            return xlsx.finalizar(erro);
+        }
+
+        bool gravarDuckDb(IMotorBanco& motor, const QStringList& tabelas, const AbrirTabela& abrir, const QString& destino,
+                          const TokenCancelamento& token, const CallbackProgressoExportacao& progresso, QString* erro) {
+            return executarGravacaoDuckDbAtomica(
+                destino, QStringLiteral("db2duck"), erro, [&](const DuckDbApi& api, duckdb_connection_c conn) {
+                    return percorrerVarreduraEntradas(
+                        motor, tabelas, abrir, token, progresso, erro, [&](int, const QString& tabela, ICursorDados& cur) {
+                            return gravarCursorParaTabelaDuckDb(api, conn, tabela, cur, token, erro);
+                        });
+                });
+        }
+
+        bool gravarSqlite(IMotorBanco& motor, const QStringList& tabelas, const AbrirTabela& abrir, const QString& destino,
+                          const TokenCancelamento& token, const CallbackProgressoExportacao& progresso, QString* erro) {
+            return executarGravacaoSqliteAtomica(destino, QStringLiteral("db2sqlite"), token, erro, [&](QSqlDatabase& db) {
+                return percorrerVarreduraEntradas(
+                    motor, tabelas, abrir, token, progresso, erro, [&](int, const QString& tabela, ICursorDados& cur) {
+                        return gravarCursorNaTabelaSqlite(db, tabela, cur, token, erro);
+                    });
+            });
+        }
+
+    } // namespace
+
+    static bool gravarPastaCsv(IMotorBanco& motor, const QStringList& tabelas, const AbrirTabela& abrir, const QString& pastaDestino,
+                               QChar separador, bool comBom, const TokenCancelamento& token,
+                               const CallbackProgressoExportacao& progresso, QString* erro);
+
+    bool exportarConjunto(IMotorBanco& motor, const QStringList& tabelas, const AbrirTabela& abrir, const QString& destino,
+                          const TokenCancelamento& token, const CallbackProgressoExportacao& progresso, QString* erro) {
+        if (QFileInfo(destino).isDir()) {
+            return gravarPastaCsv(motor, tabelas, abrir, destino, QLatin1Char(','), true, token, progresso, erro);
+        }
+        if (!validarBancoParaExportar(motor, destino, erro)) {
+            return false;
+        }
+        const QString ext = QFileInfo(destino).suffix().toLower();
+        if (ext == QLatin1StringView("duckdb") || ext == QLatin1StringView("ddb")) {
+            return gravarDuckDb(motor, tabelas, abrir, destino, token, progresso, erro);
+        }
+        if (ext == QLatin1StringView("sqlite") || ext == QLatin1StringView("sqlite3") || ext == QLatin1StringView("db")) {
+            return gravarSqlite(motor, tabelas, abrir, destino, token, progresso, erro);
+        }
+        return gravarPlanilhas(motor, tabelas, abrir, destino, token, progresso, erro);
+    }
+
     bool exportarBancoXlsx(IMotorBanco& motor, const QString& destino,
                            const TokenCancelamento& token,
                            const CallbackProgressoExportacao& progresso, QString* erro) {
         const auto entradas = obterEntradasParaExportar(motor, destino, erro);
-        if (!entradas) {
-            return false;
-        }
-
-        EscritorXlsx xlsx;
-        if (!xlsx.abrir(destino, erro)) {
-            return false;
-        }
-        const bool ok = percorrerVarreduraEntradas(
-            motor, *entradas, token, progresso, erro,
-            [&](int, const EntradaCatalogo& ent, ICursorDados& cur) {
-                return xlsx.escreverCursor(ent.nome, cur, token, erro);
-            });
-        if (!ok) {
-            xlsx.cancelar();
-            return false;
-        }
-        return xlsx.finalizar(erro);
+        return entradas && gravarPlanilhas(motor, nomesDe(*entradas), abrirInteira, destino, token, progresso, erro);
     }
 
     namespace {
@@ -1349,36 +1408,14 @@ namespace mdb2sql {
                              const TokenCancelamento& token,
                              const CallbackProgressoExportacao& progresso, QString* erro) {
         const auto entradas = obterEntradasParaExportar(motor, destino, erro);
-        if (!entradas) {
-            return false;
-        }
-
-        return executarGravacaoDuckDbAtomica(
-            destino, QStringLiteral("db2duck"), erro,
-            [&](const DuckDbApi& api, duckdb_connection_c conn) {
-                return percorrerVarreduraEntradas(
-                    motor, *entradas, token, progresso, erro,
-                    [&](int, const EntradaCatalogo& ent, ICursorDados& cur) {
-                        return gravarCursorParaTabelaDuckDb(api, conn, ent.nome, cur, token, erro);
-                    });
-            });
+        return entradas && gravarDuckDb(motor, nomesDe(*entradas), abrirInteira, destino, token, progresso, erro);
     }
 
     bool gravarBancoEmSqlite(IMotorBanco& motor, const QString& destino,
                              const TokenCancelamento& token,
                              const CallbackProgressoExportacao& progresso, QString* erro) {
         const auto entradas = obterEntradasParaExportar(motor, destino, erro);
-        if (!entradas) {
-            return false;
-        }
-        return executarGravacaoSqliteAtomica(
-            destino, QStringLiteral("db2sqlite"), token, erro, [&](QSqlDatabase& db) {
-                return percorrerVarreduraEntradas(
-                    motor, *entradas, token, progresso, erro,
-                    [&](int, const EntradaCatalogo& ent, ICursorDados& cur) {
-                        return gravarCursorNaTabelaSqlite(db, ent.nome, cur, token, erro);
-                    });
-            });
+        return entradas && gravarSqlite(motor, nomesDe(*entradas), abrirInteira, destino, token, progresso, erro);
     }
 
     bool exportarBancoSqlite(IMotorBanco& motor, const QString& destino,
@@ -1397,30 +1434,28 @@ namespace mdb2sql {
                                bool comBom, const TokenCancelamento& token,
                                const CallbackProgressoExportacao& progresso, QString* erro) {
         const auto entradas = obterEntradasParaExportar(motor, QString(), erro);
-        if (!entradas) {
-            return false;
-        }
+        return entradas && gravarPastaCsv(motor, nomesDe(*entradas), abrirInteira, pastaDestino, separador, comBom, token, progresso, erro);
+    }
 
+    bool gravarPastaCsv(IMotorBanco& motor, const QStringList& tabelas, const AbrirTabela& abrir, const QString& pastaDestino,
+                        QChar separador, bool comBom, const TokenCancelamento& token,
+                        const CallbackProgressoExportacao& progresso, QString* erro) {
         QDir dirAlvo(pastaDestino);
-        if (!dirAlvo.exists() && !dirAlvo.mkpath(t("number.thousands"))) {
+        if (!dirAlvo.exists() && !dirAlvo.mkpath(QStringLiteral("."))) {
             if (erro) {
                 *erro = t("error.make_folder").arg(pastaDestino);
             }
             return false;
         }
 
-        QStringList nomesTabelas;
-        for (const EntradaCatalogo& ent : *entradas) {
-            nomesTabelas.append(ent.nome);
-        }
-        const QStringList arquivosCsv = nomesArquivosCsv(nomesTabelas);
+        const QStringList arquivosCsv = nomesArquivosCsv(tabelas);
 
         const int seq = contadorExportStaging.fetchAndAddRelaxed(1);
         const QString nomeStaging =
             QStringLiteral(".mdb2sql-csvdir-%1-%2").arg(QCoreApplication::applicationPid()).arg(seq);
         const QString dirStagingPath = dirAlvo.filePath(nomeStaging);
         QDir dirStaging(dirStagingPath);
-        if (!dirStaging.mkpath(t("number.thousands"))) {
+        if (!dirStaging.mkpath(QStringLiteral("."))) {
             if (erro) {
                 *erro = t("error.temp_folder").arg(pastaDestino);
             }
@@ -1429,8 +1464,8 @@ namespace mdb2sql {
 
         QList<int> indicesGravados;
         bool ok = percorrerVarreduraEntradas(
-            motor, *entradas, token, progresso, erro,
-            [&](int idx, const EntradaCatalogo&, ICursorDados& cur) {
+            motor, tabelas, abrir, token, progresso, erro,
+            [&](int idx, const QString&, ICursorDados& cur) {
                 const QString arqTemp = dirStaging.filePath(arquivosCsv.at(idx));
                 if (!exportarCursorCsv(cur, arqTemp, separador, comBom, token, erro)) {
                     QFile::remove(arqTemp);
@@ -1461,7 +1496,7 @@ namespace mdb2sql {
                         ok = false;
                         break;
                     }
-                    if (!dirBackup.exists() && !dirBackup.mkpath(t("number.thousands"))) {
+                    if (!dirBackup.exists() && !dirBackup.mkpath(QStringLiteral("."))) {
                         if (erro) {
                             *erro = t("error.backup_folder")
                                         .arg(dirStagingPath);

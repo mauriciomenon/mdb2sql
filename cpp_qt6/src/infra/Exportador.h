@@ -116,6 +116,13 @@ namespace mdb2sql {
                                              const CallbackProgressoExportacao& progresso = {},
                                              QString* erro = nullptr);
 
+    // The same writers for some tables only, or for some of their rows: the file by its extension (.xlsx, .duckdb, .sqlite),
+    // or one CSV per table when `destino` is a folder.
+    using AbrirTabela = std::function<std::unique_ptr<ICursorDados>(IMotorBanco& motor, const QString& tabela)>;
+    [[nodiscard]] bool exportarConjunto(IMotorBanco& motor, const QStringList& tabelas, const AbrirTabela& abrir,
+                                        const QString& destino, const TokenCancelamento& token = {},
+                                        const CallbackProgressoExportacao& progresso = {}, QString* erro = nullptr);
+
     // Copies a SQLite file atomically via QSaveFile, refusing to overwrite the source file itself.
     [[nodiscard]] bool salvarCopiaSqlite(const QString& origem, const QString& destino,
                                          QString* erro = nullptr);

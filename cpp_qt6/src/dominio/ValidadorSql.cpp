@@ -386,7 +386,7 @@ namespace mdb2sql {
             }
             qsizetype idxNome = inicio + 1;
             if (inicio + 3 < tokens.size() && tokens.at(inicio + 2).simbolo &&
-                tokens.at(inicio + 2).texto == t("number.thousands")) {
+                tokens.at(inicio + 2).texto == QStringLiteral(".")) {
                 idxNome = inicio + 3;
             }
             const QString& nomePragma = tokens.at(idxNome).texto;

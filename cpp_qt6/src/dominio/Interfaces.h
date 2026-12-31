@@ -71,6 +71,8 @@ namespace mdb2sql {
 
         [[nodiscard]] virtual std::optional<QList<EntradaCatalogo>> listarEntradas() = 0;
         [[nodiscard]] virtual ResultadoContagem contarTabela(const QString& nome) = 0;
+        // The rows of a table that pass the search and the filters.
+        [[nodiscard]] virtual ResultadoContagem contarEncontradas(const ConsultaPagina& consulta) = 0;
         [[nodiscard]] virtual std::optional<QList<ColunaEsquema>>
         esquemaTabela(const QString& nome) = 0;
         [[nodiscard]] virtual std::optional<PaginaDados>

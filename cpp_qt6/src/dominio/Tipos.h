@@ -83,6 +83,8 @@ namespace mdb2sql {
         QString colunaOrdem;
         bool ordemDesc = false;
         QList<FiltroValor> filtros;
+        QSet<qint64> marcadas;   // rows that stay on top of every page
+        bool soMarcadas = false; // only them: no search, filter or page
     };
 
     struct PaginaDados {
@@ -94,6 +96,7 @@ namespace mdb2sql {
         QList<qint64> chavesLinhas;
         qint64 totalFiltrado = 0;
         qint64 deslocamento = 0;
+        qint64 linhasDaConsulta = 0; // of the page, without the marked rows put on top of it
         bool truncado = false;
     };
 

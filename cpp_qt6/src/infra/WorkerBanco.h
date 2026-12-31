@@ -28,7 +28,8 @@ namespace mdb2sql {
                     const std::atomic<quint64>* geracaoPagina,
                     const std::atomic<quint64>* geracaoEsquema,
                     const std::atomic<quint64>* geracaoSql,
-                    const std::atomic<quint64>* geracaoTermos);
+                    const std::atomic<quint64>* geracaoTermos,
+                    const std::atomic<quint64>* geracaoBusca);
         ~WorkerBanco() override;
 
     public slots:
@@ -42,6 +43,9 @@ namespace mdb2sql {
         void carregarPagina(quint64 geracaoBanco, quint64 geracaoPagina,
                             const mdb2sql::ConsultaPagina& consulta);
         void carregarEsquema(quint64 geracaoBanco, quint64 geracaoEsquema, const QString& tabela);
+        // One table per call, so that a page asked for meanwhile does not wait for the whole search.
+        void procurarProxima(quint64 geracaoBanco, quint64 geracaoBusca, const QString& busca, const QStringList& tabelas,
+                             int indice, const QList<mdb2sql::EntradaCatalogo>& achadas);
         void executarSql(quint64 geracaoBanco, quint64 geracaoSql, const QString& sql, int limite);
         void pesquisarEtapasTermos(quint64 geracaoBanco, quint64 geracaoTermos,
                                    const QList<mdb2sql::EtapaPesquisaTermos>& etapas,
@@ -61,6 +65,13 @@ namespace mdb2sql {
         void exportarPaginasXlsx(quint64 geracaoBanco,
                                  const QList<QPair<QString, mdb2sql::PaginaDados>>& abas,
                                  const QString& destino, const mdb2sql::TokenCancelamento& token);
+        // One sheet, table or file for each of `tabelas`, with the rows `abrir` gives. `destino`: a file or a folder (CSV).
+        void exportarConjunto(quint64 geracaoBanco, const QStringList& tabelas,
+                              const std::function<std::unique_ptr<mdb2sql::ICursorDados>(mdb2sql::IMotorBanco&, const QString&)>& abrir,
+                              const QString& destino, const mdb2sql::TokenCancelamento& token);
+        // Table, Column, Type and Nullable of every table.
+        void exportarEsquemaDoBanco(quint64 geracaoBanco, const QStringList& tabelas, const QString& nome,
+                                    const QString& destino, const mdb2sql::TokenCancelamento& token);
         void exportarBancoArquivo(quint64 geracaoBanco, const QString& destino,
                                   const mdb2sql::TokenCancelamento& token);
         void exportarBancoPastaCsv(quint64 geracaoBanco, const QString& pastaDestino,
@@ -88,6 +99,7 @@ namespace mdb2sql {
                               const QList<mdb2sql::ColunaEsquema>& colunas);
         void erroEsquema(quint64 geracaoBanco, quint64 geracaoEsquema, const QString& tabela,
                          const QString& mensagem);
+        void tabelasAchadas(quint64 geracaoBanco, quint64 geracaoBusca, const QList<mdb2sql::EntradaCatalogo>& tabelas);
         void sqlExecutado(quint64 geracaoBanco, quint64 geracaoSql,
                           const mdb2sql::PaginaDados& pagina, qint64 duracaoMs);
         void erroSql(quint64 geracaoBanco, quint64 geracaoSql, const QString& mensagem);
@@ -132,6 +144,7 @@ namespace mdb2sql {
         const std::atomic<quint64>* geracaoEsquema_ = nullptr;
         const std::atomic<quint64>* geracaoSql_ = nullptr;
         const std::atomic<quint64>* geracaoTermos_ = nullptr;
+        const std::atomic<quint64>* geracaoBusca_ = nullptr;
         std::atomic<bool> pesquisandoTermos_{false};
     };
 
@@ -149,6 +162,9 @@ namespace mdb2sql {
         void fecharBanco();
         quint64 carregarPagina(const ConsultaPagina& consulta);
         quint64 carregarEsquema(const QString& tabela);
+        // The tables with rows that have the words, and how many; a new search or cancelarBusca ends the one before.
+        void procurarEmTodas(const QString& busca, const QStringList& tabelas);
+        void cancelarBusca();
         quint64 executarSql(const QString& sql, int limite = 1000);
         quint64 pesquisarEtapasTermos(const QList<EtapaPesquisaTermos>& etapas,
                                       const QString& tabelaRestrita = {});
@@ -162,6 +178,10 @@ namespace mdb2sql {
         void exportarPaginaCsv(const PaginaDados& pagina, const QString& destino);
         void exportarPaginasXlsx(const QList<QPair<QString, PaginaDados>>& abas,
                                  const QString& destino);
+        void exportarAchadas(const QString& busca, const QStringList& tabelas, const QString& destino);
+        void exportarRelatorioTermos(const QList<EtapaPesquisaTermos>& etapas, const QStringList& tabelas,
+                                     const QString& destino);
+        void exportarEsquemaDoBanco(const QStringList& tabelas, const QString& nome, const QString& destino);
         void exportarBancoArquivo(const QString& destino);
         void exportarBancoPastaCsv(const QString& pastaDestino);
         void salvarCopiaSqlite(const QString& destino);
@@ -189,6 +209,7 @@ namespace mdb2sql {
         void erroPagina(const QString& tabela, const QString& mensagem);
         void esquemaCarregado(const QString& tabela, const QList<mdb2sql::ColunaEsquema>& colunas);
         void erroEsquema(const QString& tabela, const QString& mensagem);
+        void tabelasAchadas(const QList<mdb2sql::EntradaCatalogo>& tabelas);
         void sqlExecutado(const mdb2sql::PaginaDados& pagina, qint64 duracaoMs);
         void erroSql(const QString& mensagem);
         void termosPesquisados(const mdb2sql::ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
@@ -208,6 +229,7 @@ namespace mdb2sql {
         std::atomic<quint64> geracaoEsquema_{0};
         std::atomic<quint64> geracaoSql_{0};
         std::atomic<quint64> geracaoTermos_{0};
+        std::atomic<quint64> geracaoBusca_{0};
         QList<TokenCancelamento> tokensExportacao_;
         TrabalhoExportacao ultimaExportacao_;
         TokenCancelamento ultimoToken_;

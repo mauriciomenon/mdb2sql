@@ -4,6 +4,7 @@
 #include "infra/ClausulasSql.h"
 #include "infra/Exportador.h"
 #include "infra/GravadorSqlite.h"
+#include "infra/LinhasMarcadas.h"
 
 #include <QAtomicInt>
 #include <QFileInfo>
@@ -52,7 +53,7 @@ namespace mdb2sql {
             if (faltam < 0) {
                 return v;
             }
-            return texto + (ponto < 0 ? t("number.thousands") : QString()) + QString(faltam, QLatin1Char('0'));
+            return texto + (ponto < 0 ? QStringLiteral(".") : QString()) + QString(faltam, QLatin1Char('0'));
         }
 
         // What the declared type of a column says beyond what SQLite stores in it.
@@ -352,31 +353,32 @@ namespace mdb2sql {
             return std::nullopt;
         }
 
+        const QString numero = numeroDaLinha(req.tabela, *esquema);
+        std::optional<PaginaDados> marcadas;
+        if (!req.marcadas.isEmpty() || req.soMarcadas) {
+            marcadas = linhasMarcadas(req.tabela, numero, *esquema, req.marcadas);
+            if (!marcadas || req.soMarcadas) {
+                return marcadas;
+            }
+        }
+
         const int limite = limitarTamanhoPagina(req.limite, kLimitePaginaPadrao);
         const qint64 deslocamento = std::max<qint64>(0, req.deslocamento);
         QSqlDatabase db = QSqlDatabase::database(conexao_, false);
 
-        qint64 totalFiltrado = 0;
-        {
-            QSqlQuery qCount(db);
-            qCount.setForwardOnly(true);
-            qCount.prepare(QStringLiteral("SELECT COUNT(*) FROM %1%2")
-                               .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql));
-            for (const QVariant& p : clausulas.parametros) {
-                qCount.addBindValue(p);
-            }
-            if (!qCount.exec() || !qCount.next()) {
-                erro_ = textoDoErro(qCount.lastError());
-                return std::nullopt;
-            }
-            totalFiltrado = qCount.value(0).toLongLong();
+        const ResultadoContagem contagem = contarEncontradas(req);
+        if (!contagem.ok) {
+            erro_ = contagem.erro;
+            return std::nullopt;
         }
+        const qint64 totalFiltrado = contagem.linhas;
 
         QSqlQuery qDados(db);
         qDados.setForwardOnly(true);
         qDados.prepare(
-            QStringLiteral("SELECT * FROM %1%2%3 LIMIT ? OFFSET ?")
-                .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql, clausulas.orderSql));
+            QStringLiteral("SELECT *%4 FROM %1%2%3 LIMIT ? OFFSET ?")
+                .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql, clausulas.orderSql,
+                     numero.isEmpty() ? QString() : QStringLiteral(", ") + numero));
         for (const QVariant& p : clausulas.parametros) {
             qDados.addBindValue(p);
         }
@@ -408,7 +410,88 @@ namespace mdb2sql {
             erro_ = linhas.erro();
             return std::nullopt;
         }
+        preencherChaves(pagina, !numero.isEmpty());
+        pagina.linhasDaConsulta = pagina.linhas.size();
+        if (marcadas) {
+            porMarcadasNoTopo(pagina, *marcadas);
+        }
         return pagina;
+    }
+
+    // The name of the row number in this table; empty in a view, in a WITHOUT ROWID table and when a column took its names.
+    QString CatalogoSqlite::numeroDaLinha(const QString& tabela, const QList<ColunaEsquema>& esquema) const {
+        QSqlQuery q(QSqlDatabase::database(conexao_, false));
+        q.prepare(QStringLiteral("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"));
+        q.addBindValue(tabela);
+        if (!q.exec() || !q.next()) {
+            return {};
+        }
+        for (const QString& nome : {QStringLiteral("rowid"), QStringLiteral("_rowid_"), QStringLiteral("oid")}) {
+            const bool ocupado = std::ranges::any_of(
+                esquema, [&nome](const ColunaEsquema& c) { return c.nome.compare(nome, Qt::CaseInsensitive) == 0; });
+            if (!ocupado) {
+                return q.exec(QStringLiteral("SELECT %1 FROM %2 LIMIT 0").arg(nome, citarIdentificadorSql(tabela))) ? nome : QString();
+            }
+        }
+        return {};
+    }
+
+    std::optional<PaginaDados> CatalogoSqlite::linhasMarcadas(const QString& tabela, const QString& numero,
+                                                              const QList<ColunaEsquema>& esquema, const QSet<qint64>& chaves) {
+        std::optional<PaginaDados> pagina;
+        if (numero.isEmpty()) {
+            pagina = marcadasPorConteudo(*this, tabela, chaves);
+        } else {
+            QSqlQuery q(QSqlDatabase::database(conexao_, false));
+            q.setForwardOnly(true);
+            if (!q.exec(QStringLiteral("SELECT *, %1 FROM %2 WHERE %1 IN (%3) ORDER BY %1")
+                            .arg(numero, citarIdentificadorSql(tabela), listaDeChaves(chaves)))) {
+                erro_ = textoDoErro(q.lastError());
+                return std::nullopt;
+            }
+            QList<ColunaLida> lidas = colunasPorNome(q.record(), esquema);
+            CursorSqlite linhas(std::move(q), std::move(lidas));
+            pagina.emplace();
+            pagina->tabela = tabela;
+            pagina->colunas = linhas.colunas();
+            pagina->ehNumerica = linhas.colunasNumericas();
+            pagina->tipos = linhas.tiposDeclarados();
+            while (linhas.proximo()) {
+                QVariantList linha;
+                for (int c = 0; c < pagina->colunas.size(); ++c) {
+                    linha.append(linhas.valor(c));
+                }
+                pagina->linhas.append(std::move(linha));
+            }
+            preencherChaves(*pagina, true);
+        }
+        if (pagina) {
+            pagina->linhasDaConsulta = pagina->totalFiltrado = pagina->linhas.size();
+        }
+        return pagina;
+    }
+
+    ResultadoContagem CatalogoSqlite::contarEncontradas(const ConsultaPagina& consulta) {
+        ResultadoContagem res;
+        const auto esquema = esquemaTabela(consulta.tabela);
+        ClausulasTabela clausulas;
+        if (!esquema || !montarClausulasTabela(consulta, *esquema, false, clausulas, erro_)) {
+            res.erro = erro_;
+            return res;
+        }
+        QSqlQuery q(QSqlDatabase::database(conexao_, false));
+        q.setForwardOnly(true);
+        q.prepare(QStringLiteral("SELECT COUNT(*) FROM %1%2").arg(citarIdentificadorSql(consulta.tabela), clausulas.whereSql));
+        for (const QVariant& p : clausulas.parametros) {
+            q.addBindValue(p);
+        }
+        res.ok = q.exec() && q.next();
+        if (res.ok) {
+            res.linhas = q.value(0).toLongLong();
+        } else {
+            res.erro = textoDoErro(q.lastError());
+        }
+        return res;
     }
 
     std::optional<PaginaDados> CatalogoSqlite::executarSqlSomenteLeitura(const QString& sql,
@@ -481,6 +564,10 @@ namespace mdb2sql {
         const auto esquema = esquemaTabela(consulta.tabela);
         if (!esquema) {
             return nullptr;
+        }
+        if (consulta.soMarcadas) {
+            auto marcadas = linhasMarcadas(consulta.tabela, numeroDaLinha(consulta.tabela, *esquema), *esquema, consulta.marcadas);
+            return marcadas ? cursorDaPagina(std::move(*marcadas)) : nullptr;
         }
         QSqlQuery query;
         if (!abrirConsultaComEsquema(consulta, *esquema, query, nullptr)) {

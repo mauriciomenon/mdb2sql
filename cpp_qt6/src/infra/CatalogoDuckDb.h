@@ -27,6 +27,7 @@ namespace mdb2sql {
 
         [[nodiscard]] std::optional<QList<EntradaCatalogo>> listarEntradas() override;
         [[nodiscard]] ResultadoContagem contarTabela(const QString& nomeTab) override;
+        [[nodiscard]] ResultadoContagem contarEncontradas(const ConsultaPagina& consulta) override;
         [[nodiscard]] std::optional<QList<ColunaEsquema>>
         esquemaTabela(const QString& nomeTab) override;
         [[nodiscard]] std::optional<PaginaDados>
@@ -48,6 +49,10 @@ namespace mdb2sql {
 
     private:
         [[nodiscard]] std::optional<qint64> contarFiltradas(const QString& tabela, const ClausulasTabela& clausulas);
+        [[nodiscard]] bool temNumeroDaLinha(const QString& tabela, const QList<ColunaEsquema>& esquema) const;
+        [[nodiscard]] std::optional<PaginaDados> linhasMarcadas(const QString& tabela, bool temNumero,
+                                                                const QList<ColunaEsquema>& esquema,
+                                                                const QSet<qint64>& chaves);
 
         mutable QMutex mutexConn_;
         duckdb_database_c db_{};

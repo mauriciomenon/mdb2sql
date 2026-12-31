@@ -4,6 +4,7 @@
 #include "dominio/Idioma.h"
 #include "dominio/ValidadorSql.h"
 #include "infra/ClausulasSql.h"
+#include "infra/LinhasMarcadas.h"
 #include "infra/Exportador.h"
 
 #include <QDir>
@@ -234,6 +235,29 @@ namespace mdb2sql {
                 }
             }
             return itens.join(QStringLiteral(", "));
+        }
+
+        // The schema with the row number as one more column, for the marks.
+        QList<ColunaEsquema> comNumeroDaLinha(QList<ColunaEsquema> esquema) {
+            esquema.append({QStringLiteral("rowid"), QStringLiteral("BIGINT"), true});
+            return esquema;
+        }
+
+        bool lerLinhas(ICursorDados& cursor, PaginaDados& pagina, QString& erroOut) {
+            pagina.colunas = cursor.colunas();
+            pagina.ehNumerica = cursor.colunasNumericas();
+            pagina.tipos = cursor.tiposDeclarados();
+            const int nCols = static_cast<int>(pagina.colunas.size());
+            while (cursor.proximo()) {
+                QVariantList linha;
+                linha.reserve(nCols);
+                for (int c = 0; c < nCols; ++c) {
+                    linha.append(cursor.valor(c));
+                }
+                pagina.linhas.append(std::move(linha));
+            }
+            erroOut = cursor.erro().isEmpty() ? erroOut : cursor.erro();
+            return cursor.erro().isEmpty();
         }
 
         QString removerPontoEVirgulaFinalSql(const QString& sql) {
@@ -831,6 +855,15 @@ namespace mdb2sql {
         }
 
         const DuckDbApi& api = DuckDbApi::instancia();
+        const bool temNumero = temNumeroDaLinha(req.tabela, *esquema);
+        std::optional<PaginaDados> marcadas;
+        if (!req.marcadas.isEmpty() || req.soMarcadas) {
+            marcadas = linhasMarcadas(req.tabela, temNumero, *esquema, req.marcadas);
+            if (!marcadas || req.soMarcadas) {
+                return marcadas;
+            }
+        }
+        const QList<ColunaEsquema> lidas = temNumero ? comNumeroDaLinha(*esquema) : *esquema;
         if (!clausulas.orderSql.isEmpty()) {
             clausulas.orderSql += desempateDuckDb(api, conn_, req.tabela, *esquema, req.colunaOrdem);
         }
@@ -848,9 +881,9 @@ namespace mdb2sql {
         auto cursor = executarConsultaStreaming(
             api, conn_,
             QStringLiteral("SELECT %1 FROM %2%3%4 LIMIT ? OFFSET ?")
-                .arg(montarProjecaoDuckDb(*esquema), citarIdentificadorSql(req.tabela),
+                .arg(montarProjecaoDuckDb(lidas), citarIdentificadorSql(req.tabela),
                      clausulas.whereSql, clausulas.orderSql),
-            paramsPagina, &(*esquema), erro_);
+            paramsPagina, &lidas, erro_);
         if (!cursor) {
             return std::nullopt;
         }
@@ -859,22 +892,64 @@ namespace mdb2sql {
         pagina.tabela = req.tabela;
         pagina.totalFiltrado = *totalFiltrado;
         pagina.deslocamento = deslocamento;
-        pagina.colunas = cursor->colunas();
-        pagina.ehNumerica = cursor->colunasNumericas();
-        const int nCols = pagina.colunas.size();
-        while (cursor->proximo()) {
-            QVariantList linha;
-            linha.reserve(nCols);
-            for (int c = 0; c < nCols; ++c) {
-                linha.append(cursor->valor(c));
-            }
-            pagina.linhas.append(std::move(linha));
-        }
-        if (!cursor->erro().isEmpty()) {
-            erro_ = cursor->erro();
+        if (!lerLinhas(*cursor, pagina, erro_)) {
             return std::nullopt;
         }
+        preencherChaves(pagina, temNumero);
+        pagina.linhasDaConsulta = pagina.linhas.size();
+        if (marcadas) {
+            porMarcadasNoTopo(pagina, *marcadas);
+        }
         return pagina;
+    }
+
+    // Tables have rowid; views do not, and a column with that name hides it.
+    bool CatalogoDuckDb::temNumeroDaLinha(const QString& tabela, const QList<ColunaEsquema>& esquema) const {
+        const bool ocupado = std::ranges::any_of(
+            esquema, [](const ColunaEsquema& c) { return c.nome.compare(QLatin1StringView("rowid"), Qt::CaseInsensitive) == 0; });
+        return !ocupado && executarComandoSimples(DuckDbApi::instancia(), conn_,
+                                                  QStringLiteral("SELECT rowid FROM %1 LIMIT 0").arg(citarIdentificadorSql(tabela)));
+    }
+
+    std::optional<PaginaDados> CatalogoDuckDb::linhasMarcadas(const QString& tabela, bool temNumero,
+                                                              const QList<ColunaEsquema>& esquema, const QSet<qint64>& chaves) {
+        std::optional<PaginaDados> pagina;
+        if (!temNumero) {
+            pagina = marcadasPorConteudo(*this, tabela, chaves);
+        } else {
+            const QList<ColunaEsquema> lidas = comNumeroDaLinha(esquema);
+            const auto cursor = executarConsultaStreaming(
+                DuckDbApi::instancia(), conn_,
+                QStringLiteral("SELECT %1 FROM %2 WHERE rowid IN (%3) ORDER BY rowid")
+                    .arg(montarProjecaoDuckDb(lidas), citarIdentificadorSql(tabela),
+                         chaves.isEmpty() ? QStringLiteral("NULL") : listaDeChaves(chaves)),
+                {}, &lidas, erro_);
+            pagina.emplace();
+            pagina->tabela = tabela;
+            if (!cursor || !lerLinhas(*cursor, *pagina, erro_)) {
+                return std::nullopt;
+            }
+            preencherChaves(*pagina, true);
+        }
+        if (pagina) {
+            pagina->linhasDaConsulta = pagina->totalFiltrado = pagina->linhas.size();
+        }
+        return pagina;
+    }
+
+    ResultadoContagem CatalogoDuckDb::contarEncontradas(const ConsultaPagina& consulta) {
+        ResultadoContagem res;
+        const auto esquema = esquemaTabela(consulta.tabela);
+        ClausulasTabela clausulas;
+        if (esquema && montarClausulasTabela(consulta, *esquema, true, clausulas, erro_)) {
+            if (const std::optional<qint64> linhas = contarFiltradas(consulta.tabela, clausulas)) {
+                res.ok = true;
+                res.linhas = *linhas;
+                return res;
+            }
+        }
+        res.erro = erro_;
+        return res;
     }
 
     std::optional<PaginaDados> CatalogoDuckDb::executarSqlSomenteLeitura(const QString& sql,
@@ -942,6 +1017,10 @@ namespace mdb2sql {
         const auto esquema = esquemaTabela(consulta.tabela);
         if (!esquema) {
             return nullptr;
+        }
+        if (consulta.soMarcadas) {
+            auto marcadas = linhasMarcadas(consulta.tabela, temNumeroDaLinha(consulta.tabela, *esquema), *esquema, consulta.marcadas);
+            return marcadas ? cursorDaPagina(std::move(*marcadas)) : nullptr;
         }
         ClausulasTabela clausulas;
         if (!montarClausulasTabela(consulta, *esquema, true, clausulas, erro_)) {

@@ -1,4 +1,5 @@
 // Data-safety regressions: values, types and rows must never change, vanish or be swallowed silently.
+#include "dominio/Idioma.h"
 #include "infra/CatalogoDuckDb.h"
 #include "infra/CatalogoSqlite.h"
 #include "infra/DuckDbApi.h"
@@ -10,7 +11,9 @@
 #include "AuxiliarTestes.h"
 
 #include <QElapsedTimer>
+#include <QDir>
 #include <QFileInfo>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -57,6 +60,72 @@ private slots:
     void init() {
         dir_ = std::make_unique<QTemporaryDir>();
         QVERIFY(dir_->isValid());
+    }
+
+    // The language of the screen is only of the screen: decimals, PRAGMA and the CSV folder do not change with it.
+    void idiomaNaoMudaOsDados() {
+        mdb2sql::Idioma::instancia().definir(mdb2sql::Lingua::En);
+        const auto volta = qScopeGuard([] { mdb2sql::Idioma::instancia().definir(mdb2sql::Lingua::PtBr); });
+        const QString origem = dir_->filePath(QStringLiteral("en.sqlite"));
+        criarBancoSql(origem, {QStringLiteral("CREATE TABLE t (v DECIMAL(10,2))"), QStringLiteral("INSERT INTO t VALUES (5)")});
+        CatalogoSqlite motor;
+        QVERIFY(motor.abrir(origem));
+        QCOMPARE(motor.paginaTabela({.tabela = QStringLiteral("t")})->linhas.constFirst().constFirst().toString(), QStringLiteral("5.00"));
+        QVERIFY(motor.executarSqlSomenteLeitura(QStringLiteral("PRAGMA main.table_info(t)")).has_value());
+        const QString pasta = dir_->filePath(QStringLiteral("nova"));
+        QString erro;
+        QVERIFY2(mdb2sql::exportarBancoPastaCsv(motor, pasta, QLatin1Char(','), true, {}, {}, &erro), qPrintable(erro));
+        QCOMPARE(QDir(pasta).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden), QStringList{QStringLiteral("t.csv")});
+    }
+
+    // The marked rows stay on top of every page, whatever the search, once each and in the order of the table; also in a
+    // view, by its content. The export of the marked rows has only them.
+    void linhasMarcadasFicamNoTopo_data() {
+        QTest::addColumn<QString>("arquivo");
+        QTest::addColumn<QString>("tabela");
+        for (const QString& arquivo : {QStringLiteral("m.sqlite"), QStringLiteral("m.duckdb")}) {
+            for (const QString& tabela : {QStringLiteral("t"), QStringLiteral("v")}) {
+                QTest::newRow(qPrintable(arquivo + QLatin1Char(' ') + tabela)) << arquivo << tabela;
+            }
+        }
+    }
+    void linhasMarcadasFicamNoTopo() {
+        QFETCH(const QString, arquivo);
+        QFETCH(const QString, tabela);
+        const QString origem = dir_->filePath(arquivo);
+        const QStringList comandos = {QStringLiteral("CREATE TABLE t (n INTEGER, x VARCHAR)"),
+                                      QStringLiteral("INSERT INTO t VALUES (1, 'a'), (2, 'b'), (3, 'a'), (4, 'b'), (5, 'a')"),
+                                      QStringLiteral("CREATE VIEW v AS SELECT * FROM t")};
+        const bool duck = arquivo.endsWith(QStringLiteral("duckdb"));
+        duck ? criarBancoDuck(origem, comandos.join(QStringLiteral("; "))) : criarBancoSql(origem, comandos);
+        std::unique_ptr<mdb2sql::IMotorBanco> motor;
+        duck ? motor = std::make_unique<mdb2sql::CatalogoDuckDb>() : motor = std::make_unique<CatalogoSqlite>();
+        QVERIFY2(motor->abrir(origem), qPrintable(motor->erro()));
+        const auto numeros = [](const PaginaDados& p) {
+            QList<int> n;
+            for (const QVariantList& linha : p.linhas) {
+                n.append(linha.constFirst().toInt());
+            }
+            return n;
+        };
+        mdb2sql::ConsultaPagina consulta{.tabela = tabela, .limite = 2};
+        const auto inteira = motor->paginaTabela({.tabela = tabela});
+        QVERIFY2(inteira, qPrintable(motor->erro()));
+        QCOMPARE(inteira->colunas, (QStringList{QStringLiteral("n"), QStringLiteral("x")}));
+        QCOMPARE(numeros(*inteira), (QList<int>{1, 2, 3, 4, 5}));
+        consulta.marcadas = {inteira->chavesLinhas.at(3), inteira->chavesLinhas.at(0)}; // 4 and 1
+        QCOMPARE(numeros(*motor->paginaTabela(consulta)), (QList<int>{1, 4, 2}));
+        QCOMPARE(motor->paginaTabela(consulta)->linhasDaConsulta, 2);
+        consulta.busca = QStringLiteral("a");
+        consulta.deslocamento = 2;
+        QCOMPARE(numeros(*motor->paginaTabela(consulta)), (QList<int>{1, 4, 5}));
+        QCOMPARE(motor->contarEncontradas(consulta).linhas, 3);
+        consulta.soMarcadas = true;
+        QCOMPARE(numeros(*motor->paginaTabela(consulta)), (QList<int>{1, 4}));
+        const auto cursor = motor->abrirCursorConsulta(consulta);
+        QVERIFY(cursor && cursor->proximo() && cursor->proximo());
+        QCOMPARE(cursor->valor(1).toString(), QStringLiteral("b"));
+        QVERIFY(!cursor->proximo());
     }
 
     // DECIMAL(10,2) and BOOLEAN of a SQLite file read as in the other versions: grid, search box, value filter, SQL, CSV.
