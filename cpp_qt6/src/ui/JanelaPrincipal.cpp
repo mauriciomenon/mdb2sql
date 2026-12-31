@@ -1415,6 +1415,7 @@ namespace mdb2sql {
         const QString ordemAnterior = colunaOrdem_;
         const bool ordemDescAnterior = ordemDesc_;
         caminhoAtual_ = caminho;
+        caminho_->setText(QDir::toNativeSeparators(caminho)); // a late cancel had put the previous path back
         aberturaEmAndamento_ = false;
         limparVista();
         if (!mesmoBanco) {

@@ -130,7 +130,7 @@ namespace mdb2sql {
         void atualizarAcoesExportacao();
         void atualizarTituloJanela();
 
-        ControladorBanco controlador_;
+        ControladorBanco controlador_{this};
         QString caminhoAtual_;
         QString destinoEmAndamento_; // name of the file being written
         QString acaoEmAndamento_;    // "Exportando para" or "Salvando em"

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "infra/DuckDbApi.h"
+#include "infra/WorkerBanco.h"
 
 #include <QFile>
 #include <QSqlDatabase>
@@ -61,6 +62,13 @@ namespace mdb2sql::testes {
             return {};
         }
         return f.readAll();
+    }
+
+    // Returns after the worker ran everything queued before this call; its signals still wait in the calling thread.
+    inline void esperarWorker(const ControladorBanco& controlador) {
+        auto* marco = new QObject;
+        marco->moveToThread(controlador.threadWorker());
+        QMetaObject::invokeMethod(marco, &QObject::deleteLater, Qt::BlockingQueuedConnection);
     }
 
 } // namespace mdb2sql::testes

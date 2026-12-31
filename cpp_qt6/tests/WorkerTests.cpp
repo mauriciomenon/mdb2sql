@@ -1,6 +1,9 @@
 // QtTest suite for ControladorBanco / WorkerBanco on a real QThread.
 #include "infra/WorkerBanco.h"
 
+#include "AuxiliarTestes.h"
+
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -8,6 +11,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
+
+using mdb2sql::testes::esperarWorker;
 
 namespace {
 
@@ -96,14 +101,23 @@ private slots:
         QVERIFY(spyAberto.wait(5000));
 
         ctrl.abrirBanco(dbB);
-        QThread::msleep(500); // the worker opens b.sqlite; its signals wait in this thread
+        esperarWorker(ctrl); // b.sqlite is open
         ctrl.cancelarAbertura();
         QTRY_COMPARE_WITH_TIMEOUT(spyAberto.count(), 2, 5000);
         QCOMPARE(spyAberto.last().at(0).toString(), dbB);
 
+        QSemaphore porta;
+        auto* trava = new QObject; // holds the worker until the cancel is in: b.sqlite goes on and nothing is announced
+        trava->moveToThread(ctrl.threadWorker());
+        QMetaObject::invokeMethod(trava, [&porta, trava] {
+            porta.acquire();
+            trava->deleteLater();
+        }, Qt::QueuedConnection);
         ctrl.abrirBanco(dbA);
-        ctrl.cancelarAbertura(); // before the worker starts: b.sqlite goes on and nothing is announced
-        QTest::qWait(500);
+        ctrl.cancelarAbertura();
+        porta.release();
+        esperarWorker(ctrl);
+        QCoreApplication::processEvents();
         QCOMPARE(spyAberto.count(), 2);
     }
 
