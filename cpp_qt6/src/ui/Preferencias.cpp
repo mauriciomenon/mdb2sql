@@ -45,7 +45,12 @@ namespace mdb2sql {
         }
 
         QString chaveDoArquivo(const QString& caminho) {
-            return QFileInfo(caminho).absoluteFilePath().toLower();
+            const QString completo = QFileInfo(caminho).absoluteFilePath();
+#ifdef Q_OS_WIN
+            return completo.toLower(); // only here A.mdb and a.mdb are the same file
+#else
+            return completo;
+#endif
         }
 
     } // namespace

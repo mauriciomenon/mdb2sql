@@ -532,6 +532,7 @@ namespace mdb2sql {
             pagina.ehNumerica.append(false);
             tipoDetectado.append(false);
         }
+        pagina.colunas = nomesUnicosColunas(pagina.colunas);
         int lidas = 0;
         while (consulta.next()) {
             if (lidas >= maxLinhas) {

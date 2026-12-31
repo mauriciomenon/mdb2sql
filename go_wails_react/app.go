@@ -291,7 +291,15 @@ func fileKey(path string) string {
 	if err != nil {
 		return ""
 	}
-	return fmt.Sprintf("%s|%d|%d", strings.ToLower(path), st.Size(), st.ModTime().UnixNano())
+	return fmt.Sprintf("%s|%d|%d", pathKey(path), st.Size(), st.ModTime().UnixNano())
+}
+
+// pathKey: the path as a key of the settings; only Windows takes A.mdb and a.mdb as the same file
+func pathKey(path string) string {
+	if goruntime.GOOS == "windows" {
+		return strings.ToLower(path)
+	}
+	return path
 }
 
 // converterVersion goes into the key of an Access file converted and saved (standard 19b): a file saved by an older
@@ -316,7 +324,7 @@ func (a *App) rememberConversion(src, srcKey, dest string) {
 	if a.settings.Converted == nil {
 		a.settings.Converted = map[string]SavedConversion{}
 	}
-	a.settings.Converted[strings.ToLower(src)] = SavedConversion{Key: srcKey, Dest: dest, DestKey: fileKey(dest)}
+	a.settings.Converted[pathKey(src)] = SavedConversion{Key: srcKey, Dest: dest, DestKey: fileKey(dest)}
 	_ = a.saveSettings() // best effort: unsaved, the next run converts the file again
 }
 
@@ -326,7 +334,7 @@ func (a *App) savedConversion(src string) string {
 	if ext := strings.ToLower(filepath.Ext(src)); ext != ".accdb" && ext != ".mdb" {
 		return ""
 	}
-	id := strings.ToLower(src)
+	id := pathKey(src)
 	s, ok := a.settings.Converted[id]
 	if !ok {
 		return ""

@@ -166,21 +166,6 @@ namespace mdb2sql {
             return tipos.value(v.typeId(), QStringLiteral("VARCHAR"));
         }
 
-        // SELECT a.*, b.* repeats names, and a table cannot: id, id_2, id_3 (as in the other stacks).
-        QStringList nomesUnicosColunas(const QStringList& nomes) {
-            QStringList unicos;
-            QSet<QString> usados;
-            for (const QString& nome : nomes) {
-                const QString base = nome.isEmpty() ? QStringLiteral("coluna") : nome;
-                QString candidato = base;
-                for (int n = 2; usados.contains(candidato.toLower()); ++n) {
-                    candidato = QStringLiteral("%1_%2").arg(base, QString::number(n));
-                }
-                usados.insert(candidato.toLower());
-                unicos.append(candidato);
-            }
-            return unicos;
-        }
 
         template <typename IntT>
         bool extrairInteiroExato(const QVariant& v, IntT& out) {

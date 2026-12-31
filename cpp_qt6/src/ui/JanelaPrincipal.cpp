@@ -782,8 +782,10 @@ namespace mdb2sql {
         encerrarAndamento(andamentoTermos_);
         painelTermos_->aplicarResultado(resultado, duracaoMs);
         atualizarAcoesExportacao();
-        for (const QString& aviso : resultado.avisos) {
-            registrar(aviso, NivelLog::Aviso);
+        for (const QString& aviso : resultado.avisos) { // "table: error"
+            const EntradaCatalogo* tabela = modeloTabelas_->entradaPorNome(aviso.section(QStringLiteral(": "), 0, 0));
+            const bool jaSabido = tabela && tabela->estado == EstadoContagem::Erro; // the list already shows it without a count
+            registrar(aviso, jaSabido ? NivelLog::Info : NivelLog::Aviso);
         }
     }
 

@@ -7,6 +7,7 @@
 #include "infra/EscritorXlsx.h"
 #include "infra/Exportador.h"
 #include "infra/GravadorSqlite.h"
+#include "infra/LinhasMarcadas.h"
 #include "infra/PastaTemporaria.h"
 #include "infra/WorkerBanco.h"
 
@@ -91,6 +92,30 @@ private slots:
         QCOMPARE(pagina->chavesLinhas, (QList<qint64>{1, 2, 3}));
         const auto so = motor.paginaTabela({.tabela = QStringLiteral("t"), .marcadas = {2}, .soMarcadas = true});
         QCOMPARE(so->linhas, (QList<QVariantList>{{QStringLiteral("5.00"), QStringLiteral("b")}}));
+    }
+
+    // The key of a row without a number has the type and the size of each value; a result never repeats a column name.
+    void linhasDeUmaViewENomesDeColunaNaoSeConfundem() {
+        const QChar corte(0x1F);
+        const auto chave = [](const QVariantList& linha) { return mdb2sql::chavePorConteudo(linha); };
+        QVERIFY(chave({1}) != chave({QStringLiteral("1")}));
+        QVERIFY(chave({QStringLiteral("a") + corte + QStringLiteral("b"), QStringLiteral("c")}) !=
+                chave({QStringLiteral("a"), QStringLiteral("b") + corte + QStringLiteral("c")}));
+        QVERIFY(chave({QVariant()}) != chave({QString(QChar(1))}));
+        QCOMPARE(chave({1, QStringLiteral("x")}), chave({1, QStringLiteral("x")}));
+
+        const QString sqlite = dir_->filePath(QStringLiteral("nomes.sqlite"));
+        const QString duck = dir_->filePath(QStringLiteral("nomes.duckdb"));
+        criarBancoSql(sqlite, {QStringLiteral("CREATE TABLE t (x INTEGER)")});
+        criarBancoDuck(duck, QStringLiteral("CREATE TABLE t (x INTEGER)"));
+        CatalogoSqlite motorSqlite;
+        mdb2sql::CatalogoDuckDb motorDuck;
+        QVERIFY(motorSqlite.abrir(sqlite) && motorDuck.abrir(duck));
+        for (IMotorBanco* motor : {static_cast<IMotorBanco*>(&motorSqlite), static_cast<IMotorBanco*>(&motorDuck)}) {
+            const auto pagina = motor->executarSqlSomenteLeitura(QStringLiteral("SELECT 1 AS x, 2 AS x, 3 AS y"), 10);
+            QVERIFY2(pagina, qPrintable(motor->erro()));
+            QCOMPARE(pagina->colunas, (QStringList{QStringLiteral("x"), QStringLiteral("x_2"), QStringLiteral("y")}));
+        }
     }
 
     // The search in all the tables says which one it could not read; the CSV folder of some pages is all or nothing.
@@ -353,7 +378,7 @@ private slots:
             "SELECT UUID '550e8400-e29b-41d4-a716-446655440000' AS id, [1, 2] AS id, 7 AS id");
         const auto pagina = duck.executarSqlSomenteLeitura(sql, 10);
         QVERIFY2(pagina.has_value(), qPrintable(duck.erro()));
-        QCOMPARE(pagina->colunas, (QStringList{QStringLiteral("id"), QStringLiteral("id"), QStringLiteral("id")}));
+        QCOMPARE(pagina->colunas, (QStringList{QStringLiteral("id"), QStringLiteral("id_2"), QStringLiteral("id_3")}));
         QCOMPARE(pagina->linhas.at(0).at(0).toString(), QStringLiteral("550e8400-e29b-41d4-a716-446655440000"));
         QCOMPARE(pagina->linhas.at(0).at(1).toString(), QStringLiteral("[1, 2]"));
         QCOMPARE(pagina->linhas.at(0).at(2).toInt(), 7);

@@ -706,7 +706,7 @@ func TestSavedConversionPersists(t *testing.T) {
 	if got := NewApp().savedConversion(src); got != "" {
 		t.Fatalf("a conversion of an older converter reused: %q", got)
 	}
-	if _, ok := NewApp().settings.Converted[strings.ToLower(src)]; ok {
+	if _, ok := NewApp().settings.Converted[pathKey(src)]; ok {
 		t.Fatal("entry of an older conversion kept")
 	}
 	NewApp().rememberConversion(src, accessKey(src), dest)
@@ -717,7 +717,7 @@ func TestSavedConversionPersists(t *testing.T) {
 	if got := NewApp().savedConversion(src); got != "" {
 		t.Fatalf("changed Access file reused %q", got)
 	}
-	if _, ok := NewApp().settings.Converted[strings.ToLower(src)]; ok {
+	if _, ok := NewApp().settings.Converted[pathKey(src)]; ok {
 		t.Fatal("entry of a changed Access file kept")
 	}
 	NewApp().rememberConversion(src, accessKey(src), dest)

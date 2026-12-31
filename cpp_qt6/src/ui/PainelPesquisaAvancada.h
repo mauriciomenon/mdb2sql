@@ -187,6 +187,7 @@ namespace mdb2sql {
         [[nodiscard]] QString resumoDoResultado(const ResultadoPesquisaTermos& resultado) const;
         void mostrarTitulos();
         void limparResultado();
+        void limparMarcas();
         void retraduzir();
         bool pesquisando_ = false;
         ColunasDaGrade* colunas_ = nullptr;

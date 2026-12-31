@@ -980,7 +980,7 @@ namespace mdb2sql {
         }
 
         PaginaDados pagina;
-        pagina.colunas = cursor->colunas();
+        pagina.colunas = nomesUnicosColunas(cursor->colunas());
         pagina.ehNumerica = cursor->colunasNumericas();
         const int nCols = pagina.colunas.size();
         int lidas = 0;

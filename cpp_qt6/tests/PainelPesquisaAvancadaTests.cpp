@@ -401,9 +401,14 @@ private slots:
         QCOMPARE(painel.editorTermos()->toPlainText(), QStringLiteral("dois"));
 
         resultado.etapas.append({QStringLiteral("dois"), {}});
-        resultado.tabelas = {{.tabela = QStringLiteral("t"), .linhasEncontradas = 1}};
+        mdb2sql::ResultadoTabelaTermos achada{.tabela = QStringLiteral("t"), .linhasEncontradas = 1};
+        achada.pagina = {.tabela = QStringLiteral("t"), .colunas = {QStringLiteral("x")}, .ehNumerica = {false},
+                         .linhas = {{QStringLiteral("um dois")}}, .chavesLinhas = {7}};
+        achada.chavesEncontradas = {7};
+        resultado.tabelas = {achada};
         pesquisar->click();
         painel.aplicarResultado(resultado, 1);
+        QVERIFY(painel.modeloResultado()->alternarMarcaLinha(0));
         QCOMPARE(painel.tabelasEncontradas(), QStringList{QStringLiteral("t")});
         painel.editorTermos()->setPlainText(QStringLiteral("tres"));
         pesquisar->click(); // the report is of the result on the screen, never of the search that runs
@@ -414,7 +419,7 @@ private slots:
         emit painel.editorTermos()->barraEtapas()->removerEtapaSolicitado(0);
         painel.cancelarPesquisa(); // the rows of two steps would be under one
         QCOMPARE(painel.etapasAtivas().size(), 1);
-        QVERIFY(painel.tabelasEncontradas().isEmpty());
+        QVERIFY(painel.tabelasEncontradas().isEmpty() && !painel.temLinhasMarcadas());
     }
 
     void capturaTemasSemCorte() {

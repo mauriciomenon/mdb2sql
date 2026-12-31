@@ -3,6 +3,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 #include <QVariant>
 
 namespace mdb2sql {
@@ -35,5 +36,8 @@ namespace mdb2sql {
 
     // Quotes a SQL identifier with double quotes, doubling any internal double quote.
     [[nodiscard]] QString citarIdentificadorSql(const QString& identificador);
+
+    // SELECT a.*, b.* repeats names, and neither a table nor the Columns box can: id, id_2, id_3 (as in the other versions).
+    [[nodiscard]] QStringList nomesUnicosColunas(const QStringList& nomes);
 
 } // namespace mdb2sql

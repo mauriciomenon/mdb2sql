@@ -200,6 +200,7 @@ namespace mdb2sql {
         for (qsizetype i = 0; i + 1 < instrucoes.size(); ++i) {
             QString motivo;
             if (!ehConsultaSomenteLeitura(instrucoes.at(i), &motivo, dialetoDe(motorAtual_, motorConverteu_))) {
+                controlador_.cancelarSql(); // the answer of the one before would come over this error
                 aoErroSql(motivo);
                 return;
             }

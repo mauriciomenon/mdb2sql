@@ -1040,19 +1040,20 @@ namespace mdb2sql {
         textoSincronizadoEtapa1_.clear();
         tabelaRestritaAtiva_.clear();
         ultimaDuracaoMs_ = 0;
-        marcasPorTabela_.clear();
-        if (checkSoMarcadas_->isChecked()) {
-            checkSoMarcadas_->blockSignals(true);
-            checkSoMarcadas_->setChecked(false);
-            checkSoMarcadas_->blockSignals(false);
-        }
         definirAlvoNoResultado(false);
         caixaTermos_->definirEtapas({});
         limparResultado();
         atualizarEstadoBotoes();
     }
 
+    void PainelPesquisaAvancada::limparMarcas() {
+        marcasPorTabela_.clear();
+        const QSignalBlocker calada(checkSoMarcadas_);
+        checkSoMarcadas_->setChecked(false);
+    }
+
     void PainelPesquisaAvancada::limparResultado() {
+        limparMarcas();
         ultimoResultado_ = ResultadoPesquisaTermos{};
         listaTabelasHit_->clear();
         modeloResultado_->definirMarcas({});
@@ -1122,12 +1123,7 @@ namespace mdb2sql {
             }
             restrita = apenasAtual ? tabelaAtual_ : QString();
             historico_.clear();
-            marcasPorTabela_.clear();
-            if (checkSoMarcadas_->isChecked()) {
-                checkSoMarcadas_->blockSignals(true);
-                checkSoMarcadas_->setChecked(false);
-                checkSoMarcadas_->blockSignals(false);
-            }
+            limparMarcas();
         } else {
             historico_.append({etapasAtivas_, tabelaRestritaAtiva_, ultimoResultado_,
                                ultimaDuracaoMs_});
@@ -1234,11 +1230,10 @@ namespace mdb2sql {
                 sobreviventes.insert(hit.tabela, std::move(marcas));
             }
         }
-        marcasPorTabela_ = std::move(sobreviventes);
-        if (marcasPorTabela_.isEmpty() && checkSoMarcadas_->isChecked()) {
-            checkSoMarcadas_->blockSignals(true);
-            checkSoMarcadas_->setChecked(false);
-            checkSoMarcadas_->blockSignals(false);
+        if (sobreviventes.isEmpty()) {
+            limparMarcas();
+        } else {
+            marcasPorTabela_ = std::move(sobreviventes);
         }
     }
 

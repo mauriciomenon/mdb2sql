@@ -1,7 +1,7 @@
 #include "infra/LinhasMarcadas.h"
 
-#include "dominio/Formatacao.h"
-
+#include <QDataStream>
+#include <QIODevice>
 #include <QStringList>
 
 #include <algorithm>
@@ -29,14 +29,10 @@ namespace mdb2sql {
     } // namespace
 
     qint64 chavePorConteudo(const QVariantList& linha) {
-        QString texto;
-        for (const QVariant& v : linha) {
-            texto += v.isNull()                               ? QStringLiteral("\u0001")
-                     : v.typeId() == QMetaType::QByteArray ? QString::fromLatin1(v.toByteArray().toHex())
-                                                           : formatarEscalar(v);
-            texto += QChar(0x1F);
-        }
-        return static_cast<qint64>(qHash(texto, 0));
+        QByteArray bytes; // every value with its type and its size: 1 and "1" are not the same row
+        QDataStream escrita(&bytes, QIODevice::WriteOnly);
+        escrita << linha;
+        return static_cast<qint64>(qHash(bytes, 0));
     }
 
     void preencherChaves(PaginaDados& pagina, bool numeroNaUltima) {
