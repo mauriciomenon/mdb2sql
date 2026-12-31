@@ -1,5 +1,35 @@
 # Changelog - MDB2SQL (Zig + Dear ImGui)
 
+## 1.5.11 (2026-12-31)
+
+Same release for the five versions: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui and cpp_qt6. From now on the
+C++ version has the same number as the others (the last one was 0.3.4).
+
+New:
+
+- Go and Rust: Advanced Search in steps, as in Python and C++. "In results" searches only in the rows already found, each step
+  with its own Exact or Contains. A click on a step edits it, the x removes it, and Back undoes the last one.
+- C++ now has what the other versions had:
+  - Portuguese, English and Spanish, changed at once; the theme of the system; the Preferences window. The choices are kept.
+  - Search in all tables, with a list of the tables that have the words and how many rows each one has.
+  - Marked rows (Space): they stay on top of the grid, can be shown alone and exported.
+  - Columns to show or hide in every grid, favorite tables on top of the list, NULL shown as a word, and "Fit to window" in Rows.
+  - Export of the marked rows, of the schemas, of the search in all tables, and of the Advanced Search with every table found.
+  - Seven SQL templates made with the open table.
+  - A window with the progress and Cancel in long exports and in the Advanced Search.
+  - An Access file saved as SQLite or DuckDB opens the saved file the next time, without converting again.
+
+Changes:
+
+- A table without rows shows the same line under the grid and the same sentence in it in the five versions.
+- C++: Export and Save in the Advanced Search write all the tables found, not only the one on the screen.
+- C++: an error or a warning that nobody read stays in the status bar, with how many there are, until the Log opens.
+
+Fixes:
+
+- C++: a converted Access file left in the temporary folder by a crash is removed the next time an Access file opens. On Linux and
+  FreeBSD only the user who opened it can read it.
+
 ## 1.5.10 (2026-12-29)
 
 Same release for the four stacks: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui.

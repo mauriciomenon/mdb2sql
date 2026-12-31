@@ -6,8 +6,10 @@ Native Qt 6 desktop viewer and exporter for Microsoft Access (`.accdb`/`.mdb`), 
 
 - Read-only SQLite (`PRAGMA query_only = ON`) and DuckDB (C API loaded dynamically from `duckdb.dll` / `libduckdb.so` / `libduckdb.dylib`).
 - Microsoft Access conversion via native Windows ODBC (`Microsoft Access Driver (*.mdb, *.accdb)`) with automatic `mdbtools` fallback on Windows, Linux, and FreeBSD.
-- Data browser (pagination, search, column sorting, value filters, TSV copy), Schema view, read-only SQL tab, and staged Advanced Search with independent row markings.
-- Streaming export to CSV, SQLite (WAL-safe snapshot via `VACUUM INTO`), DuckDB, and multi-sheet OOXML `.xlsx`.
+- Data tab: pages, search in the current table or in all of them, sorting, value filters, marked rows, columns to show or hide. Schema tab. Read-only SQL tab with templates. Advanced Search in steps.
+- Export to CSV, Excel (`.xlsx`), SQLite and DuckDB: the table, the marked rows, the schemas, the results of the searches and of the SQL, or the whole database.
+- An Access file saved as SQLite or DuckDB opens the saved file the next time, while neither of them changes.
+- Portuguese, English and Spanish; light, dark or the theme of the system. The choices stay in `mdb2sql/cpp-qt6.ini`, in the settings folder of the user.
 
 ## Limits
 
