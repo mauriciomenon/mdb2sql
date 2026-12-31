@@ -68,9 +68,11 @@ namespace mdb2sql {
         pagina.chavesLinhas = std::move(chaves);
     }
 
-    std::optional<PaginaDados> marcadasPorConteudo(IMotorBanco& motor, const QString& tabela, const QSet<qint64>& chaves) {
+    std::optional<PaginaDados> marcadasPorConteudo(IMotorBanco& motor, const QString& tabela, const QSet<qint64>& chaves,
+                                                   QString& erro) {
         const auto cursor = motor.abrirCursorVarredura(tabela, nullptr);
         if (!cursor) {
+            erro = motor.erro();
             return std::nullopt;
         }
         PaginaDados pagina;
@@ -88,7 +90,11 @@ namespace mdb2sql {
                 pagina.chavesLinhas.append(chave);
             }
         }
-        return cursor->erro().isEmpty() ? std::optional(std::move(pagina)) : std::nullopt;
+        if (!cursor->erro().isEmpty()) {
+            erro = cursor->erro();
+            return std::nullopt;
+        }
+        return pagina;
     }
 
     QString listaDeChaves(const QSet<qint64>& chaves) {

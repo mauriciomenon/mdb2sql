@@ -193,7 +193,7 @@ namespace mdb2sql {
     // Of several queries, the result of the last one. All of them only read, so the ones before it are checked, not run.
     void JanelaPrincipal::executarConsultaSql() {
         const QString sql = editorSql_->toPlainText().trimmed();
-        if (caminhoAtual_.isEmpty() || sql.isEmpty()) {
+        if (caminhoAtual_.isEmpty() || aberturaEmAndamento_ || sql.isEmpty()) { // it would run on the file that is opening
             return;
         }
         const QStringList instrucoes = separarInstrucoes(sql);
@@ -204,12 +204,14 @@ namespace mdb2sql {
                 return;
             }
         }
+        sqlRodando_ = true;
         sqlEmExecucao_ = instrucoes.isEmpty() ? sql : instrucoes.constLast();
         rodapeSql_->setText(t("status.sql_running"));
         controlador_.executarSql(sqlEmExecucao_, linhasPorPagina(gradeSql_)); // Rows is also for the result, as in the other versions
     }
 
     void JanelaPrincipal::aoSqlExecutado(const PaginaDados& pagina, qint64 duracaoMs) {
+        sqlRodando_ = false;
         ultimaSqlExecutada_ = sqlEmExecucao_;
         atualizarAcoesExportacao();
         const qint64 n = pagina.linhas.size();
@@ -227,6 +229,7 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::aoErroSql(const QString& mensagem) {
+        sqlRodando_ = false;
         ultimaSqlExecutada_.clear();
         atualizarAcoesExportacao();
         modeloSql_->limpar();
@@ -237,8 +240,8 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::atualizarAcoesSql() {
-        const bool podeSql =
-            !caminhoAtual_.isEmpty() && editorSql_ && !editorSql_->toPlainText().trimmed().isEmpty();
+        const bool podeSql = !caminhoAtual_.isEmpty() && !aberturaEmAndamento_ && editorSql_ &&
+                             !editorSql_->toPlainText().trimmed().isEmpty();
         if (botaoExecutarSql_) {
             botaoExecutarSql_->setEnabled(podeSql);
         }

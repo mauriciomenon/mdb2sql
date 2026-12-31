@@ -1380,20 +1380,6 @@ namespace mdb2sql {
     bool exportarPaginasFormato(const QList<QPair<QString, PaginaDados>>& abas,
                                 const QString& destino, const TokenCancelamento& token,
                                 QString* erro) {
-        if (QFileInfo(destino).isDir()) {
-            QStringList nomes;
-            for (const auto& [nome, pagina] : abas) {
-                nomes.append(nome);
-            }
-            const QStringList arquivos = nomesArquivosCsv(nomes);
-            for (qsizetype i = 0; i < abas.size(); ++i) {
-                CursorPaginaDados cursor(abas.at(i).second);
-                if (!exportarCursorCsv(cursor, QDir(destino).filePath(arquivos.at(i)), QLatin1Char(','), true, token, erro)) {
-                    return false;
-                }
-            }
-            return true;
-        }
         const QString ext = QFileInfo(destino).suffix().toLower();
         if (ext == QLatin1StringView("duckdb") || ext == QLatin1StringView("ddb")) {
             return executarGravacaoDuckDbAtomica(

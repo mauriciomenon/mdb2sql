@@ -80,6 +80,54 @@ private slots:
         QCOMPARE(QDir(pasta).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden), QStringList{QStringLiteral("t.csv")});
     }
 
+    // A column named "rowid" takes the name of the row number: each row still has its own key.
+    void colunaChamadaRowidNaoMisturaAsMarcas() {
+        const QString origem = dir_->filePath(QStringLiteral("rowid.sqlite"));
+        criarBancoSql(origem, {QStringLiteral("CREATE TABLE t (rowid DECIMAL(10,2), x TEXT)"),
+                               QStringLiteral("INSERT INTO t VALUES (5, 'a'), (5, 'b'), (7, 'c')")});
+        CatalogoSqlite motor;
+        QVERIFY(motor.abrir(origem));
+        const auto pagina = motor.paginaTabela({.tabela = QStringLiteral("t")});
+        QCOMPARE(pagina->chavesLinhas, (QList<qint64>{1, 2, 3}));
+        const auto so = motor.paginaTabela({.tabela = QStringLiteral("t"), .marcadas = {2}, .soMarcadas = true});
+        QCOMPARE(so->linhas, (QList<QVariantList>{{QStringLiteral("5.00"), QStringLiteral("b")}}));
+    }
+
+    // The search in all the tables says which one it could not read; the CSV folder of some pages is all or nothing.
+    void buscaEPastaCsvNaoPerdemTabelaEmSilencio() {
+        const QString origem = dir_->filePath(QStringLiteral("parcial.sqlite"));
+        criarBancoSql(origem, {QStringLiteral("CREATE TABLE a (x TEXT)"), QStringLiteral("INSERT INTO a VALUES ('casa')"),
+                               QStringLiteral("CREATE TABLE some (x TEXT)"), QStringLiteral("CREATE VIEW v AS SELECT * FROM some"),
+                               QStringLiteral("DROP TABLE some")});
+        ControladorBanco controlador;
+        QSignalSpy aberto(&controlador, &ControladorBanco::bancoAberto);
+        QSignalSpy achadas(&controlador, &ControladorBanco::tabelasAchadas);
+        QSignalSpy naoLida(&controlador, &ControladorBanco::tabelaNaoLida);
+        QSignalSpy exportado(&controlador, &ControladorBanco::exportacaoConcluida);
+        controlador.abrirBanco(origem);
+        QVERIFY(aberto.wait(5000));
+        controlador.procurarEmTodas(QStringLiteral("casa"), {QStringLiteral("a"), QStringLiteral("v")});
+        QVERIFY(achadas.wait(5000));
+        QCOMPARE(achadas.at(0).at(0).value<QList<mdb2sql::EntradaCatalogo>>().size(), 1);
+        QCOMPARE(naoLida.count(), 1);
+        QCOMPARE(naoLida.at(0).at(0).toString(), QStringLiteral("v"));
+
+        const QString pasta = dir_->filePath(QStringLiteral("csv"));
+        QVERIFY(QDir().mkpath(pasta + QStringLiteral("/b.csv"))); // a folder where the second file would go
+        QFile velho(pasta + QStringLiteral("/a.csv"));
+        QVERIFY(velho.open(QIODevice::WriteOnly));
+        velho.write("velho");
+        velho.close();
+        PaginaDados pagina;
+        pagina.colunas = {QStringLiteral("x")};
+        pagina.ehNumerica = {false};
+        pagina.linhas = {{QStringLiteral("novo")}};
+        controlador.exportarPaginasXlsx({{QStringLiteral("a"), pagina}, {QStringLiteral("b"), pagina}}, pasta);
+        QVERIFY(exportado.wait(5000));
+        QCOMPARE(exportado.at(0).at(1).toBool(), false);
+        QCOMPARE(mdb2sql::testes::lerArquivo(velho.fileName()), QByteArray("velho"));
+    }
+
     // The converted files of a run that crashed go away; the ones of a run that is alive, and other folders, stay.
     void pastaTemporariaDeQuemCaiuSai() {
         const QString lugar = dir_->path();

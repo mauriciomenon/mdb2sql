@@ -78,15 +78,17 @@ namespace mdb2sql {
             int casas;
         };
 
-        // The columns of a SELECT * with their types in the table.
-        QList<ColunaLida> colunasPorNome(const QSqlRecord& rec, const QList<ColunaEsquema>& esquema) {
+        // The columns of a SELECT * with their types in the table. `numeroNoFim`: the last one is the row number, that SQLite
+        // may give the name of a column of the table.
+        QList<ColunaLida> colunasPorNome(const QSqlRecord& rec, const QList<ColunaEsquema>& esquema, bool numeroNoFim = false) {
             QList<ColunaLida> colunas;
             for (int i = 0; i < rec.count(); ++i) {
                 const auto it = std::find_if(esquema.cbegin(), esquema.cend(),
                                              [nome = rec.fieldName(i)](const ColunaEsquema& c) { return c.nome == nome; });
                 ColunaEsquema semTipo;
                 semTipo.nome = rec.fieldName(i);
-                colunas.append(ColunaLida(it != esquema.cend() ? *it : semTipo));
+                const bool daTabela = it != esquema.cend() && !(numeroNoFim && i == rec.count() - 1);
+                colunas.append(ColunaLida(daTabela ? *it : semTipo));
             }
             return colunas;
         }
@@ -394,7 +396,7 @@ namespace mdb2sql {
         pagina.totalFiltrado = totalFiltrado;
         pagina.deslocamento = deslocamento;
 
-        QList<ColunaLida> lidas = colunasPorNome(qDados.record(), *esquema);
+        QList<ColunaLida> lidas = colunasPorNome(qDados.record(), *esquema, !numero.isEmpty());
         CursorSqlite linhas(std::move(qDados), std::move(lidas));
         pagina.colunas = linhas.colunas();
         pagina.ehNumerica = linhas.colunasNumericas();
@@ -440,7 +442,7 @@ namespace mdb2sql {
                                                               const QList<ColunaEsquema>& esquema, const QSet<qint64>& chaves) {
         std::optional<PaginaDados> pagina;
         if (numero.isEmpty()) {
-            pagina = marcadasPorConteudo(*this, tabela, chaves);
+            pagina = marcadasPorConteudo(*this, tabela, chaves, erro_);
         } else {
             QSqlQuery q(QSqlDatabase::database(conexao_, false));
             q.setForwardOnly(true);
@@ -449,7 +451,7 @@ namespace mdb2sql {
                 erro_ = textoDoErro(q.lastError());
                 return std::nullopt;
             }
-            QList<ColunaLida> lidas = colunasPorNome(q.record(), esquema);
+            QList<ColunaLida> lidas = colunasPorNome(q.record(), esquema, true);
             CursorSqlite linhas(std::move(q), std::move(lidas));
             pagina.emplace();
             pagina->tabela = tabela;
@@ -462,6 +464,10 @@ namespace mdb2sql {
                     linha.append(linhas.valor(c));
                 }
                 pagina->linhas.append(std::move(linha));
+            }
+            if (!linhas.erro().isEmpty()) {
+                erro_ = linhas.erro();
+                return std::nullopt;
             }
             preencherChaves(*pagina, true);
         }

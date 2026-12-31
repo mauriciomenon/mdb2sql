@@ -34,6 +34,7 @@
 #include <QScrollArea>
 #include <QScopeGuard>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QStandardItemModel>
 #include <QTabBar>
 #include <QTabWidget>
@@ -409,6 +410,15 @@ private slots:
         cena.achar<QAction>("acaoReabrir")->trigger(); // F5 with the list on the screen
         QTRY_VERIFY(!cena.trabalhando());
         QTRY_COMPARE(cena.rodape(), achadas);
+        // An open that fails while the list and an SQL are being made: both are made again.
+        cena.achar<QPlainTextEdit>("editorSql")->setPlainText(QStringLiteral("SELECT 1 AS um"));
+        cena.achar<QPushButton>("botaoExecutarSql")->click();
+        QTest::keyClick(busca, Qt::Key_Return);
+        cena.janela.abrirBanco(cena.dir.filePath(QStringLiteral("nao existe.sqlite")));
+        QVERIFY(!cena.achar<QPushButton>("botaoExecutarSql")->isEnabled()); // it would run on the other file
+        QTRY_COMPARE(cena.rodape(), achadas);
+        QTRY_COMPARE(cena.achar<QTableView>("gradeSql")->model()->rowCount(), 1);
+        QVERIFY(cena.achar<QPushButton>("botaoExecutarSql")->isEnabled());
         busca->clear();
         QTRY_COMPARE(cena.rodape(), QStringLiteral("alfa: linhas 1 a 3 de 3"));
         QVERIFY(!lista->isVisible());
@@ -1000,8 +1010,10 @@ private slots:
         cena.janela.abrirBanco(cena.caminho);
         QVERIFY(!cancelar->isHidden());
         QVERIFY(!cena.janela.findChild<QAction*>(QStringLiteral("acaoAbrir"))->isEnabled());
+        QVERIFY(cena.achar<QShortcut>("escCancela")->isEnabled() && !cena.achar<QWidget>("barraEspera")->isHidden());
         cancelar->click();
         QVERIFY(cancelar->isHidden());
+        QVERIFY(!cena.achar<QShortcut>("escCancela")->isEnabled() && cena.achar<QWidget>("barraEspera")->isHidden());
         QVERIFY(cena.janela.findChild<QLabel*>(QStringLiteral("mensagemStatus"))->text().startsWith(
             QStringLiteral("Abertura cancelada")));
         QTest::qWait(300);

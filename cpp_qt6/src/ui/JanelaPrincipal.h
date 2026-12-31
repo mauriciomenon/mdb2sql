@@ -241,6 +241,7 @@ namespace mdb2sql {
         bool sincronizandoLista_ = false;
         bool restaurandoVista_ = false; // first page after F5, with the previous filters and order
         QString sqlEmExecucao_;
+        bool sqlRodando_ = false;
         QString ultimaSqlExecutada_;
         QString tabelaAtual_;
         QString colunaOrdem_;

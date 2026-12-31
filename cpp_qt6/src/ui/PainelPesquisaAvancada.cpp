@@ -965,7 +965,7 @@ namespace mdb2sql {
         if (!temEtapas && botaoAlvoResultado_->isChecked()) {
             definirAlvoNoResultado(false);
         }
-        const bool podePesquisar = bancoAberto_ && !lista.termosOriginais.isEmpty();
+        const bool podePesquisar = bancoAberto_ && !pesquisando_ && !lista.termosOriginais.isEmpty(); // one at a time
         botaoPesquisar_->setEnabled(podePesquisar);
         emit disponibilidadePesquisaAlterada(podePesquisar);
         // One step in Nova pesquisa: there is nothing to go back to (the text of the step is already in the box).
@@ -979,9 +979,8 @@ namespace mdb2sql {
         const bool temPaginaVisivel = !modeloResultado_->pagina().colunas.isEmpty() &&
                                       !modeloResultado_->pagina().linhas.isEmpty();
         botaoCopiarDados_->setEnabled(temPaginaVisivel);
-        const bool temRelatorio = !ultimoResultado_.tabelas.isEmpty();
-        botaoExportarCsv_->setEnabled(temRelatorio);
-        botaoSalvar_->setEnabled(temRelatorio);
+        botaoExportarCsv_->setEnabled(temRelatorio());
+        botaoSalvar_->setEnabled(temRelatorio());
     }
 
     void PainelPesquisaAvancada::definirBancoAberto(bool aberto) {
@@ -1100,6 +1099,7 @@ namespace mdb2sql {
                                                 const QString& restrita) {
         pesquisando_ = true;
         resumo_->setText(t("terms.running"));
+        atualizarEstadoBotoes();
         emit etapasPesquisaSolicitada(etapas, restrita);
     }
 
@@ -1107,7 +1107,7 @@ namespace mdb2sql {
         const OpcoesTermos op = lerOpcoesAtuais();
         const QString texto = caixaTermos_->toPlainText();
         const ListaTermosParseada lista = parsearListaTermos(texto, op);
-        if (lista.termosOriginais.isEmpty()) {
+        if (pesquisando_ || lista.termosOriginais.isEmpty()) {
             return;
         }
 
@@ -1540,7 +1540,7 @@ namespace mdb2sql {
                 break;
             }
         }
-        if (!ultimoResultado_.tabelas.isEmpty()) {
+        if (temRelatorio()) { // the question may have been open for a while
             emit relatorioSolicitado(extensao, marcadas);
         }
     }

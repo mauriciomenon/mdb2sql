@@ -394,6 +394,7 @@ private slots:
         painel.editorTermos()->setPlainText(QStringLiteral("dois"));
         pesquisar->click();
         QCOMPARE(resumo->text(), QStringLiteral("Pesquisando..."));
+        QVERIFY(!pesquisar->isEnabled()); // one at a time
         painel.cancelarPesquisa();
         QCOMPARE(resumo->text(), antes);
         QCOMPARE(painel.etapasAtivas().size(), 1);
@@ -404,6 +405,12 @@ private slots:
         pesquisar->click();
         painel.aplicarResultado(resultado, 1);
         QCOMPARE(painel.tabelasEncontradas(), QStringList{QStringLiteral("t")});
+        painel.editorTermos()->setPlainText(QStringLiteral("tres"));
+        pesquisar->click(); // the report is of the result on the screen, never of the search that runs
+        QVERIFY(!painel.temRelatorio() && !painel.findChild<QPushButton*>(QStringLiteral("botaoSalvarTermos"))->isEnabled());
+        QCOMPARE(painel.etapasDoResultado().size(), 2);
+        painel.cancelarPesquisa();
+        QVERIFY(painel.temRelatorio());
         emit painel.editorTermos()->barraEtapas()->removerEtapaSolicitado(0);
         painel.cancelarPesquisa(); // the rows of two steps would be under one
         QCOMPARE(painel.etapasAtivas().size(), 1);

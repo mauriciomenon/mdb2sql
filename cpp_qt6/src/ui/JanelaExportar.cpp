@@ -232,7 +232,7 @@ namespace mdb2sql {
         }
         iniciarExportacao(destino, Gravacao::Tabelas);
         if (marcadas.isEmpty()) {
-            controlador_.exportarRelatorioTermos(painelTermos_->etapasAtivas(), tabelas, destino);
+            controlador_.exportarRelatorioTermos(painelTermos_->etapasDoResultado(), tabelas, destino);
         } else {
             controlador_.exportarPaginasXlsx(marcadas, destino);
         }
@@ -283,7 +283,7 @@ namespace mdb2sql {
         menuExportarSchemaTabela_->setEnabled(pode && modeloSchema_->rowCount() > 0);
         menuExportarSchemaBanco_->setEnabled(pode);
         menuExportarSql_->setEnabled(pode && !ultimaSqlExecutada_.isEmpty());
-        menuExportarTermos_->setEnabled(pode && !painelTermos_->tabelasEncontradas().isEmpty());
+        menuExportarTermos_->setEnabled(pode && painelTermos_->temRelatorio());
         acaoFavoritar_->setEnabled(!tabelaAtual_.isEmpty());
         acaoColunas_->setEnabled(!tabelaAtual_.isEmpty());
         botaoColunas_->setEnabled(!tabelaAtual_.isEmpty());
@@ -293,6 +293,7 @@ namespace mdb2sql {
         acaoSoMarcadas_->setEnabled(marcadas);
         acaoModelos_->setEnabled(aberto);
         botaoModelos_->setEnabled(aberto);
+        atualizarAcoesSql();
     }
 
 } // namespace mdb2sql

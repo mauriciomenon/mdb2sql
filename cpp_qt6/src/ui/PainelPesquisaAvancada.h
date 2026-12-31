@@ -135,6 +135,8 @@ namespace mdb2sql {
         [[nodiscard]] PaginaDados paginaMarcadasPreferencial() const;
         [[nodiscard]] QList<QPair<QString, PaginaDados>> paginasMarcadasTodas() const;
         [[nodiscard]] QStringList tabelasEncontradas() const;
+        [[nodiscard]] const QList<EtapaPesquisaTermos>& etapasDoResultado() const { return ultimoResultado_.etapas; }
+        [[nodiscard]] bool temRelatorio() const { return !pesquisando_ && !ultimoResultado_.tabelas.isEmpty(); }
         // The report with every table of the result; with marked rows, first asks between all the rows and them.
         void pedirRelatorio(const QString& extensao);
         void definirMenuExportar(QMenu* menu); // of the Export button

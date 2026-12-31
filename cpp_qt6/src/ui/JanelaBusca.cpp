@@ -130,7 +130,13 @@ namespace mdb2sql {
         if (procurandoEmTodas() && !caminhoAtual_.isEmpty()) {
             pilhaDados_->setCurrentWidget(listaAchadas_);
             termoAchado_ = buscaDados_->text();
-            controlador_.procurarEmTodas(termoAchado_, modeloTabelas_->nomes());
+            QStringList tabelas;
+            for (const EntradaCatalogo& entrada : modeloTabelas_->entradas()) {
+                if (entrada.estado != EstadoContagem::Erro) { // the Log already says that it cannot be read
+                    tabelas.append(entrada.nome);
+                }
+            }
+            controlador_.procurarEmTodas(termoAchado_, tabelas);
         } else {
             deslocamentoAtual_ = 0;
             solicitarPaginaAtual();

@@ -202,6 +202,7 @@ namespace mdb2sql {
         rotuloOcultas_->setObjectName(QStringLiteral("rotuloOcultas"));
         rotuloOcultas_->hide();
         escCancela_ = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+        escCancela_->setObjectName(QStringLiteral("escCancela"));
         escCancela_->setEnabled(false);
         connect(escCancela_, &QShortcut::activated, this, &JanelaPrincipal::perguntarSeCancelaAbertura);
         barraEspera_ = criarBarraDeEspera();
@@ -375,6 +376,11 @@ namespace mdb2sql {
                 &JanelaPrincipal::aoErroEsquema);
         connect(&controlador_, &ControladorBanco::tabelasAchadas, this,
                 &JanelaPrincipal::aoTabelasAchadas);
+        connect(&controlador_, &ControladorBanco::tabelaNaoLida, this, [this](const QString& tabela, const QString& erro) {
+            registrar(QStringLiteral("%1: %2").arg(tabela, erro), NivelLog::Aviso); // the list has no rows of it
+        });
+        connect(painelTermos_, &PainelPesquisaAvancada::disponibilidadePesquisaAlterada, this,
+                &JanelaPrincipal::atualizarAcoesExportacao);
         connect(&controlador_, &ControladorBanco::sqlExecutado, this,
                 &JanelaPrincipal::aoSqlExecutado);
         connect(&controlador_, &ControladorBanco::erroSql, this, &JanelaPrincipal::aoErroSql);
@@ -524,6 +530,13 @@ namespace mdb2sql {
             if (!tabelaAtual_.isEmpty()) {
                 controlador_.carregarEsquema(tabelaAtual_);
             }
+            if (listaNaTela() && !achadas_) {
+                procurar();
+            }
+            if (sqlRodando_) {
+                controlador_.executarSql(sqlEmExecucao_, linhasPorPagina(gradeSql_));
+            }
+            painelTermos_->cancelarPesquisa();
         }
         avisar(mensagem, nivel);
     }
@@ -565,6 +578,8 @@ namespace mdb2sql {
     void JanelaPrincipal::limparVista() {
         tabelaAtual_.clear();
 
+        controlador_.cancelarSql();
+        sqlRodando_ = false;
         sqlEmExecucao_.clear();
         ultimaSqlExecutada_.clear();
         colunaOrdem_.clear();
@@ -572,6 +587,7 @@ namespace mdb2sql {
         deslocamentoAtual_ = 0;
         totalFiltradoAtual_ = 0;
         filtrosAtivos_.clear();
+        mostrarEspera(false); // the page that was loading is of the file that is gone
         limparAchadas();
         limparMarcas();
         consultaNaTela_ = {};
@@ -623,6 +639,7 @@ namespace mdb2sql {
 
     void JanelaPrincipal::mostrarEspera(bool esperando) {
         timerEspera_->stop();
+        escCancela_->setEnabled(aberturaEmAndamento_); // the only wait it cancels
         barraEspera_->setRange(0, 0);
         barraEspera_->setVisible(esperando || aberturaEmAndamento_);
     }
@@ -713,7 +730,6 @@ namespace mdb2sql {
         caminho_->setText(QDir::toNativeSeparators(caminho)); // a late cancel had put the previous path back
         aberturaEmAndamento_ = false;
         versaoAtual_ = versaoPedida_;
-        mostrarEspera(false);
         limparVista();
         if (!mesmoBanco) {
             filtroTabelas_->clear();

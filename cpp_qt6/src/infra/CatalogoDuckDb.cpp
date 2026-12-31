@@ -915,7 +915,7 @@ namespace mdb2sql {
                                                               const QList<ColunaEsquema>& esquema, const QSet<qint64>& chaves) {
         std::optional<PaginaDados> pagina;
         if (!temNumero) {
-            pagina = marcadasPorConteudo(*this, tabela, chaves);
+            pagina = marcadasPorConteudo(*this, tabela, chaves, erro_);
         } else {
             const QList<ColunaEsquema> lidas = comNumeroDaLinha(esquema);
             const auto cursor = executarConsultaStreaming(

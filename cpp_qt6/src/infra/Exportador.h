@@ -61,7 +61,6 @@ namespace mdb2sql {
                                            const QString& destino,
                                            const TokenCancelamento& token = {},
                                            QString* erro = nullptr);
-    // The file by its extension, or one CSV per page when `destino` is a folder.
     [[nodiscard]] bool exportarPaginasFormato(const QList<QPair<QString, PaginaDados>>& abas,
                                               const QString& destino,
                                               const TokenCancelamento& token = {},

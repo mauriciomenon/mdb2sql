@@ -21,9 +21,9 @@ namespace mdb2sql {
     // The marked rows first, then the ones of the query that are not marked.
     void porMarcadasNoTopo(PaginaDados& pagina, const PaginaDados& marcadas);
 
-    // Rows found by their content, in the order of the table: reads it until every key is found.
+    // Rows found by their content, in the order of the table: reads all of it, equal rows have the same key.
     [[nodiscard]] std::optional<PaginaDados> marcadasPorConteudo(IMotorBanco& motor, const QString& tabela,
-                                                                 const QSet<qint64>& chaves);
+                                                                 const QSet<qint64>& chaves, QString& erro);
 
     [[nodiscard]] QString listaDeChaves(const QSet<qint64>& chaves); // "1, 5, 9", for an IN
 

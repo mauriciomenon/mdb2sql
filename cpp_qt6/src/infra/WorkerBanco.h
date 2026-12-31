@@ -36,8 +36,11 @@ namespace mdb2sql {
 
     public slots:
         void encerrar();
+        void limparSobras(); // files of runs that ended without cleaning
         void interromperMotor();
         void interromperPesquisaTermos();
+        void interromperExportacao(); // never the page or the search that may be running
+        void rodarExportacao(const std::function<void()>& trabalho);
         // `lerDe`: the file saved from `caminho` (an Access one) that is read in its place; empty: `caminho` itself.
         void abrirBanco(quint64 geracao, const QString& caminho, const QString& lerDe = {});
         void fecharBanco(quint64 geracao);
@@ -105,6 +108,7 @@ namespace mdb2sql {
         void erroEsquema(quint64 geracaoBanco, quint64 geracaoEsquema, const QString& tabela,
                          const QString& mensagem);
         void tabelasAchadas(quint64 geracaoBanco, quint64 geracaoBusca, const QList<mdb2sql::EntradaCatalogo>& tabelas);
+        void tabelaNaoLida(quint64 geracaoBanco, quint64 geracaoBusca, const QString& tabela, const QString& erro);
         void sqlExecutado(quint64 geracaoBanco, quint64 geracaoSql,
                           const mdb2sql::PaginaDados& pagina, qint64 duracaoMs);
         void erroSql(quint64 geracaoBanco, quint64 geracaoSql, const QString& mensagem);
@@ -153,6 +157,7 @@ namespace mdb2sql {
         const std::atomic<quint64>* geracaoTermos_ = nullptr;
         const std::atomic<quint64>* geracaoBusca_ = nullptr;
         std::atomic<bool> pesquisandoTermos_{false};
+        std::atomic<bool> exportando_{false};
     };
 
     // UI-thread facade owning the QThread and generation counters.
@@ -173,6 +178,7 @@ namespace mdb2sql {
         void procurarEmTodas(const QString& busca, const QStringList& tabelas);
         void cancelarBusca();
         quint64 executarSql(const QString& sql, int limite = 1000);
+        void cancelarSql(); // its answer is not wanted any more
         quint64 pesquisarEtapasTermos(const QList<EtapaPesquisaTermos>& etapas,
                                       const QString& tabelaRestrita = {});
         quint64 pesquisarTermos(const QString& texto, const OpcoesTermos& opcoes,
@@ -219,6 +225,7 @@ namespace mdb2sql {
         void esquemaCarregado(const QString& tabela, const QList<mdb2sql::ColunaEsquema>& colunas);
         void erroEsquema(const QString& tabela, const QString& mensagem);
         void tabelasAchadas(const QList<mdb2sql::EntradaCatalogo>& tabelas);
+        void tabelaNaoLida(const QString& tabela, const QString& erro); // left out of the search in all the tables
         void sqlExecutado(const mdb2sql::PaginaDados& pagina, qint64 duracaoMs);
         void erroSql(const QString& mensagem);
         void termosPesquisados(const mdb2sql::ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
