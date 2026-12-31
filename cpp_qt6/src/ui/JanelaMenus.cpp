@@ -51,43 +51,7 @@ namespace mdb2sql {
         connect(acaoSalvarSqlite_, &QAction::triggered, this, [this] { salvarBanco(true); });
 
         menuExportar_ = comTexto(menuArquivo->addMenu(QString()), "menu.export");
-        acaoExportarTabelaCsv_ =
-            comTexto(menuExportar_->addAction(QString()), "export.table_types");
-        acaoExportarTabelaCsv_->setObjectName(QStringLiteral("acaoExportarTabelaCsv"));
-        acaoExportarTabelaCsv_->setEnabled(false);
-        connect(acaoExportarTabelaCsv_, &QAction::triggered, this,
-                &JanelaPrincipal::exportarTabelaAtualCsv);
-
-        acaoExportarSqlCsv_ =
-            comTexto(menuExportar_->addAction(QString()), "export.sql_types");
-        acaoExportarSqlCsv_->setObjectName(QStringLiteral("acaoExportarSqlCsv"));
-        acaoExportarSqlCsv_->setEnabled(false);
-        connect(acaoExportarSqlCsv_, &QAction::triggered, this,
-                &JanelaPrincipal::exportarSqlAtualCsv);
-
-        menuExportar_->addSeparator();
-        acaoExportarBancoXlsx_ =
-            comTexto(menuExportar_->addAction(QString()), "export.db_xlsx");
-        acaoExportarBancoXlsx_->setObjectName(QStringLiteral("acaoExportarBancoXlsx"));
-        acaoExportarBancoXlsx_->setEnabled(false);
-        connect(acaoExportarBancoXlsx_, &QAction::triggered, this,
-                [this] { exportarBanco(QStringLiteral("Excel"), QStringLiteral("xlsx")); });
-
-        acaoExportarBancoDuckDb_ =
-            comTexto(menuExportar_->addAction(QString()), "export.db_duckdb");
-        acaoExportarBancoDuckDb_->setObjectName(QStringLiteral("acaoExportarBancoDuckDb"));
-        acaoExportarBancoDuckDb_->setEnabled(false);
-        connect(acaoExportarBancoDuckDb_, &QAction::triggered, this,
-                [this] { exportarBanco(QStringLiteral("DuckDB"), QStringLiteral("duckdb")); });
-
-        acaoExportarPastaCsv_ =
-            comTexto(menuExportar_->addAction(QString()), "export.all_csv");
-        acaoExportarPastaCsv_->setObjectName(QStringLiteral("acaoExportarPastaCsv"));
-        acaoExportarPastaCsv_->setEnabled(false);
-        connect(acaoExportarPastaCsv_, &QAction::triggered, this,
-                &JanelaPrincipal::exportarBancoPastaCsvMenu);
-
-        botaoExportar_->setMenu(menuExportar_);
+        montarMenuExportar();
 
         menuArquivo->addSeparator();
         acaoFechar_ = comTexto(menuArquivo->addAction(QString(), QKeySequence::Close), "action.close");
@@ -123,12 +87,17 @@ namespace mdb2sql {
         QAction* acaoPesquisar =
             comTexto(menuEditar->addAction(QString(), QKeySequence::Find), "action.find");
         connect(acaoPesquisar, &QAction::triggered, this, &JanelaPrincipal::focarBuscaDados);
+        acaoFiltrarValor_ = comTexto(menuEditar->addAction(QString()), "action.filter_value");
+        acaoFiltrarValor_->setObjectName(QStringLiteral("acaoFiltrarValor"));
+        connect(acaoFiltrarValor_, &QAction::triggered, this, &JanelaPrincipal::filtrarPelaCelula);
 
         acaoLimparFiltros_ = comTexto(menuEditar->addAction(QString()), "action.clear_filters");
         acaoLimparFiltros_->setObjectName(QStringLiteral("acaoLimparFiltros"));
         acaoLimparFiltros_->setEnabled(false);
         connect(acaoLimparFiltros_, &QAction::triggered, this,
                 &JanelaPrincipal::limparFiltrosAtivos);
+        menuEditar->addSeparator();
+        montarMenuMarcas(menuEditar);
 
         // 3. Exibir
         QMenu* menuExibir = comTexto(menuBar()->addMenu(QString()), "menu.view");
@@ -165,6 +134,23 @@ namespace mdb2sql {
             abas_->setCurrentIndex(0);
             colunasDados_->abrirCaixa();
         });
+        QMenu* menuEscopo = comTexto(menuExibir->addMenu(QString()), "scope.name");
+        auto* grupoEscopo = new QActionGroup(this);
+        const auto escopo = [this, menuEscopo, grupoEscopo](const char* chave, const QString& nome, bool soTabelaAtual) {
+            QAction* acao = comTexto(menuEscopo->addAction(QString()), chave);
+            acao->setObjectName(nome);
+            acao->setCheckable(true);
+            acao->setChecked(soTabelaAtual == prefs_.soTabelaAtual);
+            grupoEscopo->addAction(acao);
+            connect(acao, &QAction::triggered, this, [this, soTabelaAtual] { definirEscopo(soTabelaAtual); });
+            return acao;
+        };
+        acaoEscopoAtual_ = escopo("scope.table", QStringLiteral("acaoEscopoTabela"), true);
+        acaoEscopoTodas_ = escopo("scope.all", QStringLiteral("acaoEscopoTodas"), false);
+        acaoSoMarcadas_ = comTexto(menuExibir->addAction(QString()), "action.only_marked");
+        acaoSoMarcadas_->setObjectName(QStringLiteral("acaoSoMarcadas"));
+        acaoSoMarcadas_->setCheckable(true);
+        connect(acaoSoMarcadas_, &QAction::toggled, this, &JanelaPrincipal::definirSoMarcadas);
         QAction* acaoTabelas = comTexto(menuExibir->addAction(QString()), "action.go_tables");
         connect(acaoTabelas, &QAction::triggered, this, [this] { listaTabelas_->setFocus(); });
         acaoFavoritar_ = comTexto(menuExibir->addAction(QString(), QKeySequence(QStringLiteral("Ctrl+D"))), "action.fav_toggle");
@@ -178,6 +164,12 @@ namespace mdb2sql {
         connect(acaoExecutarSql_, &QAction::triggered, this, [this] {
             abas_->setCurrentIndex(2);
             executarConsultaSql();
+        });
+        acaoModelos_ = comTexto(menuExibir->addAction(QString()), "button.templates");
+        acaoModelos_->setObjectName(QStringLiteral("acaoModelos"));
+        connect(acaoModelos_, &QAction::triggered, this, [this] {
+            abas_->setCurrentIndex(2);
+            botaoModelos_->showMenu();
         });
 
         acaoExecutarTermos_ =

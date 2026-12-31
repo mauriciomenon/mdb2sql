@@ -16,6 +16,7 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
@@ -26,6 +27,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -69,6 +71,7 @@ namespace {
             janela.show();
             janela.abrirBanco(caminho);
             QTRY_VERIFY(!trabalhando() && lista()->model()->rowCount() == 3);
+            janela.findChild<QPushButton*>(QStringLiteral("botaoEscopoTabela"))->click(); // a new file goes back to all of them
             escolher(tabela);
         }
         void escolher(const QString& tabela) {
@@ -88,7 +91,31 @@ namespace {
         }
         [[nodiscard]] QString primeiroNome() const {
             const auto* grade = janela.findChild<QTableView*>(QStringLiteral("gradeDados"));
-            return grade->model()->index(0, 1).data().toString();
+            return grade->model()->index(0, 2).data().toString(); // after the marks and the id
+        }
+        template <class T>
+        [[nodiscard]] T* achar(const char* nome) const {
+            T* achado = janela.findChild<T*>(QLatin1StringView(nome));
+            Q_ASSERT_X(achado, "achar", nome);
+            return achado;
+        }
+        // Runs an item of the Export menu and saves where the dialog asks: in `destino`, a file or a folder.
+        void exportar(const char* acao, const QString& destino) {
+            QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+            QTimer responde;
+            QObject::connect(&responde, &QTimer::timeout, &janela, [&destino] {
+                if (auto* caixa = qobject_cast<QFileDialog*>(QApplication::activeModalWidget())) {
+                    caixa->findChild<QLineEdit*>(QStringLiteral("fileNameEdit"))->setText(destino);
+                    QMetaObject::invokeMethod(caixa, "accept");
+                }
+            });
+            responde.start(20);
+            QVERIFY2(achar<QAction>(acao)->isEnabled(), acao);
+            achar<QAction>(acao)->trigger();
+            QTRY_VERIFY(!trabalhando());
+            QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
+            const QString status = achar<QLabel>("mensagemStatus")->text();
+            QVERIFY2(status.contains(QStringLiteral("exportado para")) && status.contains(QFileInfo(destino).fileName()), qPrintable(status));
         }
         [[nodiscard]] bool trabalhando() const {
             return !janela.findChild<QToolButton*>(QStringLiteral("botaoCancelarTrabalho"))->isHidden();
@@ -331,12 +358,170 @@ private slots:
         QTRY_VERIFY(grade->model()->rowCount() > antes);
         QCOMPARE(grade->model()->rowCount(), cabem());
         cena.janela.findChild<QPushButton*>(QStringLiteral("botaoProximaPagina"))->click();
-        QTRY_COMPARE(grade->model()->index(0, 0).data().toInt(), cabem() + 1);
+        QTRY_COMPARE(grade->model()->index(0, 1).data().toInt(), cabem() + 1);
         // Show NULL: only what the cell shows.
-        QCOMPARE(grade->model()->index(0, 1).data().toString(), QString());
+        QCOMPARE(grade->model()->index(0, 2).data().toString(), QString());
         cena.janela.findChild<QAction*>(QStringLiteral("acaoExibirNulo"))->trigger();
-        QCOMPARE(grade->model()->index(0, 1).data().toString(), QStringLiteral("NULL"));
+        QCOMPARE(grade->model()->index(0, 2).data().toString(), QStringLiteral("NULL"));
         mdb2sql::gravarPreferencias({});
+    }
+
+    // All tables: a list "table (rows)" in the place of the grid; one opens with the same search and the arrow goes back.
+    void buscaEmTodasAsTabelas() {
+        JanelaAberta cena;
+        cena.abrirCom({QStringLiteral("CREATE TABLE alfa (id INTEGER, nome TEXT)"),
+                       QStringLiteral("CREATE TABLE \"Ação\" (id INTEGER)"),
+                       QStringLiteral("CREATE TABLE zeta (id INTEGER, nome TEXT)"),
+                       QStringLiteral("INSERT INTO alfa VALUES (1, 'Casa azul'), (2, 'casa'), (3, 'rua')"),
+                       QStringLiteral("INSERT INTO zeta VALUES (1, 'CASA')")},
+                      QStringLiteral("zeta"));
+        auto* busca = cena.achar<QLineEdit>("buscaDados");
+        const auto* lista = cena.achar<QListWidget>("listaAchadas");
+        const auto* voltar = cena.achar<QAction>("voltarParaLista");
+        const auto* exportar = cena.achar<QAction>("acaoExportarBusca");
+        const QString achadas = QStringLiteral("2 tabelas com linhas que contêm \"casa\"");
+        QCOMPARE(busca->placeholderText(), QStringLiteral("Pesquisar na tabela atual zeta"));
+        cena.achar<QAction>("acaoEscopoTodas")->trigger();
+        QVERIFY(cena.achar<QPushButton>("botaoEscopoTodas")->isChecked());
+        QCOMPARE(busca->placeholderText(), QStringLiteral("Pesquisar em todas as tabelas"));
+        QVERIFY(!exportar->isEnabled());
+        busca->setText(QStringLiteral("casa"));
+        QTest::keyClick(busca, Qt::Key_Return); // at once
+        QTRY_COMPARE(cena.rodape(), achadas);
+        QVERIFY(lista->isVisible() && exportar->isEnabled());
+        QVERIFY(!cena.achar<QPushButton>("botaoProximaPagina")->isEnabled());
+        QStringList itens;
+        for (int i = 0; i < lista->count(); ++i) {
+            itens.append(lista->item(i)->text());
+        }
+        QCOMPARE(itens, (QStringList{QStringLiteral("alfa (2)"), QStringLiteral("zeta (1)")}));
+        const QString planilha = cena.dir.filePath(QStringLiteral("busca.xlsx"));
+        cena.exportar("acaoExportarBusca", planilha);
+        QVERIFY(QFileInfo(planilha).size() > 0);
+
+        emit cena.achar<QListWidget>("listaAchadas")->itemClicked(lista->item(0));
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("alfa: linhas 1 a 2 de 2 encontradas"));
+        QVERIFY(voltar->isVisible() && !lista->isVisible() && cena.achar<QPushButton>("botaoEscopoTabela")->isChecked());
+        QCOMPARE(cena.lista()->currentIndex().data().toString(), QStringLiteral("alfa"));
+        cena.achar<QAction>("voltarParaLista")->trigger();
+        QTRY_COMPARE(cena.rodape(), achadas);
+        QVERIFY(!voltar->isVisible());
+        cena.achar<QAction>("acaoReabrir")->trigger(); // F5 with the list on the screen
+        QTRY_VERIFY(!cena.trabalhando());
+        QTRY_COMPARE(cena.rodape(), achadas);
+        busca->clear();
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("alfa: linhas 1 a 3 de 3"));
+        QVERIFY(!lista->isVisible());
+    }
+
+    // Space marks the row, that stays on top of every page of its table until F5; "Only marked" and their export.
+    void linhasMarcadasDaAbaDados() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        auto* grade = cena.achar<QTableView>("gradeDados");
+        auto* so = cena.achar<QCheckBox>("caixaSoMarcadas");
+        auto* busca = cena.achar<QLineEdit>("buscaDados");
+        QVERIFY(so->isHidden() && !cena.achar<QAction>("acaoSoMarcadas")->isEnabled());
+        grade->setFocus();
+        grade->setCurrentIndex(grade->model()->index(1, 2));
+        cena.janela.activateWindow();
+        QTest::keyClick(grade, Qt::Key_Space);
+        QCOMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2, 1 marcada"));
+        QCOMPARE(cena.primeiroNome(), QStringLiteral("ya")); // nothing jumps
+        QVERIFY(!so->isHidden());
+        busca->setText(QStringLiteral("ya"));
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linha 1 de 1 encontrada, 1 marcada"));
+        QCOMPARE(cena.primeiroNome(), QStringLiteral("yb"));
+        QCOMPARE(grade->model()->rowCount(), 2);
+        so->setChecked(true);
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linha 1 de 1, 1 marcada"));
+        QVERIFY(cena.achar<QAction>("acaoSoMarcadas")->isChecked());
+        const QString csv = cena.dir.filePath(QStringLiteral("marcadas.csv"));
+        cena.exportar("acaoExportarMarcadas_csv", csv);
+        QCOMPARE(mdb2sql::testes::lerArquivo(csv), QByteArray("\xEF\xBB\xBFid,nome\r\n2,yb\r\n"));
+
+        cena.escolher(QStringLiteral("alfa"));
+        QVERIFY(so->isHidden() && !so->isChecked());
+        cena.escolher(QStringLiteral("zeta"));
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linha 1 de 1 encontrada, 1 marcada"));
+        busca->clear();
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2, 1 marcada"));
+        cena.achar<QAction>("acaoDesmarcarTodas")->trigger();
+        QCOMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
+        cena.achar<QAction>("acaoMarcar")->trigger();
+        cena.achar<QAction>("acaoReabrir")->trigger();
+        QTRY_VERIFY(!cena.trabalhando());
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
+    }
+
+    // Edit > Filter by this value, with the cell of the grid.
+    void filtroPeloValorDaCelula() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        auto* grade = cena.achar<QTableView>("gradeDados");
+        grade->setCurrentIndex(grade->model()->index(0, 0)); // the marks are not a value
+        cena.achar<QAction>("acaoFiltrarValor")->trigger();
+        QCOMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
+        grade->setCurrentIndex(grade->model()->index(1, 2));
+        cena.achar<QAction>("acaoFiltrarValor")->trigger();
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linha 1 de 1 encontrada"));
+        QCOMPARE(cena.primeiroNome(), QStringLiteral("yb"));
+        QVERIFY(cena.achar<QWidget>("barraFiltros")->isVisible());
+    }
+
+    // The schemas and the report of the Advanced Search, each to a file; the report also to a folder.
+    void exportaSchemasERelatorio() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        QTRY_VERIFY(cena.achar<QTableView>("gradeSchema")->model()->rowCount() == 2);
+        const auto lido = [&cena](const char* nome) { return mdb2sql::testes::lerArquivo(cena.dir.filePath(QLatin1StringView(nome))); };
+        cena.exportar("acaoExportarSchemaTabela_csv", cena.dir.filePath(QStringLiteral("tabela.csv")));
+        QCOMPARE(lido("tabela.csv"), QByteArray("\xEF\xBB\xBF" "Coluna,Tipo,Aceita nulo\r\nid,INTEGER,Sim\r\nnome,TEXT,Sim\r\n"));
+        cena.exportar("acaoExportarSchemaBanco_csv", cena.dir.filePath(QStringLiteral("banco.csv")));
+        QVERIFY2(lido("banco.csv").contains("zeta,nome,TEXT,Sim\r\n") && lido("banco.csv").contains("alfa,id,INTEGER,Sim\r\n"),
+                 lido("banco.csv").constData());
+
+        cena.achar<QPlainTextEdit>("caixaTermosAvancada")->setPlainText(QStringLiteral("yb"));
+        cena.achar<QAction>("acaoExecutarTermos")->trigger();
+        QTRY_VERIFY(cena.achar<QPushButton>("botaoSalvarTermos")->isEnabled());
+        QVERIFY2(cena.achar<QLabel>("resumoPesquisaAvancada")->text().endsWith(QStringLiteral("(Exato)")),
+                 qPrintable(cena.achar<QLabel>("resumoPesquisaAvancada")->text()));
+        QCOMPARE(cena.achar<QPushButton>("botaoExportarTermosCsv")->menu()->actions().size(), 4);
+        const QString relatorio = cena.dir.filePath(QStringLiteral("relatorio.sqlite"));
+        cena.exportar("acaoExportarTermos_sqlite", relatorio);
+        mdb2sql::CatalogoSqlite lidoDeVolta;
+        QVERIFY(lidoDeVolta.abrir(relatorio));
+        QCOMPARE(lidoDeVolta.executarSqlSomenteLeitura(QStringLiteral("SELECT nome FROM zeta"), 5)->linhas.size(), 1);
+        QTemporaryDir pasta;
+        cena.exportar("acaoExportarTermos_csv", pasta.path());
+        QCOMPARE(mdb2sql::testes::lerArquivo(pasta.filePath(QStringLiteral("zeta.csv"))), QByteArray("\xEF\xBB\xBFid,nome\r\n2,yb\r\n"));
+    }
+
+    // Templates: an empty box gets the query, one with text gets it after it; of two queries, the result of the last one.
+    void modelosDoSql() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        QTRY_VERIFY(cena.achar<QTableView>("gradeSchema")->model()->rowCount() == 2);
+        QMenu* menu = cena.achar<QPushButton>("botaoModelos")->menu();
+        auto* editor = cena.achar<QPlainTextEdit>("editorSql");
+        const auto usar = [menu](int qual) {
+            emit menu->aboutToShow();
+            menu->actions().at(qual)->trigger();
+        };
+        usar(0);
+        QCOMPARE(menu->actions().size(), 7);
+        QCOMPARE(editor->toPlainText(), QStringLiteral("SELECT * FROM \"zeta\" LIMIT 100;"));
+        editor->setPlainText(QStringLiteral("SELECT 1 -- um\n "));
+        usar(5);
+        QCOMPARE(editor->toPlainText(),
+                 QStringLiteral("SELECT 1 -- um\n;\n\nSELECT DISTINCT \"id\" FROM \"zeta\" ORDER BY \"id\" LIMIT 100;"));
+        cena.achar<QPushButton>("botaoExecutarSql")->click();
+        const auto* resultado = cena.achar<QTableView>("gradeSql")->model();
+        QTRY_COMPARE(resultado->rowCount(), 2);
+        editor->setPlainText(QStringLiteral("DROP TABLE zeta; SELECT 1"));
+        cena.achar<QPushButton>("botaoExecutarSql")->click();
+        QCOMPARE(resultado->rowCount(), 0); // refused, though the last one only reads
+        QVERIFY(cena.achar<QLabel>("mensagemStatus")->text().contains(QStringLiteral("somente leitura")));
     }
 
     void nomesAcessiveisEmTodosOsControlesPrincipais() {
@@ -701,8 +886,8 @@ private slots:
         JanelaAberta cena;
         cena.abrir(QStringLiteral("zeta"));
         auto* cabecalho = cena.janela.findChild<QTableView*>(QStringLiteral("gradeDados"))->horizontalHeader();
-        emit cabecalho->sectionClicked(1);
-        emit cabecalho->sectionClicked(1);
+        emit cabecalho->sectionClicked(2);
+        emit cabecalho->sectionClicked(2);
         QTRY_COMPARE(cena.primeiroNome(), QStringLiteral("yb"));
         cena.janela.findChild<QLineEdit*>(QStringLiteral("buscaDados"))->setText(QStringLiteral("y"));
         QTest::qWait(400);
@@ -710,7 +895,7 @@ private slots:
         QTRY_VERIFY(!cena.trabalhando());
         QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2 encontradas"));
         QTRY_COMPARE(cena.primeiroNome(), QStringLiteral("yb"));
-        QCOMPARE(cabecalho->sortIndicatorSection(), 1);
+        QCOMPARE(cabecalho->sortIndicatorSection(), 2);
         QCOMPARE(cena.lista()->currentIndex().data().toString(), QStringLiteral("zeta"));
         QCOMPARE(cena.janela.findChild<QLineEdit*>(QStringLiteral("buscaDados"))->text(), QStringLiteral("y"));
     }
@@ -721,7 +906,7 @@ private slots:
         cena.abrir(QStringLiteral("zeta"));
         auto* cabecalho = cena.janela.findChild<QTableView*>(QStringLiteral("gradeDados"))->horizontalHeader();
         for (const char* primeiro : {"ya", "yb", "ya"}) {
-            emit cabecalho->sectionClicked(1);
+            emit cabecalho->sectionClicked(2);
             QTRY_COMPARE(cena.primeiroNome(), QString::fromLatin1(primeiro));
         }
         QTRY_VERIFY(!cabecalho->isSortIndicatorShown());

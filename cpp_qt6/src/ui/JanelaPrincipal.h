@@ -10,10 +10,13 @@
 #include <QPointer>
 
 #include <chrono>
+#include <functional>
+#include <initializer_list>
 #include <optional>
 
 class QAction;
 class QActionGroup;
+class QCheckBox;
 class QCloseEvent;
 class QComboBox;
 class QDialog;
@@ -21,11 +24,13 @@ class QDragEnterEvent;
 class QDropEvent;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QMenu;
 class QModelIndex;
 class QPlainTextEdit;
 class QPushButton;
 class QSortFilterProxyModel;
+class QStackedWidget;
 class QTabWidget;
 class QTableView;
 class QTimer;
@@ -36,6 +41,7 @@ class QWidget;
 
 namespace mdb2sql {
 
+    class CaixaAndamento;
     class ColunasDaGrade;
     class ListaTabelas;
     class PainelLog;
@@ -64,6 +70,8 @@ namespace mdb2sql {
     private:
         void montarMenus();
         void montarMenuConfiguracoes();
+        void montarMenuExportar();
+        void montarMenuMarcas(QMenu* menuEditar);
         void marcarConfiguracoes();
         void usarModo(tema::Modo modo);
         void aplicarPreferencias(const PreferenciasGerais& novas);
@@ -72,13 +80,15 @@ namespace mdb2sql {
         void mostrarNulos();
         void contarOcultas(); // "2 hidden columns" in the status bar, of the grid on the screen
         [[nodiscard]] ColunasDaGrade* colunasDaAba() const;
-        void abrirMenuCopia(QTableView* grade, const QPoint& pos);
+        void abrirMenuCelula(QTableView* grade, const QPoint& pos);
         void alternarFavorita(const QString& tabela);
         void ajustarNomeMaisLongo();
         [[nodiscard]] int linhasPorPagina(const QTableView* grade) const;
         void ajustarPaginaAJanela();
         QWidget* criarPainelTabelas();
         QWidget* criarAbaDados();
+        QWidget* criarEscopo();
+        QWidget* criarListaDeAchadas();
         QWidget* criarAbaSchema();
         QWidget* criarAbaSql();
         void conectarSinais();
@@ -95,26 +105,55 @@ namespace mdb2sql {
         void registrarDescarte();
         void limparVista();
         bool salvarBanco(bool naUltimaPasta = false); // false: the save dialog was canceled
-        void exportarTabelaAtualCsv();
-        void exportarSqlAtualCsv();
+
+        // The search of the Data tab: the current table, or all of them with a list in the place of the grid.
+        [[nodiscard]] bool procurandoEmTodas() const;
+        [[nodiscard]] bool listaNaTela() const;
+        void definirEscopo(bool soTabelaAtual);
+        void mudarEscopo();
+        void procurar();
+        void limparAchadas();
+        void aoTabelasAchadas(const QList<EntradaCatalogo>& tabelas);
+        void abrirAchada(const QString& tabela);
+
+        // The marked rows of the Data tab, by table.
+        [[nodiscard]] bool soMarcadas() const;
+        void definirSoMarcadas(bool so);
+        void mostrarSoMarcadas(bool so); // the box and the menu, without loading the page
+        void aoMarcasMudarem();
+        void alternarMarcaAtual();
+        void desmarcarTodas();
+        void limparMarcas();
+
+        // File > Export; `extensao`: csv, xlsx, duckdb or sqlite.
+        QMenu* criarMenuDeFormatos(const char* titulo, const QString& nome, std::initializer_list<const char*> formatos,
+                                   const std::function<void(const QString&)>& exportar);
+        void exportarTabela(const QString& extensao);
+        void exportarMarcadas(const QString& extensao);
+        void exportarSql(const QString& extensao);
+        void exportarSchemaDaTabela(const QString& extensao);
+        void exportarSchemaDoBanco(const QString& extensao);
+        void exportarBuscaEmTodas();
+        void exportarRelatorioTermos(const QString& extensao, const QList<QPair<QString, PaginaDados>>& marcadas);
         void exportarBanco(const QString& formato, const QString& extensao);
         void exportarBancoPastaCsvMenu();
-        void exportarTermosTabela(const QString& tabela);
-        void exportarTermosCsv(const PaginaDados& pagina);
-        void exportarTermosMultiplasPaginas(const QList<QPair<QString, PaginaDados>>& abas);
         void atualizarAcoesSql();
+        void preencherModelosSql();
+        void inserirSql(const QString& sql);
         [[nodiscard]] bool obterSelecaoGradeAtiva(const ModeloPaginaTabela** modelo,
                                                   QModelIndex* indice) const;
         void copiarCelulaAtiva() const;   // the selected text of a box with the focus, else the cell
         void copiarCelulaDaGrade() const;
         void copiarLinhaAtiva(bool comCabecalho) const;
         void focarBuscaDados();
+        void filtrarPelaCelula();
         void limparFiltrosAtivos();
         void mostrarSobre();
         [[nodiscard]] QString pedirDestino(const QString& titulo, const QString& nomeSugerido,
                                            const QString& filtros, const QString& extPadrao = {},
                                            const QString& pasta = {});
-        [[nodiscard]] QString pedirDestinoTermos(const QString& tabela);
+        [[nodiscard]] QString pedirArquivo(const QString& titulo, const QString& nome, const QString& extensao);
+        [[nodiscard]] QString pedirPastaCsv(const QString& titulo, const QStringList& tabelas);
         void iniciarExportacao(const QString& destino, bool salvando = false);
         void concluirExportacao(const QString& destino, bool ok, const QString& erro);
         // Asks about the integers SQLite cannot hold; true = the save started again with the answer.
@@ -147,7 +186,7 @@ namespace mdb2sql {
         void aoCopiaSqliteSalva(const QString& destino, bool ok, const QString& erro);
 
         void aoCabecalhoClicado(int secao);
-        void abrirMenuCelula(const QPoint& pos);
+        void mostrarOrdem();
         void atualizarBarraFiltros();
         void atualizarControlesPaginacao();
         void atualizarDicaFiltro();
@@ -187,10 +226,13 @@ namespace mdb2sql {
         bool ordemDesc_ = false;
         qint64 deslocamentoAtual_ = 0;
         qint64 totalFiltradoAtual_ = 0;
-        int linhasPedidas_ = 0; // of the last page asked for (Fit to window: the ones that fitted then)
+        ConsultaPagina consultaPedida_; // the last page asked for
+        ConsultaPagina consultaNaTela_; // the one of the rows in the grid; no table: nothing there
         QTimer* timerAjuste_ = nullptr;
         QList<FiltroValor> filtrosAtivos_;
-        bool paginaFiltrada_ = false; // the page on the screen came from a search or a filter
+        QHash<QString, QSet<qint64>> marcas_;
+        std::optional<QList<EntradaCatalogo>> achadas_; // empty while the search in all the tables runs
+        QString termoAchado_;
 
         QLineEdit* caminho_ = nullptr;
         QPushButton* botaoAbrir_ = nullptr;
@@ -220,11 +262,18 @@ namespace mdb2sql {
         QTableView* gradeDados_ = nullptr;
         ModeloPaginaTabela* modeloDados_ = nullptr;
         QLabel* rodapeDados_ = nullptr;
+        QPushButton* botaoSoAtual_ = nullptr;
+        QPushButton* botaoTodas_ = nullptr;
+        QStackedWidget* pilhaDados_ = nullptr;
+        QListWidget* listaAchadas_ = nullptr;
+        QAction* voltarParaLista_ = nullptr;
+        QCheckBox* caixaSoMarcadas_ = nullptr;
 
         QTableView* gradeSchema_ = nullptr;
         ModeloPaginaTabela* modeloSchema_ = nullptr;
 
         QPlainTextEdit* editorSql_ = nullptr;
+        QPushButton* botaoModelos_ = nullptr;
         QPushButton* botaoExecutarSql_ = nullptr;
         QTableView* gradeSql_ = nullptr;
         ModeloPaginaTabela* modeloSql_ = nullptr;
@@ -240,12 +289,24 @@ namespace mdb2sql {
         QAction* acaoReabrir_ = nullptr;
         QAction* acaoFechar_ = nullptr;
         QAction* acaoSalvarSqlite_ = nullptr;
-        QAction* acaoExportarTabelaCsv_ = nullptr;
-        QAction* acaoExportarSqlCsv_ = nullptr;
+        QMenu* menuExportarTabela_ = nullptr;
+        QMenu* menuExportarMarcadas_ = nullptr;
+        QMenu* menuExportarSchemaTabela_ = nullptr;
+        QMenu* menuExportarSchemaBanco_ = nullptr;
+        QMenu* menuExportarSql_ = nullptr;
+        QMenu* menuExportarTermos_ = nullptr;
+        QAction* acaoExportarBusca_ = nullptr;
         QAction* acaoExportarBancoXlsx_ = nullptr;
         QAction* acaoExportarBancoDuckDb_ = nullptr;
         QAction* acaoExportarPastaCsv_ = nullptr;
+        QAction* acaoFiltrarValor_ = nullptr;
         QAction* acaoLimparFiltros_ = nullptr;
+        QAction* acaoMarcar_ = nullptr;
+        QAction* acaoDesmarcarTodas_ = nullptr;
+        QAction* acaoSoMarcadas_ = nullptr;
+        QAction* acaoEscopoAtual_ = nullptr;
+        QAction* acaoEscopoTodas_ = nullptr;
+        QAction* acaoModelos_ = nullptr;
         QAction* acaoExecutarSql_ = nullptr;
         QAction* acaoExecutarTermos_ = nullptr;
         QAction* acaoToggleLog_ = nullptr;
@@ -259,6 +320,7 @@ namespace mdb2sql {
         QAction* acaoFavoritar_ = nullptr;
         QAction* acaoColunas_ = nullptr;
         QPointer<QDialog> dialogoSobre_;
+        QPointer<CaixaAndamento> andamento_; // of the save or export that runs
     };
 
 } // namespace mdb2sql

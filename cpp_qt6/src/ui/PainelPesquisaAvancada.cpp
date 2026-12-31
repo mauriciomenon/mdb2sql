@@ -693,9 +693,11 @@ namespace mdb2sql {
         connect(botaoPreferencias, &QPushButton::clicked, this, &PainelPesquisaAvancada::abrirPreferencias);
         botaoExportarCsv_ = botaoDaBarra("button.export", QStringLiteral("botaoExportarTermosCsv"));
         botaoCopiarDados_ = botaoDaBarra("terms.copy_rows", QStringLiteral("botaoCopiarTermos"));
+        botaoSalvar_ = botaoDaBarra("button.save", QStringLiteral("botaoSalvarTermos"));
+        botaoSalvar_->setProperty("destaque", true);
         auto* mola = new QWidget;
         mola->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        for (QWidget* item : std::initializer_list<QWidget*>{botaoPreferencias, mola, botaoExportarCsv_, botaoCopiarDados_}) {
+        for (QWidget* item : std::initializer_list<QWidget*>{botaoPreferencias, mola, botaoExportarCsv_, botaoCopiarDados_, botaoSalvar_}) {
             barraResultado->addWidget(item);
         }
 
@@ -841,8 +843,7 @@ namespace mdb2sql {
                 &PainelPesquisaAvancada::desmarcarTodas);
         connect(botaoCopiarDados_, &QPushButton::clicked, this,
                 &PainelPesquisaAvancada::copiarDadosResultado);
-        connect(botaoExportarCsv_, &QPushButton::clicked, this,
-                &PainelPesquisaAvancada::solicitarExportacaoCsv);
+        connect(botaoSalvar_, &QPushButton::clicked, this, [this] { pedirRelatorio(QStringLiteral("xlsx")); }); // straight to Excel
 
         mostrarTitulos();
         atualizarContagemTermos();
@@ -978,7 +979,9 @@ namespace mdb2sql {
         const bool temPaginaVisivel = !modeloResultado_->pagina().colunas.isEmpty() &&
                                       !modeloResultado_->pagina().linhas.isEmpty();
         botaoCopiarDados_->setEnabled(temPaginaVisivel);
-        botaoExportarCsv_->setEnabled(temPaginaVisivel || temMarcas);
+        const bool temRelatorio = !ultimoResultado_.tabelas.isEmpty();
+        botaoExportarCsv_->setEnabled(temRelatorio);
+        botaoSalvar_->setEnabled(temRelatorio);
     }
 
     void PainelPesquisaAvancada::definirBancoAberto(bool aberto) {
@@ -1234,14 +1237,17 @@ namespace mdb2sql {
             linhas += hit.linhasEncontradas;
             cortado = cortado || hit.truncado;
         }
-        const bool contem = !etapasAtivas_.isEmpty() && etapasAtivas_.last().opcoes.contem;
         QString texto = t("terms.summary")
                             .arg(tn("terms.found", buscados).arg(formatarNumeroMilhar(achados), formatarNumeroMilhar(buscados)),
                                  tq("terms.rows", linhas), tq("terms.tables", resultado.tabelas.size()));
-        if (etapasAtivas_.size() > 1) {
-            texto += QLatin1Char(' ') + t("terms.steps_count").arg(etapasAtivas_.size());
+        if (!tabelaRestritaAtiva_.isEmpty()) { // where it searched: a term never looks absent from the whole file
+            texto = t("terms.summary_only").arg(texto, tabelaRestritaAtiva_);
         }
-        texto = t("terms.summary_mode").arg(texto, t(contem ? "terms.contains" : "terms.whole"));
+        QStringList modos; // of each step: "Exato → Contém"
+        for (const EtapaPesquisaTermos& etapa : etapasAtivas_) {
+            modos.append(t(etapa.opcoes.contem ? "terms.contains" : "terms.whole"));
+        }
+        texto = t("terms.summary_mode").arg(texto, modos.join(QStringLiteral(" \u2192 ")));
         if (cortado) {
             texto += QLatin1Char(' ') + t("terms.limit").arg(formatarNumeroMilhar(kLimiteLinhasTermosPadrao));
         }
@@ -1503,46 +1509,38 @@ namespace mdb2sql {
         QApplication::clipboard()->setText(temp.paginaComoTsv(true));
     }
 
-    void PainelPesquisaAvancada::solicitarExportacaoCsv() {
-        const ResultadoTabelaTermos* hit = tabelaResultadoAtual();
-        if (!hit && !temLinhasMarcadas()) {
-            return;
-        }
-        if (temLinhasMarcadas()) {
-            const QList<QPair<QString, PaginaDados>> todasMarcadas = paginasMarcadasTodas();
-            const int totalMarc = totalLinhasMarcadas();
-            const auto emitirMarcadas = [&]() {
-                if (todasMarcadas.size() == 1) {
-                    emit exportacaoCsvSolicitada(todasMarcadas.first().second);
-                } else if (todasMarcadas.size() > 1) {
-                    emit exportacaoMultiplasPaginasSolicitada(todasMarcadas);
-                }
-            };
-            if (checkSoMarcadas_->isChecked() && !todasMarcadas.isEmpty()) {
-                emitirMarcadas();
+    void PainelPesquisaAvancada::pedirRelatorio(const QString& extensao) {
+        QList<QPair<QString, PaginaDados>> marcadas = paginasMarcadasTodas();
+        if (!marcadas.isEmpty() && !checkSoMarcadas_->isChecked()) { // "Only marked" already says which ones
+            const int total = totalLinhasMarcadas();
+            const QString rotulo = marcadas.size() > 1
+                                       ? t("terms.marked_tables").arg(formatarNumeroMilhar(total)).arg(marcadas.size())
+                                       : tq("terms.marked_rows", total);
+            switch (perguntarEscopoMarcadas(t("export.title"), rotulo, "terms.ask_export", total)) {
+            case EscolhaMarcadas::Cancelar:
                 return;
-            }
-            const QString rotuloMarcadas =
-                todasMarcadas.size() > 1
-                    ? t("terms.marked_tables").arg(formatarNumeroMilhar(totalMarc)).arg(todasMarcadas.size())
-                    : tq("terms.marked_rows", totalMarc);
-            const EscolhaMarcadas esc =
-                perguntarEscopoMarcadas(t("export.title"), rotuloMarcadas, "terms.ask_export", totalMarc);
-            if (esc == EscolhaMarcadas::Cancelar) {
-                return;
-            }
-            if (esc == EscolhaMarcadas::SomenteMarcadas) {
-                emitirMarcadas();
-                return;
+            case EscolhaMarcadas::ResultadoCompleto:
+                marcadas.clear();
+                break;
+            case EscolhaMarcadas::SomenteMarcadas:
+                break;
             }
         }
-        if (hit && !hit->pagina.colunas.isEmpty()) {
-            if (hit->truncado) {
-                emit exportacaoTabelaSolicitada(hit->tabela); // the grid holds only the first rows
-            } else {
-                emit exportacaoCsvSolicitada(hit->pagina);
-            }
+        if (!ultimoResultado_.tabelas.isEmpty()) {
+            emit relatorioSolicitado(extensao, marcadas);
         }
+    }
+
+    QStringList PainelPesquisaAvancada::tabelasEncontradas() const {
+        QStringList nomes;
+        for (const ResultadoTabelaTermos& hit : ultimoResultado_.tabelas) {
+            nomes.append(hit.tabela);
+        }
+        return nomes;
+    }
+
+    void PainelPesquisaAvancada::definirMenuExportar(QMenu* menu) {
+        botaoExportarCsv_->setMenu(menu);
     }
 
     EditorTermosComEtapas* PainelPesquisaAvancada::editorTermos() const {

@@ -5,6 +5,8 @@
 #include <QList>
 #include <QSet>
 
+#include <utility>
+
 namespace mdb2sql {
 
     namespace {
@@ -13,6 +15,7 @@ namespace mdb2sql {
             QString texto;
             bool simbolo = false;
             bool citado = false;
+            qsizetype posicao = 0; // of the symbols, in the text
         };
 
         void definirMotivo(QString* motivo, const QString& texto) {
@@ -202,7 +205,7 @@ namespace mdb2sql {
                 } else if (ehIdentChar(c)) {
                     consumirIdentificador(sql, i, tokens);
                 } else {
-                    tokens.append({QString(c), true});
+                    tokens.append({QString(c), true, false, i});
                     ++i;
                 }
             }
@@ -506,6 +509,30 @@ namespace mdb2sql {
             }
         }
         return validarTokensLeitura(tokens, 0, dialeto, motivo);
+    }
+
+    QStringList separarInstrucoes(const QString& sql) {
+        QList<TokenSql> tokens;
+        if (!tokenizarSql(sql, tokens, nullptr)) {
+            return {sql};
+        }
+        QStringList instrucoes;
+        qsizetype inicio = 0;
+        bool vazia = true;
+        for (const TokenSql& tok : std::as_const(tokens)) {
+            if (!tok.simbolo || tok.texto != QStringLiteral(";")) {
+                vazia = false;
+                continue;
+            }
+            if (!std::exchange(vazia, true)) {
+                instrucoes.append(sql.sliced(inicio, tok.posicao - inicio).trimmed());
+            }
+            inicio = tok.posicao + 1;
+        }
+        if (!vazia) {
+            instrucoes.append(sql.sliced(inicio).trimmed());
+        }
+        return instrucoes;
     }
 
 } // namespace mdb2sql

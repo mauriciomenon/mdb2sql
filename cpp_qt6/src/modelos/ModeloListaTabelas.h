@@ -47,6 +47,7 @@ namespace mdb2sql {
         [[nodiscard]] bool ehFavorita(const QString& nome) const { return favoritas_.contains(nome); }
 
         [[nodiscard]] const QList<EntradaCatalogo>& entradas() const;
+        [[nodiscard]] QStringList nomes() const;
         [[nodiscard]] const EntradaCatalogo* entradaPorNome(const QString& nome) const;
 
         [[nodiscard]] int rowCount(const QModelIndex& parent = QModelIndex()) const override;

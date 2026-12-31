@@ -139,6 +139,15 @@ namespace mdb2sql {
         return entradas_;
     }
 
+    QStringList ModeloListaTabelas::nomes() const {
+        QStringList todos;
+        todos.reserve(entradas_.size());
+        for (const EntradaCatalogo& entrada : entradas_) {
+            todos.append(entrada.nome);
+        }
+        return todos;
+    }
+
     const EntradaCatalogo* ModeloListaTabelas::entradaPorNome(const QString& nome) const {
         const auto it = indicePorNome_.constFind(nome);
         if (it == indicePorNome_.cend()) {

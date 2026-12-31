@@ -118,6 +118,9 @@ namespace mdb2sql {
         if (novas.linhas != antes.linhas) {
             seletorLinhas_->setCurrentIndex(seletorLinhas_->findData(novas.linhas));
         }
+        if (novas.soTabelaAtual != antes.soTabelaAtual) {
+            definirEscopo(novas.soTabelaAtual);
+        }
         mostrarNulos();
         if (novas.lingua != antes.lingua) {
             carregarTextosDoQt();

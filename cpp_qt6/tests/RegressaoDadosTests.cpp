@@ -1,5 +1,6 @@
 // Data-safety regressions: values, types and rows must never change, vanish or be swallowed silently.
 #include "dominio/Idioma.h"
+#include "dominio/ModelosSql.h"
 #include "infra/CatalogoDuckDb.h"
 #include "infra/CatalogoSqlite.h"
 #include "infra/DuckDbApi.h"
@@ -76,6 +77,37 @@ private slots:
         QString erro;
         QVERIFY2(mdb2sql::exportarBancoPastaCsv(motor, pasta, QLatin1Char(','), true, {}, {}, &erro), qPrintable(erro));
         QCOMPARE(QDir(pasta).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden), QStringList{QStringLiteral("t.csv")});
+    }
+
+    // The seven templates run in both engines, with a table and a column whose names need quotes.
+    void modelosDeSqlRodamNosDoisMotores() {
+        const QStringList comandos = {QStringLiteral("CREATE TABLE \"a %1\" (\"c \"\"x\"\"\" INTEGER)"),
+                                      QStringLiteral("INSERT INTO \"a %1\" VALUES (7), (7), (NULL)")};
+        const QString sqlite = dir_->filePath(QStringLiteral("modelos.sqlite"));
+        const QString duck = dir_->filePath(QStringLiteral("modelos.duckdb"));
+        criarBancoSql(sqlite, comandos);
+        criarBancoDuck(duck, comandos.join(QStringLiteral("; ")));
+        CatalogoSqlite motorSqlite;
+        mdb2sql::CatalogoDuckDb motorDuck;
+        QVERIFY(motorSqlite.abrir(sqlite) && motorDuck.abrir(duck));
+        const QList<qsizetype> linhas = {3, 0, 3, 2, 1, 2, 1};
+        for (IMotorBanco* motor : {static_cast<IMotorBanco*>(&motorSqlite), static_cast<IMotorBanco*>(&motorDuck)}) {
+            const auto dialeto = motor == &motorDuck ? mdb2sql::DialetoSql::DuckDb : mdb2sql::DialetoSql::Sqlite;
+            const auto modelos = mdb2sql::modelosSql(QStringLiteral("a %1"), QStringLiteral("c \"x\""), dialeto);
+            QCOMPARE(modelos.size(), linhas.size());
+            for (qsizetype i = 0; i < modelos.size(); ++i) {
+                const auto pagina = motor->executarSqlSomenteLeitura(modelos.at(i).sql, 100);
+                QVERIFY2(pagina, qPrintable(modelos.at(i).sql + QStringLiteral(" | ") + motor->erro()));
+                QCOMPARE(pagina->linhas.size(), linhas.at(i));
+            }
+        }
+    }
+
+    void instrucoesSeparadasSoPeloPontoEVirgulaDeFora() {
+        QCOMPARE(mdb2sql::separarInstrucoes(QStringLiteral("SELECT ';' AS \"a;b\" -- c;d\n; /* ; */ ;\nSELECT 2 ; -- fim")),
+                 (QStringList{QStringLiteral("SELECT ';' AS \"a;b\" -- c;d"), QStringLiteral("SELECT 2")}));
+        QCOMPARE(mdb2sql::separarInstrucoes(QStringLiteral("SELECT 'aberto; SELECT 2")),
+                 QStringList{QStringLiteral("SELECT 'aberto; SELECT 2")});
     }
 
     // The marked rows stay on top of every page, whatever the search, once each and in the order of the table; also in a

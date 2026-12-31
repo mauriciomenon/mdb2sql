@@ -56,8 +56,8 @@ namespace mdb2sql {
         rotuloOcultas_->setVisible(ocultas > 0);
     }
 
-    // Right click in the grids that only copy: Schema, SQL and Advanced Search.
-    void JanelaPrincipal::abrirMenuCopia(QTableView* grade, const QPoint& pos) {
+    // Right click in a cell of any grid: the copies; in the Data tab, also the filter by the value and the mark of the row.
+    void JanelaPrincipal::abrirMenuCelula(QTableView* grade, const QPoint& pos) {
         const QModelIndex celula = grade->indexAt(pos);
         if (!celula.isValid()) {
             return;
@@ -65,9 +65,17 @@ namespace mdb2sql {
         grade->setCurrentIndex(celula);
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
+        if (grade == gradeDados_) {
+            menu->addAction(acaoFiltrarValor_);
+            menu->addSeparator();
+        }
         menu->addAction(t("action.copy_value"), this, &JanelaPrincipal::copiarCelulaDaGrade);
         menu->addAction(t("action.copy_row"), this, [this] { copiarLinhaAtiva(false); });
         menu->addAction(t("action.copy_row_header"), this, [this] { copiarLinhaAtiva(true); });
+        if (grade == gradeDados_) {
+            menu->addSeparator();
+            menu->addAction(acaoMarcar_);
+        }
         menu->popup(grade->viewport()->mapToGlobal(pos));
     }
 

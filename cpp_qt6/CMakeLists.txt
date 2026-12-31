@@ -63,6 +63,8 @@ add_library(
   src/dominio/Formatacao.cpp
   src/dominio/Idioma.h
   src/dominio/Idioma.cpp
+  src/dominio/ModelosSql.h
+  src/dominio/ModelosSql.cpp
   src/dominio/ValidadorSql.h
   src/dominio/ValidadorSql.cpp)
 target_include_directories(mdb2sql_dominio PUBLIC src)
@@ -140,6 +142,7 @@ set(MDB2SQL_UI_PESQUISA
 set(MDB2SQL_UI_JANELA
     ${MDB2SQL_UI_PESQUISA}
     src/ui/BotaoAngulo.h
+    src/ui/CaixaAndamento.h
     src/ui/DicaTexto.h
     src/ui/Grades.h
     src/ui/ListaTabelas.h
@@ -148,9 +151,12 @@ set(MDB2SQL_UI_JANELA
     src/ui/PainelLog.cpp
     src/ui/JanelaPrincipal.h
     src/ui/JanelaPrincipal.cpp
+    src/ui/JanelaBusca.cpp
     src/ui/JanelaDados.cpp
     src/ui/JanelaExportacao.cpp
+    src/ui/JanelaExportar.cpp
     src/ui/JanelaGrades.cpp
+    src/ui/JanelaMarcas.cpp
     src/ui/JanelaMenus.cpp
     src/ui/JanelaPreferencias.cpp
     src/ui/JanelaSql.cpp

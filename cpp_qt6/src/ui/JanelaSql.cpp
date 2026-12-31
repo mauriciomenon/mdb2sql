@@ -3,6 +3,7 @@
 #include "ui/JanelaPrincipal.h"
 
 #include "dominio/Formatacao.h"
+#include "dominio/ModelosSql.h"
 #include "ui/Colunas.h"
 #include "ui/Grades.h"
 #include "ui/PainelLog.h"
@@ -14,21 +15,18 @@
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QShortcut>
 #include <QTableView>
+#include <QTextCursor>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <utility>
 
 namespace mdb2sql {
-
-    namespace {
-
-
-    } // namespace
 
     QWidget* JanelaPrincipal::criarAbaSchema() {
         auto* aba = new QWidget;
@@ -73,6 +71,13 @@ namespace mdb2sql {
         botaoExecutarSql_->setMinimumWidth(tema::larguraBotaoComum());
         botaoExecutarSql_->setEnabled(false);
         rodapeSql_ = new RotuloElidido;
+        botaoModelos_ = comTexto(new QPushButton, "button.templates");
+        botaoModelos_->setObjectName(QStringLiteral("botaoModelos"));
+        botaoModelos_->setFixedHeight(tema::alturaControle);
+        botaoModelos_->setMinimumWidth(tema::larguraBotaoComum());
+        botaoModelos_->setMenu(new QMenu(botaoModelos_));
+        connect(botaoModelos_->menu(), &QMenu::aboutToShow, this, &JanelaPrincipal::preencherModelosSql);
+        barraSql->addWidget(botaoModelos_);
         barraSql->addWidget(botaoExecutarSql_);
         barraSql->addWidget(rodapeSql_, 1);
 
@@ -102,6 +107,7 @@ namespace mdb2sql {
                                              const QList<ColunaEsquema>& colunas) {
         esquemaAtual_ = colunas;
         mostrarEsquema();
+        atualizarAcoesExportacao();
     }
 
     void JanelaPrincipal::mostrarEsquema() {
@@ -136,17 +142,71 @@ namespace mdb2sql {
     void JanelaPrincipal::aoErroEsquema(const QString& /*tabela*/, const QString& mensagem) {
         esquemaAtual_.clear();
         mostrarEsquema();
+        atualizarAcoesExportacao();
         mensagemStatus_->setText(t("status.table_error").arg(mensagem));
     }
 
+    namespace {
+
+        DialetoSql dialetoDe(const QString& motor, bool convertido) {
+            return motor == u"DuckDB" && !convertido ? DialetoSql::DuckDb : DialetoSql::Sqlite;
+        }
+
+    } // namespace
+
+    // With the table on the screen and its first column, made each time the menu opens.
+    void JanelaPrincipal::preencherModelosSql() {
+        const QString coluna = esquemaAtual_.isEmpty() ? QString() : esquemaAtual_.constFirst().nome;
+        QMenu* menu = botaoModelos_->menu();
+        menu->clear();
+        for (const ModeloSql& modelo : modelosSql(tabelaAtual_, coluna, dialetoDe(motorAtual_, motorConverteu_))) {
+            menu->addAction(t(modelo.rotulo), this, [this, sql = modelo.sql] { inserirSql(sql); });
+        }
+    }
+
+    // An empty box gets the query; one with text gets it at the end, in a new paragraph. Nothing is erased (Ctrl+Z undoes)
+    // and nothing runs.
+    void JanelaPrincipal::inserirSql(const QString& sql) {
+        QTextCursor cursor(editorSql_->document());
+        const QString texto = editorSql_->toPlainText();
+        QString mantido = texto;
+        while (!mantido.isEmpty() && mantido.back().isSpace()) {
+            mantido.chop(1);
+        }
+        if (mantido.isEmpty()) {
+            cursor.select(QTextCursor::Document);
+            cursor.insertText(sql);
+        } else {
+            cursor.movePosition(QTextCursor::End);
+            cursor.movePosition(QTextCursor::Left, QTextCursor::KeepAnchor, static_cast<int>(texto.size() - mantido.size()));
+            // After a "--" the ";" goes to the next line: on the same one it would be part of the comment.
+            const bool comentario = mantido.section(QLatin1Char('\n'), -1).contains(QStringLiteral("--"));
+            const QString fim = comentario                                ? QStringLiteral("\n;")
+                                : mantido.endsWith(QLatin1Char(';')) ? QString()
+                                                                          : QStringLiteral(";");
+            cursor.insertText(fim + QStringLiteral("\n\n") + sql);
+        }
+        editorSql_->setTextCursor(cursor);
+        editorSql_->setFocus();
+    }
+
+    // Of several queries, the result of the last one. All of them only read, so the ones before it are checked, not run.
     void JanelaPrincipal::executarConsultaSql() {
         const QString sql = editorSql_->toPlainText().trimmed();
         if (caminhoAtual_.isEmpty() || sql.isEmpty()) {
             return;
         }
-        sqlEmExecucao_ = sql;
+        const QStringList instrucoes = separarInstrucoes(sql);
+        for (qsizetype i = 0; i + 1 < instrucoes.size(); ++i) {
+            QString motivo;
+            if (!ehConsultaSomenteLeitura(instrucoes.at(i), &motivo, dialetoDe(motorAtual_, motorConverteu_))) {
+                aoErroSql(motivo);
+                return;
+            }
+        }
+        sqlEmExecucao_ = instrucoes.isEmpty() ? sql : instrucoes.constLast();
         rodapeSql_->setText(t("status.sql_running"));
-        controlador_.executarSql(sql, linhasPorPagina(gradeSql_)); // Rows is also for the result, as in the other versions
+        controlador_.executarSql(sqlEmExecucao_, linhasPorPagina(gradeSql_)); // Rows is also for the result, as in the other versions
     }
 
     void JanelaPrincipal::aoSqlExecutado(const PaginaDados& pagina, qint64 duracaoMs) {

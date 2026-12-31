@@ -13,16 +13,16 @@
 #include "ui/Textos.h"
 
 #include <QAction>
-#include <QApplication>
-#include <QClipboard>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMenu>
+#include <QListWidget>
 #include <QPushButton>
+#include <QStackedWidget>
 #include <QTabWidget>
 #include <QTableView>
 #include <QTimer>
@@ -39,6 +39,7 @@ namespace mdb2sql {
 
         constexpr std::chrono::milliseconds atrasoBusca{200};
         constexpr std::chrono::milliseconds atrasoAjuste{150};
+        constexpr int sobraDaBusca = 40; // the sides of the search box and its clear button
 
     } // namespace
 
@@ -55,10 +56,10 @@ namespace mdb2sql {
         buscaDados_->setObjectName(QStringLiteral("buscaDados"));
         comNome(buscaDados_, "search.placeholder");
         buscaDados_->setClearButtonEnabled(true);
-        buscaDados_->setMinimumWidth(tema::larguraMinBuscaDados);
         buscaDados_->setFixedHeight(tema::alturaBuscaDados);
         buscaDados_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         comDica(buscaDados_, "tip.search");
+        QWidget* escopo = criarEscopo();
         atualizarDicaBusca();
 
         timerBusca_ = new QTimer(this);
@@ -90,6 +91,7 @@ namespace mdb2sql {
         botaoColunas_->setFixedHeight(tema::alturaControle);
 
         controles->addWidget(buscaDados_);
+        controles->addWidget(escopo);
         controles->addWidget(grupoLinhas);
         controles->addWidget(botaoColunas_);
         layout->addLayout(controles);
@@ -104,6 +106,8 @@ namespace mdb2sql {
         layout->addWidget(barraFiltros_);
 
         modeloDados_ = new ModeloPaginaTabela(this);
+        modeloDados_->definirColunaMarcaHabilitada(true);
+        connect(modeloDados_, &ModeloPaginaTabela::marcasAlteradas, this, &JanelaPrincipal::aoMarcasMudarem);
         gradeDados_ = new tema::GradeDados;
         gradeDados_->setObjectName(QStringLiteral("gradeDados"));
         comNome(gradeDados_, "a11y.data");
@@ -115,14 +119,20 @@ namespace mdb2sql {
         gradeDados_->viewport()->installEventFilter(this);
         gradeDados_->horizontalHeader()->setSectionsClickable(true);
         gradeDados_->horizontalHeader()->setSortIndicatorShown(false);
-        gradeDados_->setContextMenuPolicy(Qt::CustomContextMenu);
+        pilhaDados_ = new QStackedWidget;
+        pilhaDados_->addWidget(gradeDados_);
+        pilhaDados_->addWidget(criarListaDeAchadas());
 
-        // Footer with row range on the left and compact ◀ ▶ pagination on the right (as Go/Rust/Python).
+        // Footer with row range on the left; "Only marked" and the compact ◀ ▶ pagination on the right (as Go/Rust/Python).
         auto* barraRodape = new QHBoxLayout;
         barraRodape->setContentsMargins(0, 0, 0, 0);
         barraRodape->setSpacing(tema::espacoMinimo);
         rodapeDados_ = new RotuloElidido;
         rodapeDados_->setObjectName(QStringLiteral("rodapeDados"));
+        caixaSoMarcadas_ = comTexto(new QCheckBox, "mark.only");
+        caixaSoMarcadas_->setObjectName(QStringLiteral("caixaSoMarcadas"));
+        caixaSoMarcadas_->hide();
+        connect(caixaSoMarcadas_, &QCheckBox::toggled, this, &JanelaPrincipal::definirSoMarcadas);
         const auto fonteSetas = QFont(QLatin1StringView(tema::fonteSetas));
         botaoAnterior_ = new QPushButton(QStringLiteral("\u25C0"));
         botaoAnterior_->setFont(fonteSetas);
@@ -137,12 +147,14 @@ namespace mdb2sql {
         comDica(botaoProxima_, "page.next");
         botaoProxima_->setFixedSize(tema::larguraBotaoPagina, tema::alturaBotaoPagina);
         barraRodape->addWidget(rodapeDados_, 1);
+        barraRodape->addWidget(caixaSoMarcadas_);
+        barraRodape->addSpacing(tema::espacoMinimo);
         barraRodape->addWidget(botaoAnterior_);
         barraRodape->addWidget(botaoProxima_);
 
         auto* gradeERodape = new QVBoxLayout;
         gradeERodape->setSpacing(tema::espacoMinimo);
-        gradeERodape->addWidget(gradeDados_, 1);
+        gradeERodape->addWidget(pilhaDados_, 1);
         gradeERodape->addLayout(barraRodape);
         layout->addLayout(gradeERodape, 1);
         return aba;
@@ -170,6 +182,8 @@ namespace mdb2sql {
         }
         restaurandoVista_ = false;
         tabelaAtual_ = nome;
+        voltarParaLista_->setVisible(false); // this table did not come from the list
+        mostrarSoMarcadas(false);            // it was of the table left behind
         atualizarDicaBusca();
         painelTermos_->definirTabelaAtual(tabelaAtual_);
         colunaOrdem_.clear();
@@ -200,7 +214,7 @@ namespace mdb2sql {
     // Fit to window, with the grid at another height: the page that has the first row on the screen.
     void JanelaPrincipal::ajustarPaginaAJanela() {
         const int linhas = linhasPorPagina(gradeDados_);
-        if (linhas != linhasPedidas_) {
+        if (linhas != consultaPedida_.limite) {
             deslocamentoAtual_ = deslocamentoAtual_ / linhas * linhas;
             solicitarPaginaAtual();
         }
@@ -211,10 +225,12 @@ namespace mdb2sql {
         req.tabela = tabelaAtual_;
         req.limite = linhasPorPagina(gradeDados_);
         req.deslocamento = deslocamentoAtual_;
-        req.busca = buscaDados_->text();
+        req.busca = procurandoEmTodas() ? QString() : buscaDados_->text(); // the one of the list does not narrow the grid
         req.colunaOrdem = colunaOrdem_;
         req.ordemDesc = ordemDesc_;
         req.filtros = filtrosAtivos_;
+        req.marcadas = marcas_.value(tabelaAtual_);
+        req.soMarcadas = soMarcadas();
         return req;
     }
 
@@ -222,41 +238,62 @@ namespace mdb2sql {
         if (tabelaAtual_.isEmpty()) {
             return;
         }
-        const ConsultaPagina consulta = montarConsultaAtual();
-        linhasPedidas_ = consulta.limite;
-        controlador_.carregarPagina(consulta);
+        consultaPedida_ = montarConsultaAtual();
+        controlador_.carregarPagina(consultaPedida_);
     }
 
     void JanelaPrincipal::aoPaginaCarregada(const PaginaDados& pagina) {
+        consultaNaTela_ = consultaPedida_; // only the answer of the last request gets here
         totalFiltradoAtual_ = pagina.totalFiltrado;
         deslocamentoAtual_ = pagina.deslocamento;
         restaurandoVista_ = false;
-        colunasDados_->trocarLinhas(std::exchange(tabelaNaGrade_, pagina.tabela) == pagina.tabela,
-                                    [this, &pagina] { modeloDados_->definirPagina(pagina); });
+        colunasDados_->trocarLinhas(std::exchange(tabelaNaGrade_, pagina.tabela) == pagina.tabela, [this, &pagina] {
+            modeloDados_->definirMarcas(marcas_.value(pagina.tabela));
+            modeloDados_->definirPagina(pagina);
+        });
+        mostrarOrdem();
+        atualizarControlesPaginacao();
+        atualizarRodapeDados();
+        atualizarAcoesExportacao();
+    }
+
+    void JanelaPrincipal::mostrarOrdem() {
         // By name: after F5 the column may be in another place.
-        const auto ordenada = static_cast<int>(pagina.colunas.indexOf(colunaOrdem_));
+        const auto ordenada = static_cast<int>(modeloDados_->pagina().colunas.indexOf(colunaOrdem_));
         QHeaderView* cabecalho = gradeDados_->horizontalHeader();
         cabecalho->setSortIndicatorShown(ordenada >= 0);
-        cabecalho->setSortIndicator(ordenada,
+        cabecalho->setSortIndicator(ordenada < 0 ? -1 : ordenada + 1, // after the column of the marks
                                     ordemDesc_ ? Qt::DescendingOrder : Qt::AscendingOrder);
-        atualizarControlesPaginacao();
-
-        paginaFiltrada_ = !filtrosAtivos_.isEmpty() || !buscaDados_->text().trimmed().isEmpty();
-        atualizarRodapeDados();
     }
 
     void JanelaPrincipal::atualizarDicaBusca() {
-        buscaDados_->setPlaceholderText(tabelaAtual_.isEmpty() ? t("search.placeholder")
-                                                               : t("search.placeholder_table").arg(tabelaAtual_));
+        const QString deTodas = t("search.placeholder_all");
+        const QString daAtual = t("search.placeholder");
+        buscaDados_->setPlaceholderText(botaoTodas_->isChecked() ? deTodas
+                                        : tabelaAtual_.isEmpty() ? daAtual
+                                                                 : t("search.placeholder_table").arg(tabelaAtual_));
+        // Never narrower than the two hints; the name of the table only shows when there is room.
+        const QFontMetrics metrica = buscaDados_->fontMetrics();
+        buscaDados_->setMinimumWidth(std::max({tema::larguraMinBuscaDados, metrica.horizontalAdvance(deTodas) + sobraDaBusca,
+                                               metrica.horizontalAdvance(daAtual) + sobraDaBusca}));
     }
 
     void JanelaPrincipal::atualizarRodapeDados() {
         const PaginaDados& pagina = modeloDados_->pagina();
+        const qint64 marcadas = marcas_.value(pagina.tabela).size();
+        caixaSoMarcadas_->setVisible(marcadas > 0 && !listaNaTela());
+        if (listaNaTela()) {
+            rodapeDados_->setText(achadas_ ? tn("status.found", achadas_->size()).arg(formatarNumeroMilhar(achadas_->size()), termoAchado_)
+                                           : t("status.found_running"));
+            return;
+        }
         if (pagina.tabela.isEmpty()) {
             return; // nothing open, or the message of an error
         }
-        const qint64 n = pagina.linhas.size();
-        gradeDados_->setProperty(tema::propAvisoVazio, t(paginaFiltrada_ ? "empty.no_match" : "empty.no_rows"));
+        const qint64 n = pagina.linhasDaConsulta;
+        const bool filtrada = !consultaNaTela_.soMarcadas &&
+                              (!consultaNaTela_.filtros.isEmpty() || !consultaNaTela_.busca.trimmed().isEmpty());
+        gradeDados_->setProperty(tema::propAvisoVazio, t(filtrada || consultaNaTela_.soMarcadas ? "empty.no_match" : "empty.no_rows"));
         gradeDados_->viewport()->update();
         QString texto;
         if (n == 0) {
@@ -271,8 +308,11 @@ namespace mdb2sql {
                              formatarNumeroMilhar(deslocamentoAtual_ + n),
                              formatarNumeroMilhar(totalFiltradoAtual_));
         }
-        if (paginaFiltrada_) {
+        if (filtrada) {
             texto += tn("page.found", totalFiltradoAtual_);
+        }
+        if (marcadas > 0) {
+            texto += tq("mark.count", marcadas);
         }
         rodapeDados_->setText(texto);
     }
@@ -288,18 +328,24 @@ namespace mdb2sql {
             return;
         }
         modeloDados_->limpar();
+        consultaNaTela_ = {};
         totalFiltradoAtual_ = 0;
         atualizarControlesPaginacao();
-        rodapeDados_->setText(t("status.table_failed").arg(tabela));
+        atualizarAcoesExportacao();
+        atualizarRodapeDados();
+        if (!listaNaTela()) {
+            rodapeDados_->setText(t("status.table_failed").arg(tabela));
+        }
         mensagemStatus_->setText(t("status.table_error").arg(mensagem));
     }
 
     void JanelaPrincipal::aoCabecalhoClicado(int secao) {
         const QStringList& cols = modeloDados_->pagina().colunas;
-        if (secao < 0 || secao >= static_cast<int>(cols.size())) {
+        if (secao < 1 || secao > static_cast<int>(cols.size())) {
+            mostrarOrdem(); // the column of the marks has no order
             return;
         }
-        const QString col = cols.at(secao);
+        const QString col = cols.at(secao - 1);
         // Ascending, descending and, on the third click, the order of the table.
         const bool mesma = colunaOrdem_ == col;
         colunaOrdem_ = mesma && ordemDesc_ ? QString() : col;
@@ -308,45 +354,25 @@ namespace mdb2sql {
         solicitarPaginaAtual();
     }
 
-    void JanelaPrincipal::abrirMenuCelula(const QPoint& pos) {
-        const QModelIndex idx = gradeDados_->indexAt(pos);
-        if (!idx.isValid()) {
+    // Column = value of the current cell, in place of another filter of the same column.
+    void JanelaPrincipal::filtrarPelaCelula() {
+        const QModelIndex celula = gradeDados_->currentIndex();
+        const PaginaDados& pagina = modeloDados_->pagina();
+        const int c = celula.column() - 1;                    // after the column of the marks
+        if (c < 0 || pagina.tabela != tabelaAtual_) { // another table is on its way
             return;
         }
-        const int r = idx.row();
-        const int c = idx.column();
-        const QStringList& cols = modeloDados_->pagina().colunas;
-        if (c < 0 || c >= static_cast<int>(cols.size())) {
-            return;
-        }
-        const QString coluna = cols.at(c);
-        const bool ehNulo = idx.data(ModeloPaginaTabela::EhNuloRole).toBool();
-        const QVariant valorBruto = idx.data(ModeloPaginaTabela::ValorBrutoRole);
-        const QString textoCelula = modeloDados_->textoCelulaBruto(r, c);
-        const QString textoLinha = modeloDados_->linhaComoTsv(r);
-        const QString tabela = tabelaAtual_; // the page may change while the menu is open
+        const QString coluna = pagina.colunas.at(c);
+        const QVariant valorBruto = celula.data(ModeloPaginaTabela::ValorBrutoRole);
+        const QString textoCelula = modeloDados_->textoCelulaBruto(celula.row(), c);
         // Only a text has quotes: ativo = true, valor = 1.50, nome = 'A1'.
-        const bool ehTexto = valorBruto.typeId() == QMetaType::QString && !modeloDados_->pagina().ehNumerica.value(c);
-        const QString rotulo = ehTexto ? QStringLiteral("'%1'").arg(textoCelula) : textoCelula;
-
-        QMenu menu(this);
-        QAction* acaoFiltrar = menu.addAction(t("action.filter_value"));
-        QAction* acaoCopiarCelula = menu.addAction(t("action.copy_value"));
-        QAction* acaoCopiarLinha = menu.addAction(t("action.copy_row"));
-
-        QAction* escolhida = menu.exec(gradeDados_->viewport()->mapToGlobal(pos));
-        if (escolhida == acaoFiltrar && tabela == tabelaAtual_) {
-            filtrosAtivos_.removeIf(
-                [&coluna](const FiltroValor& f) { return f.coluna == coluna; });
-            filtrosAtivos_.append({coluna, valorBruto, rotulo, ehNulo});
-            deslocamentoAtual_ = 0;
-            atualizarBarraFiltros();
-            solicitarPaginaAtual();
-        } else if (escolhida == acaoCopiarCelula) {
-            QApplication::clipboard()->setText(textoCelula);
-        } else if (escolhida == acaoCopiarLinha) {
-            QApplication::clipboard()->setText(textoLinha);
-        }
+        const bool ehTexto = valorBruto.typeId() == QMetaType::QString && !pagina.ehNumerica.value(c);
+        filtrosAtivos_.removeIf([&coluna](const FiltroValor& f) { return f.coluna == coluna; });
+        filtrosAtivos_.append({coluna, valorBruto, ehTexto ? QStringLiteral("'%1'").arg(textoCelula) : textoCelula,
+                               celula.data(ModeloPaginaTabela::EhNuloRole).toBool()});
+        deslocamentoAtual_ = 0;
+        atualizarBarraFiltros();
+        solicitarPaginaAtual();
     }
 
     void JanelaPrincipal::atualizarBarraFiltros() {
@@ -388,9 +414,10 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::atualizarControlesPaginacao() {
-        botaoAnterior_->setEnabled(!tabelaAtual_.isEmpty() && deslocamentoAtual_ > 0);
-        botaoProxima_->setEnabled(!tabelaAtual_.isEmpty() &&
-                                  deslocamentoAtual_ + modeloDados_->rowCount() < totalFiltradoAtual_);
+        const bool paginas = !tabelaAtual_.isEmpty() && !listaNaTela() && !consultaNaTela_.soMarcadas;
+        botaoAnterior_->setEnabled(paginas && deslocamentoAtual_ > 0);
+        botaoProxima_->setEnabled(paginas &&
+                                  deslocamentoAtual_ + modeloDados_->pagina().linhasDaConsulta < totalFiltradoAtual_);
     }
 
 } // namespace mdb2sql

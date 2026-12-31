@@ -22,6 +22,7 @@ class QFocusEvent;
 class QKeyEvent;
 class QLabel;
 class QListWidget;
+class QMenu;
 class QMouseEvent;
 class QPaintEvent;
 class QPushButton;
@@ -132,6 +133,10 @@ namespace mdb2sql {
         [[nodiscard]] QSet<qint64> marcasDaTabela(const QString& tabela) const;
         [[nodiscard]] PaginaDados paginaMarcadasPreferencial() const;
         [[nodiscard]] QList<QPair<QString, PaginaDados>> paginasMarcadasTodas() const;
+        [[nodiscard]] QStringList tabelasEncontradas() const;
+        // The report with every table of the result; with marked rows, first asks between all the rows and them.
+        void pedirRelatorio(const QString& extensao);
+        void definirMenuExportar(QMenu* menu); // of the Export button
 
         [[nodiscard]] EscolhaMarcadas perguntarEscopoMarcadas(const QString& titulo,
                                                               const QString& textoMarcadas,
@@ -155,10 +160,8 @@ namespace mdb2sql {
         void etapasPesquisaSolicitada(const QList<mdb2sql::EtapaPesquisaTermos>& etapas,
                                       const QString& tabelaRestrita);
         void pesquisaCancelada();
-        void exportacaoTabelaSolicitada(const QString& tabela); // every row found, no row limit
-        void exportacaoCsvSolicitada(const mdb2sql::PaginaDados& pagina);
-        void exportacaoMultiplasPaginasSolicitada(
-            const QList<QPair<QString, mdb2sql::PaginaDados>>& abas);
+        void relatorioSolicitado(const QString& extensao, // empty `marcadas`: every row found, no row limit
+                                 const QList<QPair<QString, mdb2sql::PaginaDados>>& marcadas);
         void disponibilidadePesquisaAlterada(bool disponivel);
 
     private:
@@ -199,7 +202,6 @@ namespace mdb2sql {
         void alternarMarcaLinhaAtual();
         void desmarcarTodas();
         void copiarDadosResultado();
-        void solicitarExportacaoCsv();
         [[nodiscard]] const ResultadoTabelaTermos* tabelaResultadoAtual() const;
 
         bool bancoAberto_ = false;
@@ -236,6 +238,7 @@ namespace mdb2sql {
         QPushButton* botaoDesmarcarTodas_ = nullptr;
         QPushButton* botaoCopiarDados_ = nullptr;
         QPushButton* botaoExportarCsv_ = nullptr;
+        QPushButton* botaoSalvar_ = nullptr;
         QSplitter* divisorResultado_ = nullptr;
         QListWidget* listaTabelasHit_ = nullptr;
         QTableView* gradeResultado_ = nullptr;

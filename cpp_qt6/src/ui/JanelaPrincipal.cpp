@@ -212,10 +212,10 @@ namespace mdb2sql {
         mostrarNulos();
         connect(abas_, &QTabWidget::currentChanged, this, &JanelaPrincipal::contarOcultas);
         connect(painelTermos_->colunas(), &ColunasDaGrade::mudou, this, &JanelaPrincipal::contarOcultas);
-        for (QTableView* grade : {gradeSchema_, gradeSql_, painelTermos_->gradeResultado()}) {
+        for (QTableView* grade : {gradeDados_, gradeSchema_, gradeSql_, painelTermos_->gradeResultado()}) {
             grade->setContextMenuPolicy(Qt::CustomContextMenu);
             connect(grade, &QTableView::customContextMenuRequested, this,
-                    [this, grade](const QPoint& pos) { abrirMenuCopia(grade, pos); });
+                    [this, grade](const QPoint& pos) { abrirMenuCelula(grade, pos); });
         }
         atualizarDicaFiltro();
         atualizarControlesPaginacao();
@@ -276,10 +276,9 @@ namespace mdb2sql {
                 });
 
         connect(buscaDados_, &QLineEdit::textChanged, this, [this] { timerBusca_->start(); });
-        connect(timerBusca_, &QTimer::timeout, this, [this] {
-            deslocamentoAtual_ = 0;
-            solicitarPaginaAtual();
-        });
+        connect(buscaDados_, &QLineEdit::textEdited, this, [this] { voltarParaLista_->setVisible(false); });
+        connect(buscaDados_, &QLineEdit::returnPressed, this, &JanelaPrincipal::procurar); // at once
+        connect(timerBusca_, &QTimer::timeout, this, &JanelaPrincipal::procurar);
         connect(seletorLinhas_, &QComboBox::currentIndexChanged, this, [this](int indice) {
             if (indice >= 0 && indice < acoesLinhas_.size()) {
                 acoesLinhas_.at(indice)->setChecked(true);
@@ -292,7 +291,8 @@ namespace mdb2sql {
             solicitarPaginaAtual();
         });
         connect(botaoProxima_, &QPushButton::clicked, this, [this] {
-            const qint64 seguinte = deslocamentoAtual_ + modeloDados_->rowCount(); // right after the last row on the screen
+            // Right after the last row on the screen, the marked ones on top aside.
+            const qint64 seguinte = deslocamentoAtual_ + modeloDados_->pagina().linhasDaConsulta;
             if (seguinte < totalFiltradoAtual_) {
                 deslocamentoAtual_ = seguinte;
                 solicitarPaginaAtual();
@@ -303,8 +303,6 @@ namespace mdb2sql {
 
         connect(gradeDados_->horizontalHeader(), &QHeaderView::sectionClicked, this,
                 &JanelaPrincipal::aoCabecalhoClicado);
-        connect(gradeDados_, &QTableView::customContextMenuRequested, this,
-                &JanelaPrincipal::abrirMenuCelula);
         connect(botaoExecutarSql_, &QPushButton::clicked, this,
                 &JanelaPrincipal::executarConsultaSql);
         connect(editorSql_, &QPlainTextEdit::textChanged, this,
@@ -315,12 +313,6 @@ namespace mdb2sql {
                 });
         connect(painelTermos_, &PainelPesquisaAvancada::pesquisaCancelada, this,
                 [this] { controlador_.cancelarPesquisaTermos(); });
-        connect(painelTermos_, &PainelPesquisaAvancada::exportacaoTabelaSolicitada, this,
-                &JanelaPrincipal::exportarTermosTabela);
-        connect(painelTermos_, &PainelPesquisaAvancada::exportacaoCsvSolicitada, this,
-                &JanelaPrincipal::exportarTermosCsv);
-        connect(painelTermos_, &PainelPesquisaAvancada::exportacaoMultiplasPaginasSolicitada, this,
-                &JanelaPrincipal::exportarTermosMultiplasPaginas);
 
         // Async signals from worker controller.
         connect(&controlador_, &ControladorBanco::progressoConversao, this,
@@ -343,6 +335,8 @@ namespace mdb2sql {
                 &JanelaPrincipal::aoEsquemaCarregado);
         connect(&controlador_, &ControladorBanco::erroEsquema, this,
                 &JanelaPrincipal::aoErroEsquema);
+        connect(&controlador_, &ControladorBanco::tabelasAchadas, this,
+                &JanelaPrincipal::aoTabelasAchadas);
         connect(&controlador_, &ControladorBanco::sqlExecutado, this,
                 &JanelaPrincipal::aoSqlExecutado);
         connect(&controlador_, &ControladorBanco::erroSql, this, &JanelaPrincipal::aoErroSql);
@@ -531,6 +525,9 @@ namespace mdb2sql {
         deslocamentoAtual_ = 0;
         totalFiltradoAtual_ = 0;
         filtrosAtivos_.clear();
+        limparAchadas();
+        limparMarcas();
+        consultaNaTela_ = {};
         modeloDados_->limpar();
         modeloSchema_->limpar();
         modeloSql_->limpar();
@@ -620,6 +617,7 @@ namespace mdb2sql {
             buscaDados_->clear();
             buscaDados_->blockSignals(false);
             timerBusca_->stop();
+            definirEscopo(prefs_.soTabelaAtual);
         }
         painelTermos_->limpar();
         painelTermos_->definirBancoAberto(true);
@@ -649,6 +647,9 @@ namespace mdb2sql {
         } else if (proxyTabelas_->rowCount() > 0) {
             listaTabelas_->setCurrentIndex(proxyTabelas_->index(0, 0));
         }
+        if (procurandoEmTodas()) {
+            procurar(); // F5 with the list on the screen: made again from the file read now
+        }
     }
 
     void JanelaPrincipal::aoErroBanco(const QString& mensagem) {
@@ -659,6 +660,7 @@ namespace mdb2sql {
     void JanelaPrincipal::aoTermosPesquisados(const ResultadoPesquisaTermos& resultado,
                                               qint64 duracaoMs) {
         painelTermos_->aplicarResultado(resultado, duracaoMs);
+        atualizarAcoesExportacao();
         for (const QString& aviso : resultado.avisos) {
             painelLog_->registrar(QStringLiteral("AVISO"), aviso);
         }

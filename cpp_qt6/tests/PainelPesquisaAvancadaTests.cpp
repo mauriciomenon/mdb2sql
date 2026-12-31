@@ -276,11 +276,13 @@ private slots:
         QVERIFY(!copiado.contains(QStringLiteral("TURBINA CGI")));
 
         // Export CSV asks confirmation and emits only the marked row when SomenteMarcadas is chosen.
-        QSignalSpy spyExport(&painel, &mdb2sql::PainelPesquisaAvancada::exportacaoCsvSolicitada);
-        btnExportar->click();
+        QSignalSpy spyExport(&painel, &mdb2sql::PainelPesquisaAvancada::relatorioSolicitado);
+        QVERIFY(btnExportar->isEnabled());
+        painel.findChild<QPushButton*>(QStringLiteral("botaoSalvarTermos"))->click();
         QCOMPARE(painel.perguntasMarcadasExibidas(), 2);
         QCOMPARE(spyExport.count(), 1);
-        const auto pagExp = spyExport.at(0).at(0).value<mdb2sql::PaginaDados>();
+        QCOMPARE(spyExport.at(0).at(0).toString(), QStringLiteral("xlsx"));
+        const auto pagExp = spyExport.at(0).at(1).value<QList<QPair<QString, mdb2sql::PaginaDados>>>().constFirst().second;
         QCOMPARE(pagExp.linhas.size(), 1);
         QCOMPARE(pagExp.linhas.at(0).at(2).toString(), QStringLiteral("GENERADOR CGS"));
 
@@ -345,16 +347,16 @@ private slots:
         QCOMPARE(painelMulti.paginasMarcadasTodas().size(), 2);
 
         QSignalSpy spyMultiExp(
-            &painelMulti, &mdb2sql::PainelPesquisaAvancada::exportacaoMultiplasPaginasSolicitada);
+            &painelMulti, &mdb2sql::PainelPesquisaAvancada::relatorioSolicitado);
         painelMulti.definirEscolhaMarcadasParaTeste(
             mdb2sql::PainelPesquisaAvancada::EscolhaMarcadas::SomenteMarcadas);
         auto* btnExpMulti =
-            painelMulti.findChild<QPushButton*>(QStringLiteral("botaoExportarTermosCsv"));
+            painelMulti.findChild<QPushButton*>(QStringLiteral("botaoSalvarTermos"));
         QVERIFY(btnExpMulti != nullptr);
         btnExpMulti->click();
         QCOMPARE(spyMultiExp.count(), 1);
         const auto abasEmitidas =
-            spyMultiExp.at(0).at(0).value<QList<QPair<QString, mdb2sql::PaginaDados>>>();
+            spyMultiExp.at(0).at(1).value<QList<QPair<QString, mdb2sql::PaginaDados>>>();
         QCOMPARE(abasEmitidas.size(), 2);
 
         // Keyboard accessibility on BarraEtapasTermos: accessible name + Delete removes step.
