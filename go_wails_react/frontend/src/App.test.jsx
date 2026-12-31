@@ -3106,7 +3106,7 @@ describe('App IPC flow', () => {
       fireEvent.click(document.querySelector('.terms-step'));
       fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
       await idle();
-      expect([lines(), box().value, summary()]).toEqual([['1. cgi · Exact'], LIST, two]);
+      expect([lines(), box().value, summary()]).toEqual([['1. cgi · Exact'], LIST, 'Found (0)']);
     });
 
     it('gives the pasted list back on F5 and another file, clears all with Clear, keeps the table of the first step and follows the language', async () => {

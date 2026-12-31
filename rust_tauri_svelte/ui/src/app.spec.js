@@ -2826,8 +2826,8 @@ test('Advanced Search in steps: Cancel keeps the result and never duplicates a s
   expect([onTab(), statusText()]).toEqual([{ ...two, box: 'x' }, 'Search cancelled']);
   await fireEvent.click(screen.getByRole('button', { name: '1. Ana · Exact' })); // editar, cancelado: a etapa so na caixa, como o Python
   await waitFor(() => expect([count('search_terms'), dialog('progress').open]).toEqual([4, false]));
-  expect(onTab()).toEqual({ ...two, box: 'Ana', strips: ['1. 9.5 · Exact'] });
-  expect(cell(screen.getByRole('region', { name: 'Rows of ALPHA' }), 'a')).toBeTruthy(); // e a grade
+  expect(onTab()).toEqual({ box: 'Ana', strips: ['1. 9.5 · Exact'], summary: 'Found (0)', tables: [], missing: '' }); // o resultado era o das duas
+  expect(screen.queryByRole('region', { name: 'Rows of ALPHA' })).toBeNull(); // e a grade
 });
 
 test('Advanced Search in steps: F5 and another file give the pasted list back and drop the steps; Clear empties all', async () => {

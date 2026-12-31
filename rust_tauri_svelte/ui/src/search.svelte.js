@@ -158,8 +158,10 @@ export function attachSearch(s) {
     focusBox();
   }
 
-  // Voltar, tirar e editar: as etapas mudam ja, e nao so no fim: Cancelar deixava a antiga junto da editada (como o Python)
+  // Voltar, tirar e editar: as etapas mudam ja, e nao so no fim: Cancelar deixava a antiga junto da editada (como o
+  // Python); o resultado sai com elas, porque e o das etapas de antes
   function rerun(steps, target) {
+    dropResult();
     Object.assign(s, { termsSteps: steps, termsTarget: target });
     focusBox();
     return runSteps(steps, s.termsOnly);

@@ -33,13 +33,12 @@ export function useTerms(app: WithExporting) {
     const only = before[0]?.only ?? (termsScope === 'table' ? selectedTable : '');
     void search([...before, { text: termsText, terms: termsInfo.terms, contains: match === 'contains', ignore, only }], before.length > 0);
   }
-  // one path for a new search, one more step and the steps left by Back, × or an edit; cancelled or failed, the result
-  // before it comes back. clearBox: the text of the box is now a step
-  async function search(steps: TermStep[], clearBox = false) {
+  // one path for a new search, one more step and the steps left by Back, × or an edit; cancelled or failed, `shown` (the
+  // result before it) comes back. clearBox: the text of the box is now a step
+  async function search(steps: TermStep[], clearBox = false, shown: { res: typeof termsRes; table: string } = { res: termsRes, table: termsTable }) {
     const b = window.go?.main?.App;
     const { text, contains, ignore: skip, only } = steps[steps.length - 1];
     const before = steps.slice(0, -1).map((s) => ({ terms: s.terms, contains: s.contains }));
-    const shown = { res: termsRes, table: termsTable };
     const req = ++termsReq.current;
     setTermsRes(null);
     setError('');
@@ -75,12 +74,13 @@ export function useTerms(app: WithExporting) {
     termsRef.current?.focus();
   }
   // the steps left are searched again; they change at once, not when Go answers: cancelled, the step being edited would
-  // be there twice (as Python). None left: the result goes, the box stays
+  // be there twice (as Python); the result goes too, because it is the one of the steps before. None left: the result
+  // goes, the box stays
   function keepSteps(steps: TermStep[], results = true) {
     if (!steps.length) return clearSteps();
     setTermsSteps(steps);
     setInResults(results);
-    void search(steps);
+    void search(steps, false, { res: null, table: '' });
   }
   const toBox = (step: TermStep) => {
     setTermsText(step.text);

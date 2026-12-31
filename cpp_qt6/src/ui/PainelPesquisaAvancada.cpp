@@ -1040,7 +1040,6 @@ namespace mdb2sql {
         historico_.clear();
         textoSincronizadoEtapa1_.clear();
         tabelaRestritaAtiva_.clear();
-        ultimoResultado_ = ResultadoPesquisaTermos{};
         ultimaDuracaoMs_ = 0;
         marcasPorTabela_.clear();
         if (checkSoMarcadas_->isChecked()) {
@@ -1050,13 +1049,18 @@ namespace mdb2sql {
         }
         definirAlvoNoResultado(false);
         caixaTermos_->definirEtapas({});
+        limparResultado();
+        atualizarEstadoBotoes();
+    }
+
+    void PainelPesquisaAvancada::limparResultado() {
+        ultimoResultado_ = ResultadoPesquisaTermos{};
         listaTabelasHit_->clear();
         modeloResultado_->definirMarcas({});
         modeloResultado_->limpar();
         pesquisando_ = false;
         mostrarTitulos();
         caixaNaoEncontrados_->clear();
-        atualizarEstadoBotoes();
     }
 
     void PainelPesquisaAvancada::cancelarPesquisa() {
@@ -1067,10 +1071,10 @@ namespace mdb2sql {
             voltarEtapa(); // the step goes back to the box
         } else if (etapasAtivas_.size() == 1 && !botaoAlvoResultado_->isChecked()) {
             limpar(); // a new search: its terms are still in the box
-        } else { // a step was edited or removed: the result of before stays
+        } else { // a step was edited or removed: the result on the screen is the one of the steps before
             emit pesquisaCancelada();
-            pesquisando_ = false;
-            mostrarTitulos();
+            limparResultado();
+            atualizarEstadoBotoes();
         }
     }
 
@@ -1187,13 +1191,8 @@ namespace mdb2sql {
             emit pesquisaCancelada();
             definirAlvoNoResultado(false);
             textoSincronizadoEtapa1_.clear();
-            ultimoResultado_ = ResultadoPesquisaTermos{};
-            listaTabelasHit_->clear();
-            modeloResultado_->limpar();
-            pesquisando_ = false;
-            mostrarTitulos();
+            limparResultado();
             resumo_->setText(t("terms.edit_first"));
-            caixaNaoEncontrados_->clear();
             sincronizarBarraEtapas();
             caixaTermos_->setFocus();
             return;

@@ -411,8 +411,8 @@ test('structure caps: source total, test total and the two main files', () => {
   // faltavam no teto (+23), com estas 2 linhas; 29/12: Cancelar antes da pergunta (+1 fonte)
   // 29/12: o Schema com o tipo do arquivo SQLite e os nomes de tipo das outras versoes (+56 fonte; +29 testes, com esta linha) e o binario e os tipos compostos como texto (+33; +23) , o runExport em partes e os avisos do clippy (+18)
   // 31/12 (1.5.11): a pesquisa em etapas, como o Python: motor em etapas, Nova pesquisa | No resultado, Voltar e as faixas na
-  // caixa (+280 fonte); os testes do motor, da tela, das medidas no Edge e da aba que rola a 720 px (+233, com estas 2 linhas)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24 + 35 + 23 + 85 + 1 + 56 + 33 + 18 + 7 + 280, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 + 2 + 1 + 156 + 23 + 2 + 29 + 23 + 1 + 233 };
+  // caixa (+282 fonte); os testes do motor, da tela, das medidas no Edge e da aba que rola a 720 px (+233, com estas 2 linhas)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24 + 35 + 23 + 85 + 1 + 56 + 33 + 18 + 7 + 282, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 + 2 + 1 + 156 + 23 + 2 + 29 + 23 + 1 + 233 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

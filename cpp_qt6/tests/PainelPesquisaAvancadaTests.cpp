@@ -398,6 +398,16 @@ private slots:
         QCOMPARE(resumo->text(), antes);
         QCOMPARE(painel.etapasAtivas().size(), 1);
         QCOMPARE(painel.editorTermos()->toPlainText(), QStringLiteral("dois"));
+
+        resultado.etapas.append({QStringLiteral("dois"), {}});
+        resultado.tabelas = {{.tabela = QStringLiteral("t"), .linhasEncontradas = 1}};
+        pesquisar->click();
+        painel.aplicarResultado(resultado, 1);
+        QCOMPARE(painel.tabelasEncontradas(), QStringList{QStringLiteral("t")});
+        emit painel.editorTermos()->barraEtapas()->removerEtapaSolicitado(0);
+        painel.cancelarPesquisa(); // the rows of two steps would be under one
+        QCOMPARE(painel.etapasAtivas().size(), 1);
+        QVERIFY(painel.tabelasEncontradas().isEmpty());
     }
 
     void capturaTemasSemCorte() {
