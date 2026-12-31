@@ -421,11 +421,6 @@ namespace mdb2sql {
         emit termosPesquisados(geracaoBanco, geracaoTermos, res, ms);
     }
 
-    void WorkerBanco::pesquisarTermos(quint64 geracaoBanco, quint64 geracaoTermos,
-                                      const QString& texto, const OpcoesTermos& opcoes,
-                                      const QString& tabelaRestrita) {
-        pesquisarEtapasTermos(geracaoBanco, geracaoTermos, {{texto, opcoes}}, tabelaRestrita);
-    }
 
     namespace {
 
@@ -527,14 +522,6 @@ namespace mdb2sql {
                                  [this, &consulta] { return motor_->abrirCursorConsulta(consulta); });
     }
 
-    void WorkerBanco::exportarTermosTabela(quint64 geracaoBanco,
-                                           const QList<EtapaPesquisaTermos>& etapas,
-                                           const QString& tabela, const QString& destino,
-                                           const TokenCancelamento& token) {
-        executarExportacaoCursor(geracaoBanco, tabela, destino, token, [this, &etapas, &tabela, &token] {
-            return abrirCursorTermos(*motor_, etapas, tabela, token);
-        });
-    }
 
     void WorkerBanco::exportarSqlCsv(quint64 geracaoBanco, const QString& sql,
                                      const QString& destino, const TokenCancelamento& token) {
@@ -1039,12 +1026,6 @@ namespace mdb2sql {
         worker_->interromperPesquisaTermos(); // never the export or the page that may be running
     }
 
-    void ControladorBanco::exportarTermosTabela(const QList<EtapaPesquisaTermos>& etapas,
-                                                const QString& tabela, const QString& destino) {
-        iniciarExportacao([etapas, tabela, destino](WorkerBanco& w, quint64 geracao, const TokenCancelamento& token) {
-            w.exportarTermosTabela(geracao, etapas, tabela, destino, token);
-        });
-    }
 
     void ControladorBanco::exportarTabelaCsv(const ConsultaPagina& consulta,
                                              const QString& destino) {

@@ -56,14 +56,8 @@ namespace mdb2sql {
         void pesquisarEtapasTermos(quint64 geracaoBanco, quint64 geracaoTermos,
                                    const QList<mdb2sql::EtapaPesquisaTermos>& etapas,
                                    const QString& tabelaRestrita);
-        void pesquisarTermos(quint64 geracaoBanco, quint64 geracaoTermos, const QString& texto,
-                             const mdb2sql::OpcoesTermos& opcoes, const QString& tabelaRestrita);
         void exportarTabelaCsv(quint64 geracaoBanco, const mdb2sql::ConsultaPagina& consulta,
                                const QString& destino, const mdb2sql::TokenCancelamento& token);
-        void exportarTermosTabela(quint64 geracaoBanco,
-                                  const QList<mdb2sql::EtapaPesquisaTermos>& etapas,
-                                  const QString& tabela, const QString& destino,
-                                  const mdb2sql::TokenCancelamento& token);
         void exportarSqlCsv(quint64 geracaoBanco, const QString& sql, const QString& destino,
                             const mdb2sql::TokenCancelamento& token);
         void exportarPaginaCsv(quint64 geracaoBanco, const mdb2sql::PaginaDados& pagina,
@@ -184,14 +178,12 @@ namespace mdb2sql {
         quint64 pesquisarTermos(const QString& texto, const OpcoesTermos& opcoes,
                                 const QString& tabelaRestrita = {});
         void exportarTabelaCsv(const ConsultaPagina& consulta, const QString& destino);
-        // Every row the steps find in `tabela`, without the row limit of the grid.
-        void exportarTermosTabela(const QList<EtapaPesquisaTermos>& etapas, const QString& tabela,
-                                  const QString& destino);
         void exportarSqlCsv(const QString& sql, const QString& destino);
         void exportarPaginaCsv(const PaginaDados& pagina, const QString& destino);
         void exportarPaginasXlsx(const QList<QPair<QString, PaginaDados>>& abas,
                                  const QString& destino);
         void exportarAchadas(const QString& busca, const QStringList& tabelas, const QString& destino);
+        // Every row the steps find in each table, without the row limit of the grid.
         void exportarRelatorioTermos(const QList<EtapaPesquisaTermos>& etapas, const QStringList& tabelas,
                                      const QString& destino);
         void exportarEsquemaDoBanco(const QStringList& tabelas, const QString& nome, const QString& destino);
