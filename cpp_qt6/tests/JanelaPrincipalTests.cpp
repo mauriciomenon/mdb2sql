@@ -115,7 +115,7 @@ namespace {
             QTRY_VERIFY(!trabalhando());
             QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
             const QString status = achar<QLabel>("mensagemStatus")->text();
-            QVERIFY2(status.contains(QStringLiteral("exportado para")) && status.contains(QFileInfo(destino).fileName()), qPrintable(status));
+            QVERIFY2(status.contains(QStringLiteral("exportada")) && status.contains(QFileInfo(destino).fileName()), qPrintable(status));
         }
         [[nodiscard]] bool trabalhando() const {
             return !janela.findChild<QToolButton*>(QStringLiteral("botaoCancelarTrabalho"))->isHidden();
@@ -452,6 +452,69 @@ private slots:
         cena.achar<QAction>("acaoReabrir")->trigger();
         QTRY_VERIFY(!cena.trabalhando());
         QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linhas 1 a 2 de 2"));
+    }
+
+    // With the Log hidden, an error stays in the status bar, counted, until the Log opens; the next query that works
+    // takes its own error away. The next language says the file that is open.
+    void erroNaoLidoFicaNaBarraDeStatus() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        const auto* status = cena.achar<QLabel>("mensagemStatus");
+        const auto* contador = cena.achar<QLabel>("rotuloNaoLidos");
+        const QString aberto = QStringLiteral("Aberto: cena.sqlite (3 tabelas)");
+        QCOMPARE(status->text(), aberto);
+        QVERIFY(contador->isHidden());
+        auto* editor = cena.achar<QPlainTextEdit>("editorSql");
+        const auto rodar = [&cena, editor](const char* sql) {
+            editor->setPlainText(QLatin1StringView(sql));
+            cena.achar<QPushButton>("botaoExecutarSql")->click();
+        };
+        rodar("SELECT nada FROM zeta");
+        QTRY_VERIFY(status->text().contains(QStringLiteral("nada")));
+        QCOMPARE(status->property("alerta").toString(), QStringLiteral("erro"));
+        QCOMPARE(contador->text(), QStringLiteral("(1)"));
+        rodar("SELECT 1");
+        QTRY_COMPARE(status->text(), aberto);
+        QVERIFY(contador->isHidden() && status->property("alerta").toString().isEmpty());
+        rodar("SELECT nada FROM zeta");
+        QTRY_VERIFY(!contador->isHidden());
+        cena.achar<QAction>("acaoToggleLog")->trigger();
+        QVERIFY(contador->isHidden());
+        mdb2sql::Idioma::instancia().definir(mdb2sql::Lingua::En);
+        const auto volta = qScopeGuard([] { mdb2sql::Idioma::instancia().definir(mdb2sql::Lingua::PtBr); });
+        QVERIFY2(status->text().contains(QStringLiteral("cena.sqlite")), qPrintable(status->text()));
+    }
+
+    // An Access file saved as SQLite opens the saved one the next time, until one of the two changes.
+    void accessSalvoAbreSemConverter() {
+        const auto volta = qScopeGuard([] { mdb2sql::gravarPreferencias({}); });
+        QTemporaryDir dir;
+        const QString access = dir.filePath(QStringLiteral("a.mdb"));
+        const QString salvo = dir.filePath(QStringLiteral("a.sqlite"));
+        const auto escrever = [](const QString& caminho, const QByteArray& texto) {
+            QFile arquivo(caminho);
+            QVERIFY(arquivo.open(QIODevice::WriteOnly) && arquivo.write(texto) == texto.size());
+        };
+        escrever(access, "um");
+        criarBancoSql(salvo, {QStringLiteral("CREATE TABLE guardada (id INTEGER)")});
+        QCOMPARE(mdb2sql::conversaoSalva(access), QString());
+        mdb2sql::lembrarConversao(access, mdb2sql::versaoDoArquivo(access), salvo);
+        QCOMPARE(mdb2sql::conversaoSalva(access), salvo);
+        mdb2sql::JanelaPrincipal janela;
+        janela.show();
+        janela.abrirBanco(access);
+        const auto* lista = janela.findChild<QTreeView*>(QStringLiteral("listaTabelas"));
+        QTRY_COMPARE(lista->model()->rowCount(), 1);
+        QCOMPARE(lista->model()->index(0, 0).data().toString(), QStringLiteral("guardada"));
+        QCOMPARE(janela.findChild<QLineEdit*>(QStringLiteral("campoCaminho"))->text(), QDir::toNativeSeparators(access));
+        QVERIFY(janela.findChild<QPlainTextEdit*>(QStringLiteral("textoLogSessao"))->toPlainText().contains(QStringLiteral("a.mdb: aberto o SQLite salvo dele")));
+        escrever(access, "outro");
+        QCOMPARE(mdb2sql::conversaoSalva(access), QString());
+        escrever(access, "um");
+        mdb2sql::lembrarConversao(access, mdb2sql::versaoDoArquivo(access), salvo);
+        janela.findChild<QAction*>(QStringLiteral("acaoFechar"))->trigger();
+        QTRY_VERIFY(QFile::remove(salvo));
+        QCOMPARE(mdb2sql::conversaoSalva(access), QString());
     }
 
     // Edit > Filter by this value, with the cell of the grid.
@@ -823,6 +886,7 @@ private slots:
         auto* salvar = janela.findChild<QAction*>(QStringLiteral("acaoSalvarSqlite"));
         const auto* status = janela.findChild<QLabel*>(QStringLiteral("mensagemStatus"));
         QTRY_VERIFY(salvar->isEnabled());
+        janela.findChild<QAction*>(QStringLiteral("acaoToggleLog"))->trigger(); // hidden, the error would stay in the status bar
         QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
         QString botao;
         QString pergunta;

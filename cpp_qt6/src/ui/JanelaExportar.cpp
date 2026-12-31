@@ -134,7 +134,7 @@ namespace mdb2sql {
         }
         const QString destino = pedirArquivo(t("export.table"), consulta.tabela, extensao);
         if (!destino.isEmpty()) {
-            iniciarExportacao(destino);
+            iniciarExportacao(destino, Gravacao::Linhas);
             controlador_.exportarTabelaCsv(consulta, destino);
         }
     }
@@ -150,7 +150,7 @@ namespace mdb2sql {
         }
         const QString destino = pedirArquivo(t("mark.export"), consulta.tabela + QStringLiteral("_marcadas"), extensao);
         if (!destino.isEmpty()) {
-            iniciarExportacao(destino);
+            iniciarExportacao(destino, Gravacao::Linhas);
             controlador_.exportarTabelaCsv(consulta, destino);
         }
     }
@@ -163,7 +163,7 @@ namespace mdb2sql {
         }
         const QString destino = pedirArquivo(t("export.sql"), QStringLiteral("query"), extensao);
         if (!destino.isEmpty()) {
-            iniciarExportacao(destino);
+            iniciarExportacao(destino, Gravacao::Linhas);
             controlador_.exportarSqlCsv(sql, destino);
         }
     }
@@ -176,7 +176,7 @@ namespace mdb2sql {
         pagina.tabela += QStringLiteral("_schema");
         const QString destino = pedirArquivo(t("export.table_schema"), pagina.tabela, extensao);
         if (!destino.isEmpty()) {
-            iniciarExportacao(destino);
+            iniciarExportacao(destino, Gravacao::Linhas);
             controlador_.exportarPaginaCsv(pagina, destino);
         }
     }
@@ -188,7 +188,7 @@ namespace mdb2sql {
         const QString nome = QFileInfo(caminhoAtual_).completeBaseName() + QStringLiteral("_schema");
         const QString destino = pedirArquivo(t("export.db_schema"), nome, extensao);
         if (!destino.isEmpty()) {
-            iniciarExportacao(destino);
+            iniciarExportacao(destino, Gravacao::Linhas);
             controlador_.exportarEsquemaDoBanco(modeloTabelas_->nomes(), nome, destino);
         }
     }
@@ -206,7 +206,7 @@ namespace mdb2sql {
         const QString destino = pedirArquivo(t("export.search_all").remove(QStringLiteral("...")),
                                              QFileInfo(caminhoAtual_).completeBaseName() + QStringLiteral("_busca"), QStringLiteral("xlsx"));
         if (!destino.isEmpty()) {
-            iniciarExportacao(destino);
+            iniciarExportacao(destino, Gravacao::Tabelas);
             controlador_.exportarAchadas(termo, tabelas, destino);
         }
     }
@@ -230,7 +230,7 @@ namespace mdb2sql {
         if (destino.isEmpty()) {
             return;
         }
-        iniciarExportacao(destino);
+        iniciarExportacao(destino, Gravacao::Tabelas);
         if (marcadas.isEmpty()) {
             controlador_.exportarRelatorioTermos(painelTermos_->etapasAtivas(), tabelas, destino);
         } else {
@@ -244,7 +244,7 @@ namespace mdb2sql {
         }
         const QString destino = pedirArquivo(t("export.db_to").arg(formato), QFileInfo(caminhoAtual_).completeBaseName(), extensao);
         if (!destino.isEmpty()) {
-            iniciarExportacao(destino);
+            iniciarExportacao(destino, Gravacao::Tabelas);
             controlador_.exportarBancoArquivo(destino);
         }
     }
@@ -255,7 +255,7 @@ namespace mdb2sql {
         }
         const QString pasta = pedirPastaCsv(t("export.choose_folder"), modeloTabelas_->nomes());
         if (!pasta.isEmpty()) {
-            iniciarExportacao(pasta);
+            iniciarExportacao(pasta, Gravacao::Tabelas);
             controlador_.exportarBancoPastaCsv(pasta);
         }
     }

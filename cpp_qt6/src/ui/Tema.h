@@ -101,6 +101,7 @@ namespace mdb2sql::tema {
     inline constexpr int tamanhoBotaoRemoverEtapa = 16;
     inline constexpr int margemInternaFaixaX = 8;
     inline constexpr int alturaBarraAndamento = 6;
+    inline constexpr int larguraBarraEspera = 120;
 
     struct CoresTema {
         const char* bg;
@@ -126,6 +127,8 @@ namespace mdb2sql::tema {
         const char* hint;          // fainter than muted: the hint of an empty box
         const char* waitTrack;     // the bar of a long work: the middle and its edges
         const char* waitEdge;
+        const char* error;
+        const char* warning;
     };
 
     [[nodiscard]] inline const CoresTema& cores(bool escuro) {
@@ -133,11 +136,13 @@ namespace mdb2sql::tema {
             "#f6f7f9", "#ffffff", "#d5d9e0", "#8690a0", "#1c2330", "#5d6778",
             "#1a5fb4", "#ffffff", "#1a5fb4", "#d8dce2", "#ffffff", "#f2f4f7",
             "#e3edfb", "#9aa3ad", "#8d8d8d", "#fbfbfc", "#7e828a", "#b9bec8", "#7da3d3", "#eaf1fa", "#b4b9c1", "#efefef", "#d0d0d0",
+            "#b3261e", "#8a5300",
         };
         static constexpr CoresTema dark{
             "#1b1f24", "#22272e", "#3a414b", "#677080", "#e6e9ed", "#9aa3ad",
             "#2f5d8f", "#e6e9ed", "#5aa0f0", "#2c323a", "#1b1f24", "#262b32",
             "#2c323a", "#6b7480", "#97999b", "#1f2329", "#8a8e92", "#454b56", "#26415f", "#909eb0", "#646c76", "#3b3b3b", "#5f5f5f",
+            "#ff8a80", "#ffd180",
         };
         return escuro ? dark : claro;
     }
@@ -502,8 +507,11 @@ namespace mdb2sql::tema {
                    .arg(line, mark, list, ctrlBorder, rowAlt, border);
 
         css += QStringLiteral("QProgressBar { background: %1; border: 1px solid %2; border-radius: 3px; }"
-                              "QProgressBar::chunk { background: %3; border-radius: 2px; }")
-                   .arg(QString::fromLatin1(c.waitTrack), QString::fromLatin1(c.waitEdge), mark);
+                              "QProgressBar::chunk { background: %3; border-radius: 2px; }"
+                              "QFrame#barraStatus QLabel[alerta=\"erro\"] { color: %4; }"
+                              "QFrame#barraStatus QLabel[alerta=\"aviso\"] { color: %5; }")
+                   .arg(QString::fromLatin1(c.waitTrack), QString::fromLatin1(c.waitEdge), mark, QString::fromLatin1(c.error),
+                        QString::fromLatin1(c.warning));
 
         app.setStyleSheet(css);
         return escuro;

@@ -121,6 +121,7 @@ namespace mdb2sql {
         void aplicarResultado(const ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
         [[nodiscard]] bool podeExecutarPesquisa() const;
         void executarPesquisa();
+        void cancelarPesquisa(); // what was on the screen before it comes back
         void limpar();
         void definirPreferencias(const PreferenciasPesquisa& preferencias); // the stored ones, for the next searches
         void definirContem(bool contem);

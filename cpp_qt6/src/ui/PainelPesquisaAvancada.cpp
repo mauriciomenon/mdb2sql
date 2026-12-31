@@ -1059,6 +1059,21 @@ namespace mdb2sql {
         atualizarEstadoBotoes();
     }
 
+    void PainelPesquisaAvancada::cancelarPesquisa() {
+        if (!pesquisando_) {
+            return;
+        }
+        if (!historico_.isEmpty()) {
+            voltarEtapa(); // the step goes back to the box
+        } else if (etapasAtivas_.size() == 1 && !botaoAlvoResultado_->isChecked()) {
+            limpar(); // a new search: its terms are still in the box
+        } else { // a step was edited or removed: the result of before stays
+            emit pesquisaCancelada();
+            pesquisando_ = false;
+            mostrarTitulos();
+        }
+    }
+
     // The two titles made from the result: what was found and how many terms were not.
     void PainelPesquisaAvancada::mostrarTitulos() {
         resumo_->setText(pesquisando_                       ? t("terms.running")

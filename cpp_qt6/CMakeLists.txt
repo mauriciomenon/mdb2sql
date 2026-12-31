@@ -100,6 +100,8 @@ add_library(
   src/infra/GravadorSqlite.cpp
   src/infra/LinhasMarcadas.h
   src/infra/LinhasMarcadas.cpp
+  src/infra/PastaTemporaria.h
+  src/infra/PastaTemporaria.cpp
   src/infra/PesquisaTermos.h
   src/infra/PesquisaTermos.cpp
   src/infra/Exportador.h

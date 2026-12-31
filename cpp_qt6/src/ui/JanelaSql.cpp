@@ -65,7 +65,7 @@ namespace mdb2sql {
 
         auto* barraSql = new QHBoxLayout;
         barraSql->setSpacing(tema::espacoGrupo);
-        botaoExecutarSql_ = comTexto(new QPushButton, "button.run");
+        botaoExecutarSql_ = comDica(comTexto(new QPushButton, "button.run"), "tip.run_sql");
         botaoExecutarSql_->setObjectName(QStringLiteral("botaoExecutarSql"));
         botaoExecutarSql_->setFixedHeight(tema::alturaControle);
         botaoExecutarSql_->setMinimumWidth(tema::larguraBotaoComum());
@@ -143,7 +143,7 @@ namespace mdb2sql {
         esquemaAtual_.clear();
         mostrarEsquema();
         atualizarAcoesExportacao();
-        mensagemStatus_->setText(t("status.table_error").arg(mensagem));
+        avisar(t("status.table_error").arg(mensagem), NivelLog::Erro);
     }
 
     namespace {
@@ -218,7 +218,12 @@ namespace mdb2sql {
         const QString linhas = trunc ? t("sql.rows_more").arg(formatarNumeroMilhar(n)) : tq("sql.rows", n);
         const QString resumo = QStringLiteral("%1, %2").arg(linhas, tq("sql.columns", pagina.colunas.size()));
         rodapeSql_->setText(resumo);
-        painelLog_->registrar(QStringLiteral("INFO"), t("log.sql_done").arg(resumo, formatarNumeroMilhar(duracaoMs)));
+        if (!erroSql_.isEmpty() && painelLog_->alerta(NivelLog::Erro).texto == erroSql_) { // this one worked: the error is gone
+            painelLog_->marcarLido(NivelLog::Erro);
+            mostrarArquivoAberto();
+        }
+        erroSql_.clear();
+        registrar(t("log.sql_done").arg(resumo, formatarNumeroMilhar(duracaoMs)), NivelLog::Info);
     }
 
     void JanelaPrincipal::aoErroSql(const QString& mensagem) {
@@ -227,8 +232,8 @@ namespace mdb2sql {
         modeloSql_->limpar();
         const QString texto = t("status.sql_error").arg(mensagem);
         rodapeSql_->setText(texto);
-        mensagemStatus_->setText(texto);
-        painelLog_->registrar(QStringLiteral("ERRO"), texto);
+        erroSql_ = texto;
+        avisar(texto, NivelLog::Erro);
     }
 
     void JanelaPrincipal::atualizarAcoesSql() {

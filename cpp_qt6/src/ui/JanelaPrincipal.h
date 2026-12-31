@@ -33,6 +33,8 @@ class QSortFilterProxyModel;
 class QStackedWidget;
 class QTabWidget;
 class QTableView;
+class QProgressBar;
+class QShortcut;
 class QTimer;
 class QToolButton;
 class QTranslator;
@@ -44,6 +46,7 @@ namespace mdb2sql {
     class CaixaAndamento;
     class ColunasDaGrade;
     class ListaTabelas;
+    enum class NivelLog;
     class PainelLog;
     class PainelPesquisaAvancada;
 
@@ -95,13 +98,15 @@ namespace mdb2sql {
         void ajustarLarguraLista();
         void retraduzir();
         void mostrarMotor();
+        void mostrarArquivoAberto(); // in the status bar, where the last message was
         void mostrarEsquema();
 
         void escolherArquivo();
         void reabrirBanco();
         void fecharBanco();
         void cancelarTrabalho();
-        void retomarBancoAnterior(const QString& mensagem, const QString& nivel);
+        void perguntarSeCancelaAbertura(); // Esc
+        void retomarBancoAnterior(const QString& mensagem, NivelLog nivel);
         void registrarDescarte();
         void limparVista();
         bool salvarBanco(bool naUltimaPasta = false); // false: the save dialog was canceled
@@ -154,14 +159,26 @@ namespace mdb2sql {
                                            const QString& pasta = {});
         [[nodiscard]] QString pedirArquivo(const QString& titulo, const QString& nome, const QString& extensao);
         [[nodiscard]] QString pedirPastaCsv(const QString& titulo, const QStringList& tabelas);
-        void iniciarExportacao(const QString& destino, bool salvando = false);
-        void concluirExportacao(const QString& destino, bool ok, const QString& erro);
+        // What is being written: the words of the messages follow it.
+        enum class Gravacao {
+            Linhas,
+            Tabelas,
+            Banco // File > Save, not an export
+        };
+        void iniciarExportacao(const QString& destino, Gravacao gravacao);
+        void concluirExportacao(const QString& destino, bool ok, const QString& erro, qint64 quantos);
         // Asks about the integers SQLite cannot hold; true = the save started again with the answer.
         [[nodiscard]] bool regravarComEscolha(const QString& destino);
         [[nodiscard]] bool trabalhando() const; // opening, saving or exporting: one job at a time
         [[nodiscard]] ConsultaPagina montarConsultaAtual() const;
 
         void definirVisibilidadeLog(bool visivel);
+        void mostrarMensagem(const QString& texto, NivelLog nivel); // in the status bar
+        void registrar(const QString& texto, NivelLog nivel);       // in the Log
+        void avisar(const QString& texto, NivelLog nivel);          // in both
+        void atualizarAlertas();
+        void mostrarEspera(bool esperando);
+        void encerrarAndamento(QPointer<CaixaAndamento>& caixa);
 
         void aoProgressoConversao(int atual, int total, const QString& tabela);
         void aoProgressoExportacao(int atual, int total, const QString& item);
@@ -182,7 +199,7 @@ namespace mdb2sql {
         void aoSqlExecutado(const PaginaDados& pagina, qint64 duracaoMs);
         void aoErroSql(const QString& mensagem);
         void aoTermosPesquisados(const ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
-        void aoExportacaoConcluida(const QString& destino, bool ok, const QString& erro);
+        void aoExportacaoConcluida(const QString& destino, bool ok, const QString& erro, qint64 quantos);
         void aoCopiaSqliteSalva(const QString& destino, bool ok, const QString& erro);
 
         void aoCabecalhoClicado(int secao);
@@ -207,7 +224,11 @@ namespace mdb2sql {
         ControladorBanco controlador_{this};
         QString caminhoAtual_;
         QString destinoEmAndamento_; // name of the file being written
-        bool salvandoBanco_ = false; // File > Save, not an export
+        Gravacao gravacao_ = Gravacao::Linhas;
+        QString versaoPedida_; // of the file that is opening, read before it: size and date
+        QString versaoAtual_;
+        QString lidoDe_; // the file saved from an Access one that is opening in its place
+        QString erroSql_; // of the last query, while it is the unread error of the status bar
         QString motorAtual_;         // the reader of the open file, as in the status bar
         bool motorConverteu_ = false;
         QList<ColunaEsquema> esquemaAtual_;
@@ -229,6 +250,7 @@ namespace mdb2sql {
         ConsultaPagina consultaPedida_; // the last page asked for
         ConsultaPagina consultaNaTela_; // the one of the rows in the grid; no table: nothing there
         QTimer* timerAjuste_ = nullptr;
+        QTimer* timerEspera_ = nullptr; // a page that takes more than a second
         QList<FiltroValor> filtrosAtivos_;
         QHash<QString, QSet<qint64>> marcas_;
         std::optional<QList<EntradaCatalogo>> achadas_; // empty while the search in all the tables runs
@@ -314,6 +336,9 @@ namespace mdb2sql {
 
         QToolButton* botaoLogStatus_ = nullptr;
         QToolButton* botaoCancelar_ = nullptr;
+        QShortcut* escCancela_ = nullptr;
+        QProgressBar* barraEspera_ = nullptr;
+        QLabel* rotuloNaoLidos_ = nullptr;
         QLabel* mensagemStatus_ = nullptr;
         QLabel* rotuloMotorStatus_ = nullptr;
         QLabel* rotuloOcultas_ = nullptr;
@@ -321,6 +346,7 @@ namespace mdb2sql {
         QAction* acaoColunas_ = nullptr;
         QPointer<QDialog> dialogoSobre_;
         QPointer<CaixaAndamento> andamento_; // of the save or export that runs
+        QPointer<CaixaAndamento> andamentoTermos_;
     };
 
 } // namespace mdb2sql

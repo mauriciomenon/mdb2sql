@@ -7,6 +7,7 @@
 #include "infra/EscritorXlsx.h"
 #include "infra/Exportador.h"
 #include "infra/GravadorSqlite.h"
+#include "infra/PastaTemporaria.h"
 #include "infra/WorkerBanco.h"
 
 #include "AuxiliarTestes.h"
@@ -77,6 +78,31 @@ private slots:
         QString erro;
         QVERIFY2(mdb2sql::exportarBancoPastaCsv(motor, pasta, QLatin1Char(','), true, {}, {}, &erro), qPrintable(erro));
         QCOMPARE(QDir(pasta).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden), QStringList{QStringLiteral("t.csv")});
+    }
+
+    // The converted files of a run that crashed go away; the ones of a run that is alive, and other folders, stay.
+    void pastaTemporariaDeQuemCaiuSai() {
+        const QString lugar = dir_->path();
+        const auto arquivo = [&lugar](const QString& nome, const QByteArray& texto) {
+            QVERIFY(QDir(lugar).mkpath(QFileInfo(nome).path()));
+            QFile f(QDir(lugar).filePath(nome));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(texto);
+        };
+        arquivo(QStringLiteral("mdb2sql-cpp-caiu/em-uso.lock"), "2147483646\nmdb2sql\n\n\n\n");
+        arquivo(QStringLiteral("mdb2sql-cpp-caiu/conv-0.sqlite"), "x");
+        arquivo(QStringLiteral("mdb2sql-cpp-outra/conv-0.sqlite"), "x");
+        QString meu;
+        {
+            mdb2sql::PastaTemporaria pasta({lugar + QStringLiteral("/nao existe/nunca"), lugar});
+            meu = pasta.novoArquivo();
+            QVERIFY(meu.startsWith(lugar) && pasta.novoArquivo() != meu);
+            QVERIFY(QFile::copy(QDir(lugar).filePath(QStringLiteral("mdb2sql-cpp-outra/conv-0.sqlite")), meu));
+            QCOMPARE(mdb2sql::limparPastasAntigas(lugar), 1);
+            QVERIFY(QFile::exists(meu));
+        }
+        QVERIFY(!QFile::exists(meu));
+        QCOMPARE(QDir(lugar).entryList(QDir::Dirs | QDir::NoDotAndDotDot), QStringList{QStringLiteral("mdb2sql-cpp-outra")});
     }
 
     // The seven templates run in both engines, with a table and a column whose names need quotes.

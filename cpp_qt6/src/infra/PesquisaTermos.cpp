@@ -347,7 +347,8 @@ namespace mdb2sql {
     ResultadoPesquisaTermos pesquisarEtapasTermos(IMotorBanco& catalogo,
                                                   const QList<EtapaPesquisaTermos>& etapas,
                                                   const QString& tabelaRestrita,
-                                                  const std::function<bool()>& cancelado) {
+                                                  const std::function<bool()>& cancelado,
+                                                  const std::function<void(int, int, const QString&)>& progresso) {
         ResultadoPesquisaTermos res;
         QList<EtapaCompilada> compiladas;
         compiladas.reserve(etapas.size());
@@ -394,10 +395,14 @@ namespace mdb2sql {
             }
         }
 
+        int numero = 0;
         for (const QString& nomeTabela : tabelasAlvo) {
             if (cancelado && cancelado()) {
                 res.cancelado = true;
                 break;
+            }
+            if (progresso) {
+                progresso(++numero, static_cast<int>(tabelasAlvo.size()), nomeTabela);
             }
             QList<ColunaEsquema> esquema;
             auto cursor = catalogo.abrirCursorVarredura(nomeTabela, &esquema);

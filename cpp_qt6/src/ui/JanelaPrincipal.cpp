@@ -4,6 +4,7 @@
 #include "dominio/Formatacao.h"
 #include "infra/Exportador.h"
 #include "ui/BotaoAngulo.h"
+#include "ui/CaixaAndamento.h"
 #include "ui/Caixas.h"
 #include "ui/Colunas.h"
 #include "ui/ListaTabelas.h"
@@ -32,6 +33,7 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QSplitter>
 #include <QStatusBar>
@@ -110,13 +112,14 @@ namespace mdb2sql {
         caminho_ = new CampoCaminho;
         caminho_->setObjectName(QStringLiteral("campoCaminho"));
         comNome(caminho_, "path.name");
+        comDica(caminho_, "tip.open_path");
         caminho_->setFixedHeight(tema::alturaControle);
         comFundo(caminho_, "path.hint");
-        botaoAbrir_ = comTexto(new QPushButton, "button.open");
+        botaoAbrir_ = comDica(comTexto(new QPushButton, "button.open"), "tip.open");
         botaoAbrir_->setObjectName(QStringLiteral("botaoAbrir"));
         botaoAbrir_->setFixedHeight(tema::alturaControle);
         botaoAbrir_->setMinimumWidth(tema::larguraBotaoComum());
-        botaoExportar_ = comTexto(new QPushButton, "button.export");
+        botaoExportar_ = comDica(comTexto(new QPushButton, "button.export"), "tip.export");
         botaoExportar_->setObjectName(QStringLiteral("botaoExportarTopo"));
         comNome(botaoExportar_, "export.tip_name");
         botaoExportar_->setFixedHeight(tema::alturaControle);
@@ -183,9 +186,9 @@ namespace mdb2sql {
         layoutStatus->setSpacing(tema::espacoStatus);
         botaoLogStatus_ = new BotaoAngulo("log.toggle_tip");
         botaoLogStatus_->setObjectName(QStringLiteral("botaoLogStatus"));
-        mensagemStatus_ = comTexto(new RotuloElidido, "status.empty");
+        mensagemStatus_ = new RotuloElidido(t("status.empty"));
         mensagemStatus_->setObjectName(QStringLiteral("mensagemStatus"));
-        rotuloMotorStatus_ = new QLabel;
+        rotuloMotorStatus_ = comDica(new QLabel, "status.reader_tip");
         rotuloMotorStatus_->setObjectName(QStringLiteral("rotuloMotorStatus"));
         layoutStatus->addWidget(botaoLogStatus_);
         layoutStatus->addWidget(mensagemStatus_, 1);
@@ -198,7 +201,19 @@ namespace mdb2sql {
         rotuloOcultas_ = new QLabel;
         rotuloOcultas_->setObjectName(QStringLiteral("rotuloOcultas"));
         rotuloOcultas_->hide();
+        escCancela_ = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+        escCancela_->setEnabled(false);
+        connect(escCancela_, &QShortcut::activated, this, &JanelaPrincipal::perguntarSeCancelaAbertura);
+        barraEspera_ = criarBarraDeEspera();
+        barraEspera_->setObjectName(QStringLiteral("barraEspera"));
+        barraEspera_->setFixedWidth(tema::larguraBarraEspera);
+        barraEspera_->hide();
+        rotuloNaoLidos_ = comDica(new QLabel, "log.unread_tip");
+        rotuloNaoLidos_->setObjectName(QStringLiteral("rotuloNaoLidos"));
+        rotuloNaoLidos_->hide();
+        layoutStatus->addWidget(barraEspera_);
         layoutStatus->addWidget(botaoCancelar_);
+        layoutStatus->addWidget(rotuloNaoLidos_);
         layoutStatus->addWidget(rotuloOcultas_);
         layoutStatus->addWidget(rotuloMotorStatus_);
         layoutWrapStatus->addWidget(caixaStatus);
@@ -234,9 +249,15 @@ namespace mdb2sql {
         mostrarMotor();
         mostrarNulos();
         contarOcultas();
-        if (caminhoAtual_.isEmpty() && !trabalhando()) {
-            mensagemStatus_->setText(t("status.empty"));
+        if (!trabalhando()) {
+            mostrarArquivoAberto();
         }
+    }
+
+    void JanelaPrincipal::mostrarArquivoAberto() {
+        mostrarMensagem(caminhoAtual_.isEmpty() ? t("status.empty") : textoBancoAberto(caminhoAtual_, modeloTabelas_->rowCount()),
+                        NivelLog::Info);
+        atualizarAlertas();
     }
 
     void JanelaPrincipal::conectarSinais() {
@@ -309,10 +330,27 @@ namespace mdb2sql {
                 &JanelaPrincipal::atualizarAcoesSql);
         connect(painelTermos_, &PainelPesquisaAvancada::etapasPesquisaSolicitada, this,
                 [this](const QList<EtapaPesquisaTermos>& etapas, const QString& tabelaRestrita) {
+                    controlador_.cancelarPesquisaTermos(); // one at a time
+                    encerrarAndamento(andamentoTermos_);
+                    andamentoTermos_ = new CaixaAndamento(this, t("terms.run"), t("terms.running"), [this] {
+                        painelTermos_->cancelarPesquisa();
+                        avisar(t("terms.cancelled"), NivelLog::Aviso);
+                    });
                     controlador_.pesquisarEtapasTermos(etapas, tabelaRestrita);
                 });
-        connect(painelTermos_, &PainelPesquisaAvancada::pesquisaCancelada, this,
-                [this] { controlador_.cancelarPesquisaTermos(); });
+        connect(painelTermos_, &PainelPesquisaAvancada::pesquisaCancelada, this, [this] {
+            controlador_.cancelarPesquisaTermos();
+            encerrarAndamento(andamentoTermos_);
+        });
+        connect(&controlador_, &ControladorBanco::progressoTermos, this, [this](int atual, int total, const QString& tabela) {
+            if (andamentoTermos_) {
+                andamentoTermos_->avancar(atual, total,
+                                          t("terms.progress").arg(formatarNumeroMilhar(atual), formatarNumeroMilhar(total), tabela));
+            }
+        });
+        connect(&controlador_, &ControladorBanco::temporariosRemovidos, this, [this](int quantos) {
+            registrar(tq("log.stale_removed", quantos), NivelLog::Info);
+        });
 
         // Async signals from worker controller.
         connect(&controlador_, &ControladorBanco::progressoConversao, this,
@@ -350,7 +388,7 @@ namespace mdb2sql {
 
     void JanelaPrincipal::closeEvent(QCloseEvent* evento) {
         if (fecharAposSalvar_) {
-            mensagemStatus_->setText(t("save.wait"));
+            mostrarMensagem(t("save.wait"), NivelLog::Info);
             evento->ignore();
             return;
         }
@@ -441,16 +479,28 @@ namespace mdb2sql {
         aberturaEmAndamento_ = true;
         caminho_->setText(QDir::toNativeSeparators(caminho));
         atualizarAcoesExportacao();
-        const QString texto = t("status.loading").arg(QFileInfo(caminho).fileName());
-        mensagemStatus_->setText(texto);
-        painelLog_->registrar(QStringLiteral("INFO"), texto);
-        controlador_.abrirBanco(caminho);
+        mostrarEspera(true);
+        avisar(t("status.loading").arg(QFileInfo(caminho).fileName()), NivelLog::Info);
+        versaoPedida_ = versaoDoArquivo(caminho);
+        lidoDe_ = conversaoSalva(caminho);
+        controlador_.abrirBanco(caminho, lidoDe_);
+    }
+
+    void JanelaPrincipal::perguntarSeCancelaAbertura() {
+        if (perguntar(this, {.titulo = t("dialog.open"),
+                             .texto = t("dialog.cancel_open").arg(QFileInfo(caminho_->text()).fileName()),
+                             .botoes = {t("button.yes"), t("button.no")},
+                             .padrao = 1,
+                             .escape = 1}) == 0 &&
+            aberturaEmAndamento_) { // it may have ended while the question was open
+            cancelarTrabalho();
+        }
     }
 
     void JanelaPrincipal::cancelarTrabalho() {
         if (exportacaoEmAndamento_) {
             exportacaoCancelada_ = true;
-            mensagemStatus_->setText(t("export.cancelling"));
+            mostrarMensagem(t("export.cancelling"), NivelLog::Info);
             controlador_.cancelarExportacao();
             return;
         }
@@ -460,11 +510,12 @@ namespace mdb2sql {
         const QString texto = t("status.open_cancelled")
                                   .arg(QFileInfo(caminho_->text()).fileName());
         controlador_.cancelarAbertura();
-        retomarBancoAnterior(texto, QStringLiteral("AVISO"));
+        retomarBancoAnterior(texto, NivelLog::Aviso);
     }
 
-    void JanelaPrincipal::retomarBancoAnterior(const QString& mensagem, const QString& nivel) {
+    void JanelaPrincipal::retomarBancoAnterior(const QString& mensagem, NivelLog nivel) {
         aberturaEmAndamento_ = false;
+        mostrarEspera(false);
         atualizarAcoesExportacao();
         if (!caminhoAtual_.isEmpty()) {
             // What the previous file was still loading ended with the failed or canceled open.
@@ -474,8 +525,7 @@ namespace mdb2sql {
                 controlador_.carregarEsquema(tabelaAtual_);
             }
         }
-        mensagemStatus_->setText(mensagem);
-        painelLog_->registrar(nivel, mensagem);
+        avisar(mensagem, nivel);
     }
 
     void JanelaPrincipal::reabrirBanco() {
@@ -503,15 +553,12 @@ namespace mdb2sql {
         caminho_->clear();
         motorAtual_.clear();
         mostrarMotor();
-        mensagemStatus_->setText(fechado);
-        painelLog_->registrar(QStringLiteral("INFO"), fechado);
+        avisar(fechado, NivelLog::Info);
     }
 
     void JanelaPrincipal::registrarDescarte() {
         if (conversaoNaoSalva_) {
-            painelLog_->registrar(QStringLiteral("INFO"),
-                                  t("log.discarded")
-                                      .arg(QFileInfo(caminhoAtual_).fileName()));
+            registrar(t("log.discarded").arg(QFileInfo(caminhoAtual_).fileName()), NivelLog::Info);
         }
     }
 
@@ -540,10 +587,60 @@ namespace mdb2sql {
         rodapeSql_->clear();
     }
 
+    void JanelaPrincipal::mostrarMensagem(const QString& texto, NivelLog nivel) {
+        const QString alerta = nivel == NivelLog::Erro    ? QStringLiteral("erro")
+                               : nivel == NivelLog::Aviso ? QStringLiteral("aviso")
+                                                          : QString();
+        mensagemStatus_->setText(texto);
+        if (mensagemStatus_->property("alerta").toString() != alerta) {
+            mensagemStatus_->setProperty("alerta", alerta);
+            mensagemStatus_->style()->unpolish(mensagemStatus_); // the style sheet chooses the color again
+            mensagemStatus_->style()->polish(mensagemStatus_);
+        }
+    }
+
+    void JanelaPrincipal::registrar(const QString& texto, NivelLog nivel) {
+        painelLog_->registrar(nivel, texto);
+        atualizarAlertas();
+    }
+
+    void JanelaPrincipal::avisar(const QString& texto, NivelLog nivel) {
+        mostrarMensagem(texto, nivel);
+        registrar(texto, nivel);
+    }
+
+    // With the Log hidden, the last unread error (or else warning) stays in the status bar, and how many there are.
+    void JanelaPrincipal::atualizarAlertas() {
+        const PainelLog::Alerta& erro = painelLog_->alerta(NivelLog::Erro);
+        const PainelLog::Alerta& aviso = painelLog_->alerta(NivelLog::Aviso);
+        const int naoLidos = erro.naoLidos + aviso.naoLidos;
+        rotuloNaoLidos_->setText(QStringLiteral("(%1)").arg(naoLidos));
+        rotuloNaoLidos_->setVisible(naoLidos > 0);
+        if (naoLidos > 0) {
+            erro.naoLidos > 0 ? mostrarMensagem(erro.texto, NivelLog::Erro) : mostrarMensagem(aviso.texto, NivelLog::Aviso);
+        }
+    }
+
+    void JanelaPrincipal::mostrarEspera(bool esperando) {
+        timerEspera_->stop();
+        barraEspera_->setRange(0, 0);
+        barraEspera_->setVisible(esperando || aberturaEmAndamento_);
+    }
+
+    void JanelaPrincipal::encerrarAndamento(QPointer<CaixaAndamento>& caixa) {
+        if (caixa) {
+            std::exchange(caixa, nullptr)->encerrar();
+        }
+    }
 
     void JanelaPrincipal::definirVisibilidadeLog(bool visivel) {
         if (painelLog_) {
             painelLog_->setVisible(visivel);
+            if (visivel) {
+                painelLog_->marcarLidos();
+                erroSql_.clear();
+            }
+            atualizarAlertas();
         }
         if (acaoToggleLog_ && acaoToggleLog_->isChecked() != visivel) {
             acaoToggleLog_->setChecked(visivel);
@@ -569,18 +666,23 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::aoProgressoConversao(int atual, int total, const QString& tabela) {
-        mensagemStatus_->setText(t("status.converting")
-                                     .arg(QFileInfo(caminho_->text()).fileName(), QString::number(atual),
-                                          QString::number(total), tabela));
+        mostrarMensagem(t("status.converting")
+                            .arg(QFileInfo(caminho_->text()).fileName(), QString::number(atual),
+                                 QString::number(total), tabela),
+                        NivelLog::Info);
+        definirAndamento(barraEspera_, atual, total);
     }
 
     void JanelaPrincipal::aoOrigemBancoAtualizada(bool ehConvertido, const QString& caminhoEfetivo) {
         registrarDescarte(); // the converted file of the previous database is gone
         conversaoNaoSalva_ = ehConvertido;
         if (ehConvertido) {
-            painelLog_->registrar(
-                QStringLiteral("INFO"),
-                t("log.temporary").arg(caminhoEfetivo));
+            registrar(t("log.temporary").arg(caminhoEfetivo), NivelLog::Info);
+        } else if (!lidoDe_.isEmpty() && mesmoCaminho(lidoDe_, caminhoEfetivo)) {
+            const bool duckdb = QFileInfo(lidoDe_).suffix().compare(QStringLiteral("duckdb"), Qt::CaseInsensitive) == 0;
+            registrar(t("log.reused").arg(QFileInfo(caminho_->text()).fileName(),
+                                          duckdb ? QStringLiteral("DuckDB") : QStringLiteral("SQLite"), QDir::toNativeSeparators(lidoDe_)),
+                      NivelLog::Info);
         }
     }
 
@@ -589,7 +691,7 @@ namespace mdb2sql {
         motorConverteu_ = conversaoNaoSalva_;
         mostrarMotor();
         if (!motorAtual_.isEmpty()) {
-            painelLog_->registrar(QStringLiteral("INFO"), rotuloMotorStatus_->text());
+            registrar(rotuloMotorStatus_->text(), NivelLog::Info);
         }
     }
 
@@ -610,6 +712,8 @@ namespace mdb2sql {
         caminhoAtual_ = caminho;
         caminho_->setText(QDir::toNativeSeparators(caminho)); // a late cancel had put the previous path back
         aberturaEmAndamento_ = false;
+        versaoAtual_ = versaoPedida_;
+        mostrarEspera(false);
         limparVista();
         if (!mesmoBanco) {
             filtroTabelas_->clear();
@@ -632,9 +736,10 @@ namespace mdb2sql {
         atualizarDicaFiltro();
         atualizarTituloJanela();
 
-        const QString aberto = textoBancoAberto(caminho, static_cast<int>(entradas.size()));
-        mensagemStatus_->setText(aberto);
-        painelLog_->registrar(QStringLiteral("INFO"), aberto);
+        avisar(textoBancoAberto(caminho, static_cast<int>(entradas.size())), NivelLog::Info);
+        if (entradas.isEmpty()) {
+            rodapeDados_->setText(t("status.no_tables"));
+        }
         if (modeloTabelas_->entradaPorNome(tabelaAnterior)) {
             abrirTabela(tabelaAnterior);
             filtrosAtivos_ = filtrosAnteriores;
@@ -653,16 +758,16 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::aoErroBanco(const QString& mensagem) {
-        retomarBancoAnterior(t("status.open_failed").arg(mensagem),
-                             QStringLiteral("ERRO"));
+        retomarBancoAnterior(t("status.open_failed").arg(mensagem), NivelLog::Erro);
     }
 
     void JanelaPrincipal::aoTermosPesquisados(const ResultadoPesquisaTermos& resultado,
                                               qint64 duracaoMs) {
+        encerrarAndamento(andamentoTermos_);
         painelTermos_->aplicarResultado(resultado, duracaoMs);
         atualizarAcoesExportacao();
         for (const QString& aviso : resultado.avisos) {
-            painelLog_->registrar(QStringLiteral("AVISO"), aviso);
+            registrar(aviso, NivelLog::Aviso);
         }
     }
 

@@ -372,6 +372,34 @@ private slots:
         QVERIFY(painelMulti.etapasAtivas().isEmpty());
     }
 
+    // Cancel of a search that runs: a new one leaves its terms in the box; one in the result gives the previous back.
+    void cancelarPesquisaDevolveAAnterior() {
+        mdb2sql::PainelPesquisaAvancada painel;
+        painel.definirBancoAberto(true);
+        auto* pesquisar = painel.findChild<QPushButton*>(QStringLiteral("botaoPesquisarTermos"));
+        painel.editorTermos()->setPlainText(QStringLiteral("um"));
+        pesquisar->click(); // nobody answers it
+        painel.cancelarPesquisa();
+        QCOMPARE(painel.editorTermos()->toPlainText(), QStringLiteral("um"));
+        QVERIFY(painel.etapasAtivas().isEmpty());
+
+        mdb2sql::ResultadoPesquisaTermos resultado;
+        resultado.etapas = {{QStringLiteral("um"), {}}};
+        resultado.termosBuscados = {QStringLiteral("um")};
+        pesquisar->click();
+        painel.aplicarResultado(resultado, 1);
+        const auto* resumo = painel.findChild<QLabel*>(QStringLiteral("resumoPesquisaAvancada"));
+        const QString antes = resumo->text();
+        painel.findChild<QPushButton*>(QStringLiteral("botaoAlvoNoResultado"))->click();
+        painel.editorTermos()->setPlainText(QStringLiteral("dois"));
+        pesquisar->click();
+        QCOMPARE(resumo->text(), QStringLiteral("Pesquisando..."));
+        painel.cancelarPesquisa();
+        QCOMPARE(resumo->text(), antes);
+        QCOMPARE(painel.etapasAtivas().size(), 1);
+        QCOMPARE(painel.editorTermos()->toPlainText(), QStringLiteral("dois"));
+    }
+
     void capturaTemasSemCorte() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

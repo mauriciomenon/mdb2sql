@@ -76,8 +76,8 @@ private slots:
         QStringList sobram;
         for (const QString& chave : chaves) {
             grupos.insert(chave.section(QLatin1Char('.'), 0, 0));
-            const QString base = chave.endsWith(QLatin1StringView(".one")) ? chave.chopped(4) : chave;
-            if (!doFonte.contains(base)) {
+            const QString base = chave.endsWith(QLatin1StringView(".one")) ? chave.chopped(4) : chave; // the plural names both
+            if (!doFonte.contains(base) && !doFonte.contains(chave)) {
                 sobram.append(chave);
             }
         }
@@ -88,6 +88,7 @@ private slots:
             }
         }
         QCOMPARE(faltam, QStringList());
+        QCOMPARE(sobram, QStringList());
     }
 
     void trocaNaHoraComPluralEMilhar() {

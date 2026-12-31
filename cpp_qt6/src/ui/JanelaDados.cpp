@@ -7,6 +7,7 @@
 #include "ui/Colunas.h"
 #include "ui/Grades.h"
 #include "ui/LayoutFluxo.h"
+#include "ui/PainelLog.h"
 #include "ui/PainelPesquisaAvancada.h"
 #include "ui/RotuloElidido.h"
 #include "ui/Tema.h"
@@ -39,6 +40,7 @@ namespace mdb2sql {
 
         constexpr std::chrono::milliseconds atrasoBusca{200};
         constexpr std::chrono::milliseconds atrasoAjuste{150};
+        constexpr std::chrono::milliseconds atrasoEspera{1000};
         constexpr int sobraDaBusca = 40; // the sides of the search box and its clear button
 
     } // namespace
@@ -82,6 +84,15 @@ namespace mdb2sql {
         timerAjuste_->setSingleShot(true);
         timerAjuste_->setInterval(atrasoAjuste);
         connect(timerAjuste_, &QTimer::timeout, this, &JanelaPrincipal::ajustarPaginaAJanela);
+        timerEspera_ = new QTimer(this);
+        timerEspera_->setSingleShot(true);
+        timerEspera_->setInterval(atrasoEspera);
+        connect(timerEspera_, &QTimer::timeout, this, [this] {
+            mostrarEspera(true);
+            if (!listaNaTela()) {
+                rodapeDados_->setText(t("status.loading_table").arg(consultaPedida_.tabela));
+            }
+        });
         rotuloLinhas->setBuddy(seletorLinhas_);
         layoutLinhas->addWidget(rotuloLinhas);
         layoutLinhas->addWidget(seletorLinhas_);
@@ -239,10 +250,12 @@ namespace mdb2sql {
             return;
         }
         consultaPedida_ = montarConsultaAtual();
+        timerEspera_->start();
         controlador_.carregarPagina(consultaPedida_);
     }
 
     void JanelaPrincipal::aoPaginaCarregada(const PaginaDados& pagina) {
+        mostrarEspera(false);
         consultaNaTela_ = consultaPedida_; // only the answer of the last request gets here
         totalFiltradoAtual_ = pagina.totalFiltrado;
         deslocamentoAtual_ = pagina.deslocamento;
@@ -327,6 +340,7 @@ namespace mdb2sql {
             solicitarPaginaAtual();
             return;
         }
+        mostrarEspera(false);
         modeloDados_->limpar();
         consultaNaTela_ = {};
         totalFiltradoAtual_ = 0;
@@ -336,7 +350,7 @@ namespace mdb2sql {
         if (!listaNaTela()) {
             rodapeDados_->setText(t("status.table_failed").arg(tabela));
         }
-        mensagemStatus_->setText(t("status.table_error").arg(mensagem));
+        avisar(t("status.table_error").arg(mensagem), NivelLog::Erro);
     }
 
     void JanelaPrincipal::aoCabecalhoClicado(int secao) {

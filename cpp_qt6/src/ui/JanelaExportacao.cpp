@@ -3,6 +3,7 @@
 #include "ui/JanelaPrincipal.h"
 
 #include "dominio/Formatacao.h"
+#include "infra/ConversorAccess.h"
 #include "infra/Exportador.h"
 #include "ui/CaixaAndamento.h"
 #include "ui/Caixas.h"
@@ -80,11 +81,7 @@ namespace mdb2sql {
         }
 
         QString rotuloFormatoDestino(const QString& destino) {
-            const QFileInfo info(destino);
-            if (info.isDir()) {
-                return t("export.csv_folder");
-            }
-            const QString ext = info.suffix().toLower();
+            const QString ext = QFileInfo(destino).suffix().toLower();
             if (ext == QLatin1StringView("xlsx")) {
                 return QStringLiteral("XLSX");
             }
@@ -139,15 +136,16 @@ namespace mdb2sql {
         return destino;
     }
 
-    void JanelaPrincipal::iniciarExportacao(const QString& destino, bool salvando) {
+    void JanelaPrincipal::iniciarExportacao(const QString& destino, Gravacao gravacao) {
         exportacaoEmAndamento_ = true;
         exportacaoCancelada_ = false;
         destinoEmAndamento_ = QFileInfo(destino).fileName();
-        salvandoBanco_ = salvando;
+        gravacao_ = gravacao;
         atualizarAcoesExportacao();
-        const QString texto = t(salvandoBanco_ ? "save.running" : "export.running").arg(destinoEmAndamento_);
-        mensagemStatus_->setText(texto);
-        andamento_ = new CaixaAndamento(this, t(salvandoBanco_ ? "button.save" : "export.title"), texto, [this] { cancelarTrabalho(); });
+        const bool salvando = gravacao == Gravacao::Banco;
+        const QString texto = t(salvando ? "save.running" : "export.running").arg(destinoEmAndamento_);
+        mostrarMensagem(texto, NivelLog::Info);
+        andamento_ = new CaixaAndamento(this, t(salvando ? "button.save" : "export.title"), texto, [this] { cancelarTrabalho(); });
     }
 
     // Save starts in the folder of the open file; Save as..., in the last one something was saved to.
@@ -162,14 +160,14 @@ namespace mdb2sql {
         if (destino.isEmpty()) {
             return false;
         }
-        iniciarExportacao(destino, true);
+        iniciarExportacao(destino, Gravacao::Banco);
         controlador_.salvarCopiaSqlite(destino);
         return true;
     }
 
     void JanelaPrincipal::aoProgressoExportacao(int atual, int total, const QString& item) {
-        const QString texto = t(salvandoBanco_ ? "save.running_item" : "export.running_item").arg(destinoEmAndamento_, item);
-        mensagemStatus_->setText(texto);
+        const QString texto = t(gravacao_ == Gravacao::Banco ? "save.running_item" : "export.running_item").arg(destinoEmAndamento_, item);
+        mostrarMensagem(texto, NivelLog::Info);
         if (andamento_) {
             andamento_->avancar(atual, total, texto);
         }
@@ -190,53 +188,57 @@ namespace mdb2sql {
             exportacaoCancelada_ = true;
             return false;
         }
-        iniciarExportacao(destino, salvandoBanco_);
+        iniciarExportacao(destino, gravacao_);
         controlador_.repetirExportacao(resposta == 0 ? EscolhaInteiro::MaiorValor
                                                      : EscolhaInteiro::Texto);
         return true;
     }
 
     void JanelaPrincipal::aoExportacaoConcluida(const QString& destino, bool ok,
-                                                const QString& erro) {
-        delete andamento_; // before the question about the integers
+                                                const QString& erro, qint64 quantos) {
+        encerrarAndamento(andamento_); // before the question about the integers
         if (!ok && regravarComEscolha(destino)) {
             return;
         }
-        concluirExportacao(destino, ok, erro);
+        concluirExportacao(destino, ok, erro, quantos);
     }
 
     void JanelaPrincipal::aoCopiaSqliteSalva(const QString& destino, bool ok,
                                              const QString& erro) {
-        delete andamento_;
+        encerrarAndamento(andamento_);
         if (!ok && regravarComEscolha(destino)) {
             return;
         }
         conversaoNaoSalva_ = conversaoNaoSalva_ && !ok; // saved in any of the formats
-        concluirExportacao(destino, ok, erro);
+        if (ok && ehArquivoAccess(caminhoAtual_) && QFileInfo(destino).suffix().compare(QStringLiteral("xlsx"), Qt::CaseInsensitive) != 0) {
+            lembrarConversao(caminhoAtual_, versaoAtual_, destino); // the next time it opens without converting
+        }
+        concluirExportacao(destino, ok, erro, 0);
         if (std::exchange(fecharAposSalvar_, false) && ok) {
             close();
         }
     }
 
-    void JanelaPrincipal::concluirExportacao(const QString& destino, bool ok, const QString& erro) {
+    void JanelaPrincipal::concluirExportacao(const QString& destino, bool ok, const QString& erro, qint64 quantos) {
         exportacaoEmAndamento_ = false;
         atualizarAcoesExportacao();
-        QString texto = t(salvandoBanco_ ? "save.done" : "export.done").arg(rotuloFormatoDestino(destino), destino);
-        QString nivel = QStringLiteral("INFO");
+        const QString onde = QDir::toNativeSeparators(destino);
+        QString texto = gravacao_ == Gravacao::Banco ? t("save.done").arg(rotuloFormatoDestino(destino), onde)
+                                                     : tn(gravacao_ == Gravacao::Linhas ? "export.done_rows" : "export.done_tables", quantos)
+                                                           .arg(formatarNumeroMilhar(quantos), onde);
+        NivelLog nivel = NivelLog::Info;
         if (!ok && std::exchange(exportacaoCancelada_, false)) {
             texto = t("export.cancelled").arg(destinoEmAndamento_);
             // Canceled in the question about the integers: an error, not the wish of the user (owner, 28/12).
-            nivel = controlador_.inteirosSemEscolha().isEmpty() ? QStringLiteral("AVISO")
-                                                                : QStringLiteral("ERRO");
+            nivel = controlador_.inteirosSemEscolha().isEmpty() ? NivelLog::Aviso : NivelLog::Erro;
         } else if (!ok) {
             texto = t("export.failed").arg(erro);
-            nivel = QStringLiteral("ERRO");
+            nivel = NivelLog::Erro;
         } else if (!erro.isEmpty()) {
             texto += QStringLiteral(" (%1)").arg(erro); // a notice, such as cells cut at Excel's limit
-            nivel = QStringLiteral("AVISO");
+            nivel = NivelLog::Aviso;
         }
-        mensagemStatus_->setText(texto);
-        painelLog_->registrar(nivel, texto);
+        avisar(texto, nivel);
         if (std::exchange(fecharAposCancelar_, false)) {
             close();
         }

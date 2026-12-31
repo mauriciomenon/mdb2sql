@@ -19,6 +19,8 @@
 
 namespace mdb2sql {
 
+    class PastaTemporaria;
+
     class WorkerBanco : public QObject {
         Q_OBJECT
         Q_DISABLE_COPY_MOVE(WorkerBanco)
@@ -36,7 +38,8 @@ namespace mdb2sql {
         void encerrar();
         void interromperMotor();
         void interromperPesquisaTermos();
-        void abrirBanco(quint64 geracao, const QString& caminho);
+        // `lerDe`: the file saved from `caminho` (an Access one) that is read in its place; empty: `caminho` itself.
+        void abrirBanco(quint64 geracao, const QString& caminho, const QString& lerDe = {});
         void fecharBanco(quint64 geracao);
         void retomarBancoAnterior(quint64 geracao);
         void contarProximo(quint64 geracao, const QStringList& nomes, int indice);
@@ -82,6 +85,8 @@ namespace mdb2sql {
     signals:
         void progressoConversao(quint64 geracao, int atual, int total, const QString& tabela);
         void progressoExportacao(quint64 geracao, int atual, int total, const QString& item);
+        void progressoTermos(quint64 geracaoBanco, quint64 geracaoTermos, int atual, int total, const QString& tabela);
+        void temporariosRemovidos(int quantos); // files of runs that ended without cleaning
         void origemBancoAtualizada(quint64 geracao, bool ehConvertido,
                                    const QString& caminhoEfetivo);
         void motorAberto(quint64 geracao, const QString& descricaoMotor);
@@ -105,8 +110,9 @@ namespace mdb2sql {
         void erroSql(quint64 geracaoBanco, quint64 geracaoSql, const QString& mensagem);
         void termosPesquisados(quint64 geracaoBanco, quint64 geracaoTermos,
                                const mdb2sql::ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
+        // `quantos`: the rows or, in the exports of several tables, the tables.
         void exportacaoConcluida(quint64 geracaoBanco, const QString& destino, bool ok,
-                                 const QString& erro);
+                                 const QString& erro, qint64 quantos = 0);
         void copiaSqliteSalva(quint64 geracaoBanco, const QString& destino, bool ok,
                               const QString& erro);
 
@@ -130,6 +136,7 @@ namespace mdb2sql {
         std::unique_ptr<IMotorBanco> motor_;
         QString caminhoOriginal_;
         QString temporarioAtivo_;
+        std::unique_ptr<PastaTemporaria> pastaTemporaria_; // made for the first Access file
         // What the window is told about the open file, kept for a cancel that arrives after the file opened.
         struct Abertura {
             quint64 geracao = 0;
@@ -157,7 +164,7 @@ namespace mdb2sql {
         explicit ControladorBanco(QObject* pai = nullptr);
         ~ControladorBanco() override;
 
-        quint64 abrirBanco(const QString& caminho);
+        quint64 abrirBanco(const QString& caminho, const QString& lerDe = {});
         void cancelarAbertura(); // the file that was open before goes on
         void fecharBanco();
         quint64 carregarPagina(const ConsultaPagina& consulta);
@@ -199,6 +206,8 @@ namespace mdb2sql {
     signals:
         void progressoConversao(int atual, int total, const QString& tabela);
         void progressoExportacao(int atual, int total, const QString& item);
+        void progressoTermos(int atual, int total, const QString& tabela);
+        void temporariosRemovidos(int quantos);
         void origemBancoAtualizada(bool ehConvertido, const QString& caminhoEfetivo);
         void motorAberto(const QString& descricaoMotor);
         void bancoAberto(const QString& caminho, const QList<mdb2sql::EntradaCatalogo>& entradas);
@@ -213,7 +222,7 @@ namespace mdb2sql {
         void sqlExecutado(const mdb2sql::PaginaDados& pagina, qint64 duracaoMs);
         void erroSql(const QString& mensagem);
         void termosPesquisados(const mdb2sql::ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
-        void exportacaoConcluida(const QString& destino, bool ok, const QString& erro);
+        void exportacaoConcluida(const QString& destino, bool ok, const QString& erro, qint64 quantos);
         void copiaSqliteSalva(const QString& destino, bool ok, const QString& erro);
 
     private:

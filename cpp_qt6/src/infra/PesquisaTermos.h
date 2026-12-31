@@ -21,10 +21,12 @@ namespace mdb2sql {
     [[nodiscard]] ListaTermosParseada parsearListaTermos(const QString& texto,
                                                          const OpcoesTermos& opcoes = {});
 
-    // Runs stacked multi-step term search over any IMotorBanco (SQLite or DuckDB).
+    // Runs stacked multi-step term search over any IMotorBanco (SQLite or DuckDB). `progresso`: before each table, its
+    // number, how many there are and its name.
     [[nodiscard]] ResultadoPesquisaTermos pesquisarEtapasTermos(
         IMotorBanco& catalogo, const QList<EtapaPesquisaTermos>& etapas,
-        const QString& tabelaRestrita = {}, const std::function<bool()>& cancelado = {});
+        const QString& tabelaRestrita = {}, const std::function<bool()>& cancelado = {},
+        const std::function<void(int, int, const QString&)>& progresso = {});
 
     // Runs single-step term search across all tables (or one restricted table).
     [[nodiscard]] ResultadoPesquisaTermos pesquisarTermos(

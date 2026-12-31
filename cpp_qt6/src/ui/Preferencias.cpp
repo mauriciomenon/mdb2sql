@@ -1,7 +1,10 @@
 #include "ui/Preferencias.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -32,6 +35,17 @@ namespace mdb2sql {
 
         QString escopo(bool soTabelaAtual) {
             return QLatin1StringView(soTabelaAtual ? kTabelaAtual : kTodas);
+        }
+
+        constexpr auto kConvertidos = "converted_files";
+        constexpr int kVersaoDaConversao = 1; // one more when the types or the texts of a converted file change
+
+        QJsonObject conversoes(const QSettings& guardadas) {
+            return QJsonDocument::fromJson(guardadas.value(kConvertidos).toByteArray()).object();
+        }
+
+        QString chaveDoArquivo(const QString& caminho) {
+            return QFileInfo(caminho).absoluteFilePath().toLower();
         }
 
     } // namespace
@@ -104,6 +118,36 @@ namespace mdb2sql {
 
     void guardarPastaDeSalvar(const QString& pasta) {
         configuracoes()->setValue("save_dir", pasta);
+    }
+
+    QString versaoDoArquivo(const QString& caminho) {
+        const QFileInfo info(caminho);
+        return info.isFile() ? QStringLiteral("%1|%2").arg(info.size()).arg(info.lastModified().toMSecsSinceEpoch()) : QString();
+    }
+
+    QString conversaoSalva(const QString& access) {
+        const QJsonObject registro = conversoes(*configuracoes()).value(chaveDoArquivo(access)).toObject();
+        const QString salvo = registro.value(QStringLiteral("dest")).toString();
+        const bool vale = !salvo.isEmpty() && registro.value(QStringLiteral("converter")).toInt() == kVersaoDaConversao &&
+                          registro.value(QStringLiteral("source")).toString() == versaoDoArquivo(access) &&
+                          registro.value(QStringLiteral("dest_key")).toString() == versaoDoArquivo(salvo);
+        return vale ? salvo : QString();
+    }
+
+    void lembrarConversao(const QString& access, const QString& versaoLida, const QString& salvo) {
+        const auto guardadas = configuracoes();
+        const QJsonObject antigas = conversoes(*guardadas);
+        QJsonObject novas;
+        for (auto it = antigas.begin(); it != antigas.end(); ++it) {
+            if (QFileInfo(it.value().toObject().value(QStringLiteral("dest")).toString()).isFile()) { // the others were deleted
+                novas.insert(it.key(), it.value());
+            }
+        }
+        novas.insert(chaveDoArquivo(access), QJsonObject{{QStringLiteral("source"), versaoLida},
+                                                         {QStringLiteral("dest"), QFileInfo(salvo).absoluteFilePath()},
+                                                         {QStringLiteral("dest_key"), versaoDoArquivo(salvo)},
+                                                         {QStringLiteral("converter"), kVersaoDaConversao}});
+        guardadas->setValue(kConvertidos, QJsonDocument(novas).toJson(QJsonDocument::Compact));
     }
 
 } // namespace mdb2sql

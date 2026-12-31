@@ -62,10 +62,13 @@ namespace mdb2sql {
         connect(botaoLimpar_, &QPushButton::clicked, this, &PainelLog::limpar);
     }
 
-    void PainelLog::registrar(const QString& nivel, const QString& mensagem) {
-        const QString hora = QTime::currentTime().toString(QStringLiteral("HH:mm:ss"));
-        const QString marca = nivel == QLatin1StringView("INFO") ? QString() : nivel + QStringLiteral(": ");
-        areaTexto_->appendPlainText(hora + QStringLiteral("  ") + marca + mensagem);
+    void PainelLog::registrar(NivelLog nivel, const QString& mensagem) {
+        areaTexto_->appendPlainText(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")) + QStringLiteral("  ") + mensagem);
+        if (nivel != NivelLog::Info && isHidden()) {
+            Alerta& alerta = alertas_.at(static_cast<std::size_t>(nivel));
+            alerta.texto = mensagem;
+            ++alerta.naoLidos;
+        }
     }
 
     void PainelLog::copiarTudo() const {

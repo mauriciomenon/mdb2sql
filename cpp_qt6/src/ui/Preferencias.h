@@ -38,4 +38,10 @@ namespace mdb2sql {
     [[nodiscard]] QString ultimaPastaDeSalvar();                                // empty: none, or it is gone
     void guardarPastaDeSalvar(const QString& pasta);
 
+    // An Access file already converted and saved as SQLite or DuckDB opens the saved one, while neither changed since then
+    // (size and date) and the conversion is still the same.
+    [[nodiscard]] QString versaoDoArquivo(const QString& caminho);            // empty: it cannot be read
+    [[nodiscard]] QString conversaoSalva(const QString& access);              // empty: convert it
+    void lembrarConversao(const QString& access, const QString& versaoLida, const QString& salvo);
+
 } // namespace mdb2sql

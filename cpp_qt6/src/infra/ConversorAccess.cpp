@@ -213,7 +213,6 @@ namespace mdb2sql {
             return true;
         }
 
-        QAtomicInt contadorTemp;
         QAtomicInt contadorConv;
 
         QString caminhoExecutavel(const QString& dir, const QString& base) {
@@ -394,15 +393,6 @@ namespace mdb2sql {
         return {};
     }
 
-    QString criarCaminhoTemporarioSqlite() {
-        const QString base =
-            QStandardPaths::writableLocation(QStandardPaths::TempLocation) +
-            QStringLiteral("/mdb2sql-cpp");
-        QDir().mkpath(base);
-        const qint64 pid = QCoreApplication::applicationPid();
-        const int seq = contadorTemp.fetchAndAddRelaxed(1);
-        return QDir(base).filePath(QStringLiteral("conv-%1-%2.sqlite").arg(pid).arg(seq));
-    }
 
     ResultadoConversaoAccess converterAccessParaSqlite(
         const QString& caminhoAccess, const QString& destinoSqlite, const QString& dirMdbtools,
