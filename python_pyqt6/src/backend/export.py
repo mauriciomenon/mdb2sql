@@ -1,5 +1,5 @@
 # Exportacao: banco inteiro ou uma lista de consultas para .duckdb, .sqlite ou .xlsx (uma tabela/aba por item) ou
-# para uma pasta de .csv; tabela/consulta para .csv ou .xlsx
+# para uma pasta de .csv; tabela/consulta para .csv, .xlsx, .sqlite ou .duckdb
 # !T: Runs in a worker thread; progress(done, total, text) reports, cancel (threading.Event) stops between chunks
 # !T: and only the temporary file is deleted; the target is replaced only when the export finished
 
@@ -18,10 +18,11 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Sequence
 
+import duckdb
 import xlsxwriter
 
 from backend.access import quote
-from backend.db_manager import INT64_MAX, INT64_MIN, DBManager, sql_string
+from backend.db_manager import INT64_MAX, INT64_MIN, DBManager, sql_string, unique_names
 from shared.i18n import num, tr
 from shared.tsv import bytes_text
 
@@ -29,6 +30,7 @@ Progress = Callable[[int, int, str], None]
 Sheet = tuple[str, str, Sequence[Any]]  # (nome da aba, da tabela ou do arquivo; consulta; parametros)
 MAX_SHEET_ROWS = 1_048_575  # linhas de dados por aba: 1.048.576 do Excel menos o cabecalho
 MAX_SHEET_NAME = 31
+MAX_CELL_TEXT = 32_767  # caracteres (UTF-16) que uma celula do Excel aceita
 MAX_COLUMN_WIDTH = 80  # caracteres: um Memo longo nao vira uma coluna da largura da tela inteira
 CHUNK = 5_000
 _BAD_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
@@ -36,11 +38,22 @@ _BAD_FILE_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _RESERVED_FILE = re.compile(r"(?i)con|prn|aux|nul|com[1-9]|lpt[1-9]")  # nomes de dispositivo do Windows
 _EXCEL_TYPES = (str, int, float, Decimal, bool, datetime, date, time, timedelta)
 DATABASE_FORMATS = (".duckdb", ".sqlite", ".xlsx")
-RESULT_FORMATS = (".csv", ".xlsx")
+RESULT_FORMATS = (".csv", *DATABASE_FORMATS)
 
 
 class Cancelled(Exception):
     pass
+
+
+class Written(int):
+    """Quantas linhas ou tabelas foram gravadas; cut: quantos textos o limite da celula do Excel cortou."""
+
+    cut = 0
+
+    def __new__(cls, count: int, cut: int = 0) -> "Written":
+        written = super().__new__(cls, count)
+        written.cut = cut
+        return written
 
 
 class WideIntegers(Exception):
@@ -176,20 +189,21 @@ def export_database(manager: DBManager, out: Path, progress: Progress, cancel: t
 def export_sheets(
     manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None = None,
     wide: str | None = None,
-) -> int:
+) -> Written:
     """Grava o resultado de cada (nome, consulta, parametros) em out: .xlsx (uma aba por item), .sqlite ou .duckdb
     (uma tabela por item); devolve o numero de itens."""
     suffix = out.suffix.lower()
     if suffix not in DATABASE_FORMATS:
         raise ValueError(tr("error.export_format", suffix=suffix))
     _refuse_open(manager, out)
+    cut = 0
     with _staged(out, cancel) as temp:
         if suffix == ".xlsx":
-            _sheets_to_xlsx(manager, sheets, temp, progress, cancel)
+            cut = _sheets_to_xlsx(manager, sheets, temp, progress, cancel)
         else:
             _sheets_to_db(manager, sheets, temp, progress, cancel, wide)
     progress(len(sheets), len(sheets), "")
-    return len(sheets)
+    return Written(len(sheets), cut)
 
 
 def unique_fold(names: Sequence[str]) -> list[str]:
@@ -276,18 +290,34 @@ def schema_export_query(manager: DBManager, tables: Sequence[str], by_table: boo
 def _sheets_to_db(
     manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None,
     wide: str | None,
-) -> None:
+) -> int:
+    """Uma tabela por item em out (.sqlite ou .duckdb); devolve quantas linhas gravou."""
     if out.suffix.lower() == ".sqlite":
-        _sheets_to_sqlite(manager, sheets, out, progress, cancel, wide)
-        return
+        return _sheets_to_sqlite(manager, sheets, out, progress, cancel, wide)
+    rows = 0
     with manager.cursor() as cursor:
         cursor.execute(f"ATTACH {sql_string(str(out))} AS export_db (READ_WRITE)")
         try:
             for name, query, params in _each_sheet(sheets, progress, cancel):
-                cursor.execute(f"CREATE TABLE export_db.{quote(name)} AS SELECT * FROM ({query})", list(params))
+                table, source = f"export_db.{quote(name)}", _relation(cursor, query, params)
+                columns = ", ".join(quote(column) for column in unique_names(source.columns))
+                source.query("mdb2sql_q", f"CREATE TABLE {table} AS SELECT * FROM mdb2sql_q AS q({columns})")
+                rows += cursor.execute(f"SELECT count(*) FROM {table}").fetchall()[0][0]
         finally:
             # o ATTACH vale para todos os cursores do banco: soltar o arquivo mesmo em erro/cancelamento
             cursor.execute("DETACH export_db")
+    return rows
+
+
+def _relation(cursor, query: str, params: Sequence[Any]):
+    """A consulta para ler dentro de outra, sem rodar: tambem um PRAGMA ou EXPLAIN da aba SQL, que nao cabem num FROM."""
+    # !T: No duckdb type in the annotations: PyQt keeps them alive at exit and nanobind reports a leak
+    # !T: DuckDB refuses the ; of the last command and a comment after it there; tokenize counts in bytes
+    text = duckdb.extract_statements(query)[-1].query.encode()
+    tokens = [start for start, kind in duckdb.tokenize(text.decode()) if kind != duckdb.token_type.comment]
+    while text[tokens[-1]:].startswith(b";"):
+        text = text[:tokens.pop()]
+    return cursor.sql(text.decode(), params=list(params))
 
 
 # numero quando todo valor cabe em 64 bits; senao a pessoa escolhe (_beyond_int64)
@@ -329,59 +359,65 @@ def _farthest(count: int, low: int, high: int) -> tuple[int, int] | None:
     return count, high if high > INT64_MAX else low
 
 
-def _beyond_int64(cursor, query: str, params: Sequence[Any]) -> dict[int, tuple[int, int] | None]:
-    """Cada coluna _WIDE_TYPES: None quando todo valor cabe em 64 bits; senao quantos nao cabem e o mais longe do limite."""
-    # o cursor volta com a consulta feita, do comeco
-    names = [f"c{i}" for i in range(len(cursor.description))]
-    wide = [i for i, c in enumerate(cursor.description) if str(c[1]).upper() in _WIDE_TYPES]
+def _beyond_int64(cursor, query: str, params: Sequence[Any]) -> dict[int, tuple[str, int, int] | None]:
+    """Cada coluna _WIDE_TYPES: None quando todo valor cabe em 64 bits; senao o nome dela, quantos nao cabem e o mais longe
+    do limite."""
+    source = _relation(cursor, query, params)
+    wide = [i for i, kind in enumerate(source.types) if str(kind).upper() in _WIDE_TYPES]
     if not wide:
         return {}
+    names = ", ".join(f"c{i}" for i in range(len(source.columns)))
     ranges = ", ".join(f"count(c{i}) FILTER (WHERE TRY_CAST(c{i} AS BIGINT) IS NULL), min(c{i}), max(c{i})" for i in wide)
-    limits = cursor.execute(f"SELECT {ranges} FROM ({query}) AS q({', '.join(names)})", list(params)).fetchone()
-    cursor.execute(query, list(params))
-    return {i: _farthest(*limits[3 * n:3 * n + 3]) for n, i in enumerate(wide)}
+    limits = source.query("mdb2sql_q", f"SELECT {ranges} FROM mdb2sql_q AS q({names})").fetchall()[0]
+    farthest = [_farthest(*limits[3 * n:3 * n + 3]) for n in range(len(wide))]
+    return {i: each and (source.columns[i], *each) for i, each in zip(wide, farthest)}
 
 
 def _write_sqlite_table(
-    lite: sqlite3.Connection, cursor, name: str, beyond: dict[int, tuple[int, int] | None], limit: bool,
+    lite: sqlite3.Connection, cursor, name: str, beyond: dict[int, tuple[str, int, int] | None], limit: bool,
     cancel: threading.Event | None,
-) -> None:
-    """Cria a tabela name com as linhas do cursor; beyond: _beyond_int64; limit: o maior valor aceito, e nao o texto."""
+) -> int:
+    """Cria a tabela name com as linhas do cursor e devolve quantas sao; beyond: _beyond_int64; limit: o maior valor
+    aceito, e nao o texto."""
     numbers = {i for i, each in beyond.items() if each is None or limit}
     limited = {i for i in numbers if beyond[i]}
-    columns = ", ".join(f"{quote(c[0])} {'INTEGER' if i in numbers else _sqlite_type(str(c[1]))}"
+    names = unique_names(c[0] for c in cursor.description)
+    columns = ", ".join(f"{quote(names[i])} {'INTEGER' if i in numbers else _sqlite_type(str(c[1]))}"
                         for i, c in enumerate(cursor.description))
     lite.execute(f"CREATE TABLE {quote(name)} ({columns})")
-    insert = f"INSERT INTO {quote(name)} VALUES ({', '.join('?' * len(cursor.description))})"
+    insert, written = f"INSERT INTO {quote(name)} VALUES ({', '.join('?' * len(names))})", 0
     for rows in _chunks(cursor):
         _check(cancel)
         if limited:
             rows = [[int64_limit(v) if i in limited and v is not None else v for i, v in enumerate(row)] for row in rows]
         lite.executemany(insert, [tuple(_sqlite_value(v) for v in row) for row in rows])
+        written += len(rows)
+    return written
 
 
 def _sheets_to_sqlite(
     manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None,
     wide: str | None,
-) -> None:
+) -> int:
     # cada tabela com os tipos declarados da origem e os valores nas classes do SQLite (sqlite3 do Python, como a
     # conversao do Access)
-    lite, found = sqlite3.connect(out), []
+    lite, found, written = sqlite3.connect(out), [], 0
     try:
         lite.execute("PRAGMA journal_mode = OFF")
         lite.execute("PRAGMA synchronous = OFF")
         with manager.cursor() as cursor:
             for name, query, params in _each_sheet(sheets, progress, cancel):
-                cursor.execute(query, list(params))
                 beyond = _beyond_int64(cursor, query, params)
                 if wide is None and (found or any(beyond.values())):  # so junta as colunas das outras, para uma pergunta so
-                    found += [(name, cursor.description[i][0], *each) for i, each in beyond.items() if each]
+                    found += [(name, *each) for each in beyond.values() if each]
                     continue
-                _write_sqlite_table(lite, cursor, name, beyond, wide == "limit", cancel)
+                cursor.execute(query, list(params))
+                written += _write_sqlite_table(lite, cursor, name, beyond, wide == "limit", cancel)
         if found:
             _check(cancel)  # cancelado durante a contagem: cancela, sem perguntar
             raise WideIntegers(found)
         lite.commit()
+        return written
     finally:
         lite.close()
 
@@ -432,8 +468,9 @@ def _write_sheets(
     used: set[str],
     cancel: threading.Event | None,
 ) -> int:
+    """As linhas de chunks na aba title; devolve quantos textos o limite da celula cortou."""
     # tabela maior que uma aba continua em '<nome> (2)', '<nome> (3)', ...
-    part, row, written = 1, 0, 0
+    part, row, cut = 1, 0, 0
     sheet = book.add_worksheet(sheet_name(title, part, used))
     sheets = [sheet]
     sheet.write_row(0, 0, header)
@@ -454,12 +491,14 @@ def _write_sheets(
                 width = _cell_width(value)
                 if width > widths[index]:
                     widths[index] = width
+                if isinstance(value, str) and 2 * width > MAX_CELL_TEXT:  # pode passar do limite: conta em UTF-16
+                    cells[index] = _cut_utf16(value, MAX_CELL_TEXT)
+                    cut += len(cells[index]) < len(value)
             sheet.write_row(row, 0, cells)
-        written += len(chunk)
     for each in sheets:
         for index, width in enumerate(widths):
             each.set_column(index, index, min(width, MAX_COLUMN_WIDTH) + 2)  # + margem: o texto nunca encosta
-    return written
+    return cut
 
 
 def _chunks(cursor) -> Iterable[list[tuple]]:
@@ -469,14 +508,16 @@ def _chunks(cursor) -> Iterable[list[tuple]]:
 
 def _sheets_to_xlsx(
     manager: DBManager, sheets: Sequence[Sheet], out: Path, progress: Progress, cancel: threading.Event | None
-) -> None:
+) -> int:
     book = _workbook(out)
     used: set[str] = {"history"}  # nome reservado pelo Excel
+    cut = 0
     try:
         with manager.cursor() as cursor:
             for name, query, params in _each_sheet(sheets, progress, cancel):
                 cursor.execute(query, list(params))
-                _write_sheets(book, name, [c[0] for c in cursor.description], _chunks(cursor), used, cancel)
+                cut += _write_sheets(book, name, [c[0] for c in cursor.description], _chunks(cursor), used, cancel)
+        return cut
     finally:
         book.close()
 
@@ -489,15 +530,21 @@ def export_result(
     progress: Progress,
     cancel: threading.Event | None = None,
     params: Sequence[Any] = (),
-) -> int:
-    """Grava o resultado de query (tabela atual ou SQL) em out (.csv UTF-8 com BOM ou .xlsx); devolve as linhas.
+    wide: str | None = None,
+) -> Written:
+    """Grava o resultado de query (tabela atual, marcadas, schema ou SQL) em out (.csv UTF-8 com BOM, .xlsx, .sqlite ou
+    .duckdb, a tabela com o nome title); devolve as linhas.
 
-    params: valores dos ? de query (tabela com a pesquisa e os filtros: so as linhas encontradas)
+    params: valores dos ? de query (tabela com a pesquisa e os filtros: so as linhas encontradas); wide: ver WideIntegers
     """
     suffix = out.suffix.lower()
     if suffix not in RESULT_FORMATS:
         raise ValueError(tr("error.export_format", suffix=suffix))
-    written = 0
+    if suffix in (".sqlite", ".duckdb"):
+        _refuse_open(manager, out)
+        with _staged(out, cancel) as temp:
+            return Written(_sheets_to_db(manager, [(title, query, params)], temp, progress, cancel, wide))
+    written = cut = 0
     with _staged(out, cancel) as temp, manager.cursor() as cursor:
         cursor.execute(query, list(params))
         if cursor.description is None:
@@ -522,7 +569,7 @@ def export_result(
         else:
             book = _workbook(temp)
             try:
-                _write_sheets(book, title, header, counted(), {"history"}, cancel)
+                cut = _write_sheets(book, title, header, counted(), {"history"}, cancel)
             finally:
                 book.close()
-    return written
+    return Written(written, cut)

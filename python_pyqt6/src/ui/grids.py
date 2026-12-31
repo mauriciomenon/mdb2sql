@@ -86,13 +86,13 @@ class Grids:
         columns = len(view.model().sourceModel().columns)  # sem a caixa de marcar
         indexes = sorted((i for i in view.selectedIndexes() if i.column() < columns), key=lambda i: (i.row(), i.column()))
         if len(indexes) == 1:
-            QGuiApplication.clipboard().setText(str(indexes[0].data(COPY_ROLE) or ""))  # valor puro, sem aspas de TSV
+            self.copy_text(str(indexes[0].data(COPY_ROLE) or ""), tr("copied.value"))  # valor puro, sem aspas de TSV
             return
         lines: dict[int, list[object]] = {}
         for index in indexes:
             lines.setdefault(index.row(), []).append(index.data(COPY_ROLE))
         if lines:
-            QGuiApplication.clipboard().setText(rows_to_tsv(list(lines.values())))
+            self.copy_text(rows_to_tsv(list(lines.values())), counted("copied.hits", len(lines)))
 
     def copy_rows(self, header: bool = False) -> None:
         # Copia as linhas inteiras das celulas selecionadas (todas as colunas), separadas por TAB
@@ -105,9 +105,9 @@ class Grids:
         if not rows:
             return
         titles = [model.headerData(c, Qt.Orientation.Horizontal) for c in columns] if header else None
-        QGuiApplication.clipboard().setText(
-            rows_to_tsv([[model.index(row, c).data(COPY_ROLE) for c in columns] for row in rows], titles)
-        )
+        text = rows_to_tsv([[model.index(row, c).data(COPY_ROLE) for c in columns] for row in rows], titles)
+        one = tr("copied.row_header" if header else "copied.row")
+        self.copy_text(text, one if len(rows) == 1 else counted("copied.hits", len(rows)))
 
     def _popup_header_menu(self, view: QTableView, pos) -> None:
         if not view.model().sourceModel().columns:

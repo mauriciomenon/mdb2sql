@@ -465,8 +465,8 @@ class TermsTab:
         self.not_found_edit = ShareEdit()
         self.not_found_edit.setReadOnly(True)
         self._not_found_selectable(False)
-        self.not_found_copy = self._button("action.copy", lambda: QGuiApplication.clipboard().setText(
-            self.not_found_edit.toPlainText()), main=True)
+        self.not_found_copy = self._button("action.copy", lambda: self.copy_text(
+            text := self.not_found_edit.toPlainText(), counted("copied.terms", len(text.split("\n")))), main=True)
         copy_row = QHBoxLayout()
         copy_row.addStretch(1)
         copy_row.addWidget(self.not_found_copy)
@@ -922,13 +922,17 @@ class TermsTab:
         manager, columns = self.manager, self.terms_result["columns"][table]
         query, params = table_hits(self.terms_result, table, manager, marked=list(marks) if only_marked else None)
         self._copy_request += 1
-        self._run(self._copy_request,
-                  lambda _report: rows_to_tsv([list(row.values()) for row in manager.fetch_rows(query, params)], columns),
-                  self._on_hits_copied, self._on_copy_error)
 
-    def _on_hits_copied(self, request_id: int, text: object) -> None:
+        def rows_text(_report) -> tuple[str, int]:
+            rows = [list(row.values()) for row in manager.fetch_rows(query, params)]
+            return rows_to_tsv(rows, columns), len(rows)
+
+        self._run(self._copy_request, rows_text, self._on_hits_copied, self._on_copy_error)
+
+    def _on_hits_copied(self, request_id: int, result: object) -> None:
         if request_id == self._copy_request:
-            QGuiApplication.clipboard().setText(str(text))
+            text, rows = result  # type: ignore[misc]
+            self.copy_text(text, counted("copied.hits", rows))
 
     def _on_copy_error(self, request_id: int, message: str) -> None:
         if request_id == self._copy_request:

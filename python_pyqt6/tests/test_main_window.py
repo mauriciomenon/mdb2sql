@@ -555,11 +555,13 @@ def test_menu_tree_is_the_same_in_the_four_versions(window: MainWindow) -> None:
     # secao 4 do brief 27-33: todo botao tem menu; arvore igual nas 4 versoes, nesta ordem
     titles = [a.text() for a in window.menuBar().actions()]
     assert titles == ["&File", "&Edit", "&View", "&Settings", "&Help"]
-    formats = ["CSV...", "Excel (.xlsx)..."]
-    export = [("Current table", formats), ("Marked rows", formats), ("Current table schema", formats),
-              ("Database schema", formats), "All tables to CSV (one file per table)...", ("SQL result", formats),
+    schema = ["CSV...", "Excel (.xlsx)..."]
+    formats = [*schema, "SQLite (.sqlite)...", "DuckDB (.duckdb)..."]
+    export = [("Current table", formats), ("Marked rows", formats), ("Current table schema", schema),
+              ("Database schema", schema), "All tables to CSV (one file per table)...", ("SQL result", formats),
               "All-tables search result (Excel)...",
-              ("Advanced Search report", ["Excel (.xlsx)...", "CSV...", "SQLite (.sqlite)...", "DuckDB (.duckdb)..."])]
+              ("Advanced Search report", ["Excel (.xlsx)...", "CSV...", "SQLite (.sqlite)...", "DuckDB (.duckdb)..."]), "-",
+              ("Whole database", ["Excel (.xlsx)...", "SQLite (.sqlite)...", "DuckDB (.duckdb)..."])]  # 5 versoes, dono 31/12
     assert _tree(_menu(window, "&File")) == [
         "Open... Ctrl+O", "Open the typed path", "Reopen F5", "-", "Save Ctrl+S", "Save as... Ctrl+Shift+S",
         ("Export", export), "-", "Close Ctrl+W", "-", "Exit Ctrl+Q"]
@@ -1171,7 +1173,7 @@ def test_menu_items_are_disabled_like_their_buttons(qtbot, window: MainWindow) -
     window.copy_log_action.trigger()
     assert QApplication.clipboard().text().endswith("line one")
     window.release_database()  # sem banco: so Abrir, Abrir o caminho digitado, Reabrir e Sair
-    assert not window.export_button.isEnabled() and not any(a.isEnabled() for a in window.export_menu.actions())
+    assert not window.export_button.isEnabled() and not any(a.isEnabled() for a in window.export_menu.actions() if not a.isSeparator())
     assert window.open_typed_action.isEnabled() and not window.save_action.isEnabled()
     window.path_edit.setText(' "" ')  # so aspas: o campo esta vazio, como para o Enter (1.5.2)
     assert not window.open_typed_action.isEnabled()
@@ -1719,10 +1721,12 @@ def test_save_and_export_actions_write_files_next_to_source(qtbot, window: MainW
     window.run_sql()
     qtbot.waitUntil(lambda: window.sql_model.rowCount() == 3 and window._busy == 0, timeout=30000)
 
-    def done() -> None:
+    def done() -> str:
         qtbot.waitUntil(lambda: window.status_label.text().startswith("Export") and window._job is None, timeout=60000)
         assert window.status_label.text().startswith("Exported"), window.status_label.text()
+        text = window.status_label.text()
         window.status_label.setText("")
+        return text.split(" to ")[0]
 
     # Arquivo > Salvar (item 28): o banco inteiro em SQLite, DuckDB ou Excel; o tipo do aberto (DuckDB) ja marcado e
     # o proprio arquivo aberto nunca sugerido
@@ -1752,19 +1756,25 @@ def test_save_and_export_actions_write_files_next_to_source(qtbot, window: MainW
     window.set_log_visible(False)
     monkeypatch.setattr(QFileDialog, "getSaveFileName", fake_save)
 
-    # Exportar: tabela atual e resultado do SQL, para CSV e Excel (os 3 "Banco para ..." sairam: sao o Salvar)
+    # Exportar: tabela atual, resultado do SQL e o banco inteiro (dono 31/12: igual nas 5, alem do Salvar)
     asked.clear()
     picked.clear()
-    actions = window.export_table_actions + window.export_sql_actions
-    assert [a.text().replace("&", "") for a in actions] == ["CSV...", "Excel (.xlsx)..."] * 2
+    actions = window.export_table_actions + window.export_sql_actions + window.export_database_actions
+    formats = ["CSV...", "Excel (.xlsx)...", "SQLite (.sqlite)...", "DuckDB (.duckdb)..."]
+    assert [a.text().replace("&", "") for a in actions] == [*formats, *formats, *formats[1:]]
+    ends = []
     for action in actions:
         action.trigger()
-        done()
+        ends.append(done())
+    assert ends == ["Exported 3 rows"] * 8 + ["Exported 2 tables"] * 3
+    assert "converted" not in QSettings().allKeys()  # so uma copia: nada lembrado como o Salvar de um Access
 
-    # pasta sugerida = pasta do banco aberto; resultado SQL = query.csv (nas 4)
-    assert [a[1].parent for a in asked] == [people_db.parent] * 4
-    assert [a[1].name for a in asked] == ["people.csv", "people.xlsx", "query.csv", "query.xlsx"]
-    assert sorted(p.name for p in people_db.parent.glob("out.*")) == ["out.csv", "out.xlsx"]
+    # pasta sugerida = pasta do banco aberto; resultado SQL = query.csv (nas 4); o banco: o nome do arquivo, sem ser ele
+    assert [a[1].parent for a in asked] == [people_db.parent] * 11
+    assert [a[1].name for a in asked] == [
+        "people.csv", "people.xlsx", "people.sqlite", "people (copy).duckdb", "query.csv", "query.xlsx", "query.sqlite",
+        "query.duckdb", "people.xlsx", "people.sqlite", "people (copy).duckdb"]
+    assert sorted(p.name for p in people_db.parent.glob("out.*")) == ["out.csv", "out.duckdb", "out.sqlite", "out.xlsx"]
     assert QSettings().value("last_dir") == str(people_db.parent)
     # cada exportacao fecha e apaga o seu dialogo "Export": nenhum fica acumulado na janela
     qtbot.waitUntil(lambda: not window.findChildren(QProgressDialog), timeout=5000)
@@ -2205,13 +2215,16 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
             "52\t8\tu9a\t")
     qtbot.waitUntil(lambda: clipboard.text() == want, timeout=30000)
     assert clipboard.text() == want
+    assert win.status_label.text() == "Copied 3 rows"  # o aviso ao copiar, como Go e Rust
     win.terms_table.selectRow(1)
     win.copy_row_action.trigger()
-    assert clipboard.text() == "50\t242\tU9A\tturbina cgi"
+    assert clipboard.text() == "50\t242\tU9A\tturbina cgi" and win.status_label.text() == "Copied row"
+    win.not_found_copy.click()
+    assert clipboard.text() == "PNTNAM" and win.status_label.text() == "Copied 1 term"
     assert win.copy_hits_action in win.terms_table.actions()
     # 1.5.3: o relatorio no menu da celula e a copia com a largura dos submenus da grade (160 px, como as outras 3)
     assert win.terms_table.actions()[-1].menu() is win.terms_cell_menu
-    assert win.terms_cell_menu.actions() == win.terms_report_menu.actions() and win.terms_cell_menu.minimumWidth() == 160
+    assert win.terms_cell_menu.actions() == win.export_terms_actions and win.terms_cell_menu.minimumWidth() == 160
 
     # relatorio: Excel ("<banco> - Advanced Search", BRIEF 19 e) e CSV (pasta; os que ja existem: uma pergunta so)
     asked = []

@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import QAbstractButton, QFileDialog, QMessageBox
 from backend.access import quote
 from backend.db_manager import ACCESS_EXT
 from backend.export import (
-    Cancelled, Sheet, WideIntegers, csv_names, default_save_dir, export_csv_folder,
+    MAX_CELL_TEXT, Cancelled, Sheet, WideIntegers, csv_names, default_save_dir, export_csv_folder,
     export_database, export_result, export_sheets, int64_limit, schema_export_query,
 )
 from backend.terms import report_sheets
@@ -37,7 +37,7 @@ class Exporting:
     def _update_export_actions(self) -> None:
         # abrindo outro arquivo: o banco de antes segue na tela, mas salvar e exportar esperam (a troca o fecha)
         opened = self.manager is not None and self._opening is None
-        for action in (self.save_action, self.save_as_action, *self.export_db_schema_actions):
+        for action in (self.save_action, self.save_as_action, *self.export_db_schema_actions, *self.export_database_actions):
             action.setEnabled(opened)
         self.export_all_csv_action.setEnabled(opened and bool(self.table_list.topLevelItemCount()))
         for action in (*self.export_table_actions, *self.export_table_schema_actions):
@@ -134,6 +134,17 @@ class Exporting:
                            "tables", saved, saving=True)
         return True
 
+    def export_database_as(self, suffix: str) -> None:
+        """Exportar > Banco inteiro: a mesma gravacao do Salvar, mas so uma copia (a conversao de um Access continua por
+        salvar e o arquivo aberto e o mesmo)."""
+        if self.manager is None or self.current_db_path is None:
+            return
+        manager = self.manager
+        out = self._ask_save_path(tr("export.database"), self.current_db_path.stem, (suffix,))
+        if out is not None:
+            self._start_export(
+                out, lambda report, cancel, **wide: export_database(manager, out, report, cancel, **wide), "tables")
+
     def export_table_as(self, suffix: str) -> None:
         # a tabela atual inteira; com a grade mostrando parte dela (pesquisa ou filtro por valor) pergunta: inteira ou
         # so as linhas encontradas (pesquisa e filtros, o que a grade conta)
@@ -150,9 +161,9 @@ class Exporting:
         if out is not None:
             manager = self.manager
 
-            def task(report, cancel):
+            def task(report, cancel, **wide):
                 query, params = manager.select_table(table, filters, search)
-                return export_result(manager, query, table, out, report, cancel, params)
+                return export_result(manager, query, table, out, report, cancel, params, **wide)
 
             self._start_export(out, task, "rows")
 
@@ -164,9 +175,8 @@ class Exporting:
         query, params = manager.marked_query(table, list(self.marks[table]))
         out = self._ask_save_path(tr("export.marked"), f"{table}_marcadas", (suffix,))
         if out is not None:
-            self._start_export(
-                out, lambda report, cancel: export_result(manager, query, table, out, report, cancel, params), "rows"
-            )
+            self._start_export(out, lambda report, cancel, **wide: export_result(
+                manager, query, table, out, report, cancel, params, **wide), "rows")
 
     def export_sql_as(self, suffix: str) -> None:
         # o resultado inteiro da ultima consulta da aba SQL que deu certo, em query.csv / query.xlsx (nas 4 versoes)
@@ -176,7 +186,8 @@ class Exporting:
         out = self._ask_save_path(tr("export.sql"), "query", (suffix,))
         if out is not None:
             manager = self.manager
-            self._start_export(out, lambda report, cancel: export_result(manager, query, "query", out, report, cancel), "rows")
+            self._start_export(out, lambda report, cancel, **wide: export_result(
+                manager, query, "query", out, report, cancel, **wide), "rows")
 
     def export_table_schema_as(self, suffix: str) -> None:
         # Coluna, Tipo, Aceita nulo (como a aba Schema): <tabela>_schema
@@ -359,7 +370,11 @@ class Exporting:
                 else:
                     self._start_export(out, partial(task, wide=choice), unit, done, saving)
                 return
-            self._set_message(self.status_label, counted(f"export.done_{unit}", count, path=out))  # type: ignore[arg-type]
+            text = counted(f"export.done_{unit}", count, path=out)  # type: ignore[arg-type]
+            cut = getattr(count, "cut", 0)
+            if cut:
+                text += f" ({counted('export.cut', cut, limit=num(MAX_CELL_TEXT))})"
+            self._set_message(self.status_label, text, warning=bool(cut))
             if done is not None:
                 done()
 

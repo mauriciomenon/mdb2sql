@@ -490,14 +490,15 @@ def test_log_panel_keeps_the_messages_and_copies(qtbot, people_db: Path, monkeyp
     assert lines[1].endswith("Loaded: people.duckdb (2 tables)")
     assert win.log_view.isReadOnly()  # selecionavel; Ctrl+C do proprio campo
 
-    win.log_copy_button.click()  # Copiar tudo
-    assert QApplication.clipboard().text() == win.log_view.toPlainText()
+    whole = win.log_view.toPlainText()
+    win.log_copy_button.click()  # Copiar tudo; o aviso "Copied the log" entra na barra e no Log
+    assert QApplication.clipboard().text() == whole and win.log_view.toPlainText().endswith("Copied the log")
 
     # barra de status: clique direito > Copiar (texto inteiro) e o mesmo Log
     menu = win.status_menu(win.status_label)
     assert [a.text() for a in menu.actions()] == ["&Copy", "&Log"]
     menu.actions()[0].trigger()
-    assert QApplication.clipboard().text() == "Loaded: people.duckdb (2 tables)"
+    assert QApplication.clipboard().text() == "Copied the log" and win.status_label.text() == "Copied the status text"
     shown = []  # 1.5.3: o menu abre acima do clique, como Rust e Zig (a linha de status e a ultima da janela)
     monkeypatch.setattr(type(menu), "popup", lambda m, at: shown.append(at + QPoint(0, m.sizeHint().height())))
     win.status_label.customContextMenuRequested.emit(p := QPoint(win.width(), 5))  # na borda direita: fica 4 px dentro

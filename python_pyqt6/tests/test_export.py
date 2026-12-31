@@ -194,6 +194,37 @@ def test_export_result_csv_utf8_bom(manager: DBManager, tmp_path: Path) -> None:
     assert data.decode("utf-8-sig").splitlines() == ["id,name", "1,Ana", "2,Bruno", "10,carla"]
 
 
+@pytest.mark.parametrize("suffix", [".sqlite", ".duckdb"])
+def test_one_result_goes_to_a_new_database_file(manager: DBManager, tmp_path: Path, suffix: str) -> None:
+    # tabela, marcadas e SQL em SQLite e DuckDB (dono 31/12, nas 5): uma tabela so, os nomes de coluna como na tela, sem
+    # repetir (SQLite e DuckDB nao diferenciam maiusculas); o ; e o comentario do fim, varios comandos e PRAGMA tambem gravam
+    def rows(name: str, query: str, params=()) -> tuple[int, list[str], list[tuple]]:
+        out = tmp_path / f"out_{name}{suffix}"
+        count = export_result(manager, query, name, out, _noop, params=params)
+        with (duckdb if suffix == ".duckdb" else sqlite3).connect(str(out)) as conn:
+            found = conn.execute(f'SELECT * FROM "{name}"')
+            return count, [c[0] for c in found.description], found.fetchall()
+
+    assert rows("people", "SELECT id, name FROM people WHERE id > ? ORDER BY id", [1])[:2] == (2, ["id", "name"])
+    assert rows("twice", "SELECT 1 AS a, 2 AS a, 3 AS A") == (1, ["a", "a_2", "A_3"], [(1, 2, 3)])
+    assert rows("last", "SELECT 1 AS x; SELECT count(*) AS n, sum(id) - sum(id) AS z FROM people; -- fim") == (1, ["n", "z"], [(3, 0)])
+    assert rows("info", "PRAGMA table_info('people')")[0] == 3
+    with pytest.raises(ValueError, match="open database|aberto"):  # nunca por cima do arquivo aberto
+        export_result(manager, "SELECT 1 AS n", "n", Path(manager.current_db), _noop)
+
+
+def test_texts_over_the_excel_limit_are_cut_and_counted(manager: DBManager, tmp_path: Path) -> None:
+    # 32.767 unidades UTF-16 por celula: o emoji (2 unidades) no limite sai inteiro; a tela avisa quantos foram cortados
+    query = ("SELECT * FROM (VALUES (1, repeat('a', 40000)), (2, repeat('a', 32767)),"
+             " (3, repeat('a', 32766) || chr(128512))) t(id, txt)")
+    done = export_result(manager, query, "t", tmp_path / "t.xlsx", _noop)
+    assert (done, done.cut) == (3, 2)
+    book = openpyxl.load_workbook(tmp_path / "t.xlsx", read_only=True)
+    assert [len(row[1]) for row in list(book.active.values)[1:]] == [32767, 32767, 32766]
+    book.close()
+    assert export.export_sheets(manager, [("t", query, ()), ("u", query, ())], tmp_path / "all.xlsx", _noop).cut == 4
+
+
 def test_csv_folder_gives_each_table_its_own_file(manager: DBManager, tmp_path: Path) -> None:
     # nomes que so diferem no que um arquivo nao aceita (ou nas maiusculas) davam o mesmo arquivo: o CSVNames do Go
     folder = tmp_path / "csv"

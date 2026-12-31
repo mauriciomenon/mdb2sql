@@ -119,15 +119,16 @@ def reads_only(query: str) -> bool:
 
 
 def unique_names(names: Iterable[str]) -> list[str]:
-    """Nomes de coluna sem repeticao (SELECT a, a: a, a_2): as linhas sao dicts por nome."""
+    """Nomes de coluna sem repeticao (SELECT a, a, A: a, a_2, A_3), na tela e nos arquivos: as linhas sao dicts por nome,
+    e o SQLite e o DuckDB nao diferenciam maiusculas."""
     columns: list[str] = []
     seen: set[str] = set()  # a busca no conjunto, nao na lista (muitas colunas: O(n), nao O(n^2))
     for name in names:
         unique, n = name, 2
-        while unique in seen:
+        while unique.lower() in seen:
             unique, n = f"{name}_{n}", n + 1
         columns.append(unique)
-        seen.add(unique)
+        seen.add(unique.lower())
     return columns
 
 

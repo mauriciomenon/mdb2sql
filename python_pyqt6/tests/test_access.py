@@ -556,6 +556,7 @@ def test_a_locked_session_folder_says_it_in_the_app_language(monkeypatch, tmp_pa
 
     monkeypatch.setattr(temp_store.uuid, "uuid4", lambda: SimpleNamespace(hex="0123456789abcdef"))
     first = temp_store.SessionDir(tmp_path)
+    assert os.name == "nt" or first.path.stat().st_mode & 0o077 == 0  # Linux: ninguem mais le o banco convertido
     i18n.set_language("pt_BR")
     try:
         with pytest.raises(OSError, match="^Não foi possível travar a pasta temporária: "):

@@ -52,7 +52,7 @@ class LogPanel:
         self.log_copy_button = copy_all = QToolButton()
         self._t(copy_all.setText, "log.copy_all")
         copy_all.setAutoRaise(True)
-        copy_all.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.log_view.toPlainText()))
+        copy_all.clicked.connect(self.copy_log)
         self.log_collapse = QToolButton()
         self.log_collapse.setArrowType(Qt.ArrowType.DownArrow)
         self.log_collapse.setAutoRaise(True)
@@ -210,10 +210,18 @@ class LogPanel:
         menu = Menu(self, COPY_MENU_WIDTH)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         text = label.text().replace("\u200b", "")  # sem os pontos de quebra do FitLabel
-        copy = menu.addAction(tr("action.copy"), lambda: QGuiApplication.clipboard().setText(text))
+        copy = menu.addAction(tr("action.copy"), lambda: self.copy_text(text, tr("copied.status")))
         copy.setEnabled(bool(label.text()))
         menu.addAction(self.log_action)
         return menu
+
+    def copy_text(self, text: str, done: str) -> None:
+        """Area de transferencia, com o aviso na barra de baixo e no Log (como Go e Rust)."""
+        QGuiApplication.clipboard().setText(text)
+        self._set_message(self.status_label, done)
+
+    def copy_log(self) -> None:
+        self.copy_text(self.log_view.toPlainText(), tr("copied.log"))
 
     def _set_message(self, label: QLabel, text: str, error: bool = False, log: bool = True, warning: bool = False) -> None:
         level = "error" if error else "warning" if warning else "info"
