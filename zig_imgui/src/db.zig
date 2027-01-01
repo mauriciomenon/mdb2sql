@@ -594,7 +594,10 @@ pub const Db = struct {
             const body = sql.items.len;
             const first = i;
             const fits = self.loose.get(table);
+            const whole = hasUnnamed(cols.rows[first..], table);
+            if (whole) try sql.append(self.gpa, '*');
             while (i < cols.rows.len and std.mem.eql(u8, cols.rows[i][0] orelse "", table)) : (i += 1) {
+                if (whole) continue;
                 if (i > first) try sql.appendSlice(self.gpa, ", ");
                 const name = cols.rows[i][1] orelse "";
                 if (cands[i] != null) try sql.appendSlice(self.gpa, "CAST(");
@@ -619,7 +622,7 @@ pub const Db = struct {
                 const id = if (fits != null) "CAST(" ++ query.keyed_id ++ " AS BIGINT)" else "rowid";
                 try self.keyed.put(ka, try ka.dupe(u8, table), try std.fmt.allocPrint(ka, "SELECT {s} AS " ++ query.keyed_id ++ ", {s}", .{ id, sql.items[body..] }));
             }
-            if (!hasRowid(cols.rows[first])) {
+            if (!hasRowid(cols.rows[first]) and !whole) {
                 try sql.appendSlice(self.gpa, " WHERE (");
                 try query.writeIdent(&sql, self.gpa, cols.rows[first][1] orelse "");
                 try sql.appendSlice(self.gpa, " IS NULL) IS NOT NULL");
@@ -658,6 +661,7 @@ pub const Db = struct {
             const first = i;
             while (i < cols.rows.len and std.mem.eql(u8, cols.rows[i][0] orelse "", table)) i += 1;
             const rows = cols.rows[first..i];
+            if (hasUnnamed(rows, table)) continue;
             sql.clearRetainingCapacity();
             for (rows, 0..) |r, c_i| {
                 try sql.appendSlice(self.gpa, if (c_i == 0) "SELECT count(" else ", count(");
@@ -731,6 +735,16 @@ pub const Db = struct {
     pub fn readsAsText(self: *const Db, table: []const u8, index: usize) bool {
         const types = self.loose.get(table) orelse return false;
         return index < types.len and types[index] == null;
+    }
+
+    // A tabela (as primeiras linhas de `rows`, de sqliteColumns) tem uma coluna sem nome: o SQLite aceita "", o DuckDB so a le
+    // num SELECT *; fica com os tipos do leitor
+    fn hasUnnamed(rows: []const []?[]const u8, table: []const u8) bool {
+        for (rows) |r| {
+            if (!std.mem.eql(u8, r[0] orelse "", table)) return false;
+            if (r[1] == null or r[1].?.len == 0) return true;
+        }
+        return false;
     }
 
     // Uma linha de sqliteColumns: a tabela tem rowid (a view e a WITHOUT ROWID nao)
@@ -1559,6 +1573,28 @@ test "412: a SQLite view over a dropped table stays in the list, only opening it
     try t.expectEqual(1, counts[0]);
     try t.expectEqual(Db.uncounted, counts[1]);
     try t.expectEqual(1, Db.countedRows(&counts)); // o total do export de todas as tabelas, sem estourar
+}
+
+test "1.5.11: a SQLite table with a column named \"\" does not stop the file read through the typed views" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = tmpPath(&buf, &tmp, "unnamed.sqlite");
+    var db = testDb();
+    defer db.close();
+    try sqliteFile(&db, path, &.{ "CREATE TABLE a (x TEXT, \"\" TEXT)", "INSERT INTO a VALUES (''one'', ''two'')", "CREATE TABLE b (ok BOOLEAN)", "CREATE TABLE k (id TEXT PRIMARY KEY, v)\nWITHOUT\n  ROWID", "INSERT INTO k VALUES (''q'', 7)" }, &.{});
+    try db.openReadOnly(path);
+    const cols = [_][]const u8{ "x", "" };
+    const key = try db.rowKey("a", &cols);
+    try t.expectEqual(query.RowKey.rowid, key);
+    var g = try db.page(.{ .table = "a", .tables = db.table_names, .columns = &cols, .search = "one", .key = key, .with_key = true });
+    defer g.deinit();
+    try t.expectEqual(1, g.rows.len);
+    try t.expectEqualStrings("two", g.rows[0][1].?);
+    try t.expectEqual(query.RowKey.hash, try db.rowKey("k", &.{ "id", "v" })); // WITHOUT e ROWID em linhas separadas
+    var k = try db.page(.{ .table = "k", .tables = db.table_names, .columns = &.{ "id", "v" } });
+    defer k.deinit();
+    try t.expectEqualStrings("7", k.rows[0][1].?);
 }
 
 test "Schema export: the tab titles and the nullable values in the screen language" {

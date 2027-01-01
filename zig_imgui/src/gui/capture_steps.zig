@@ -226,7 +226,7 @@ pub const Capture = struct {
                 continue;
             }
             if (!app.slot.busy() and !app.want_open and !app.db.isOpen()) {
-                c.failed = "the database did not open";
+                c.failed = if (app.db.lastError().len > 0) app.db.lastError() else "the database did not open";
                 return;
             }
             if (!ready(app)) return;

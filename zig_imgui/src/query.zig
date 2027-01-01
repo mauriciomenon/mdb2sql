@@ -345,8 +345,11 @@ fn writeFromWhere(out: *std.ArrayList(u8), params: *std.ArrayList([]const u8), a
     const ws = &std.ascii.whitespace;
     if (std.mem.indexOfNone(u8, spec.search, ws) != null and spec.columns.len > 0) {
         try out.appendSlice(a, " WHERE (");
-        for (spec.columns, 0..) |col, i| {
-            if (i > 0) try out.appendSlice(a, " OR ");
+        var first_col = true;
+        for (spec.columns) |col| {
+            if (col.len == 0) continue; // a coluna sem nome de um SQLite: o DuckDB nao aceita "" num SELECT
+            if (!first_col) try out.appendSlice(a, " OR ");
+            first_col = false;
             try out.append(a, '(');
             var words = std.mem.tokenizeAny(u8, spec.search, ws);
             var first_word = true;

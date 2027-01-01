@@ -386,7 +386,7 @@ fn listHash(names: []const []const u8) u64 {
 
 // Colunas de todas as tabelas do arquivo aberto (tabela, coluna), na ordem das colunas
 const columns_sql = "SELECT table_name, column_name FROM duckdb_columns() WHERE database_name = current_database() " ++
-    "AND schema_name = current_schema() ORDER BY table_name, column_index";
+    "AND schema_name = current_schema() AND column_name <> '' ORDER BY table_name, column_index"; // '': query.writeFromWhere
 
 // !T: Search in every table with the rule and the query of the Data tab search (query.buildCount: every column as
 // text, every word in one cell, ignoring case and accents), so the count listed is the row count the table shows

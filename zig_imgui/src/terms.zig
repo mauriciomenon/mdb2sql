@@ -432,7 +432,8 @@ const TableColumns = struct { names: []const []const u8, numeric: []const bool }
 fn tableColumns(db: *Db, a: Allocator, cols: *const dbm.Grid, table: []const u8) !TableColumns {
     var names: std.ArrayList([]const u8) = .empty;
     var numeric: std.ArrayList(bool) = .empty;
-    for (cols.rows) |r| if (std.mem.eql(u8, r[0] orelse "", table)) {
+    // a coluna sem nome de um SQLite fica fora: query.writeFromWhere
+    for (cols.rows) |r| if (std.mem.eql(u8, r[0] orelse "", table) and r[1] != null and r[1].?.len > 0) {
         try names.append(a, try a.dupe(u8, r[1] orelse ""));
         try numeric.append(a, isNumericType(r[2] orelse ""));
     };
