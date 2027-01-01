@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -19,6 +20,8 @@ import (
 	"time"
 
 	"github.com/xuri/excelize/v2"
+
+	"mdb2sql/i18n"
 )
 
 // QueryTable and QueryTablePage: the first page and a page in the table order, for the tests (1.5.3: moved here, the
@@ -387,7 +390,7 @@ func TestSQLiteDeclaredDecimalAndBoolean(t *testing.T) {
 	dir, ctx := t.TempDir(), context.Background()
 	for _, format := range []string{"csv", "xlsx"} {
 		out := filepath.Join(dir, "t."+format)
-		_, err := m.ExportTable(ctx, "t", format, out, noProgress, "", nil)
+		_, err := m.ExportTable(ctx, "t", format, out, noProgress, "", nil, nil)
 		data, _ := os.ReadFile(out)
 		cells := []string{fmt.Sprintf("%q", data)}
 		if f, e := excelize.OpenFile(out); format == "xlsx" && e == nil {
@@ -534,7 +537,10 @@ func TestTypedSQLiteKeepsTheRowID(t *testing.T) {
 	if got := csv(func(out string) error { _, err := m.ExportMarked(ctx, "t", marks, "csv", out, noProgress); return err }); got != bom+"id,price\r\n1,1.50\r\n<nil>" {
 		t.Errorf("marked export %q", got)
 	}
-	if got := csv(func(out string) error { _, err := m.ExportTable(ctx, "t", "csv", out, noProgress, "", nil); return err }); got != bom+"id,price\r\n1,1.50\r\n1,1.50\r\n2,2.50\r\n<nil>" {
+	if got := csv(func(out string) error {
+		_, err := m.ExportTable(ctx, "t", "csv", out, noProgress, "", nil, nil)
+		return err
+	}); got != bom+"id,price\r\n1,1.50\r\n1,1.50\r\n2,2.50\r\n<nil>" {
 		t.Errorf("table export %q", got)
 	}
 	if res, err := m.SearchTerms(ctx, []string{"1.5"}, false, "t", Ignore{}, noProgress); fmt.Sprint(res.Tables, err) != "[{t 2}] <nil>" {
@@ -567,7 +573,7 @@ func TestDeclaredTypeOnlyWhenEveryValueFits(t *testing.T) {
 	}
 	ctx, dir := context.Background(), t.TempDir()
 	out := filepath.Join(dir, "t.csv")
-	_, err = m.ExportTable(ctx, "t", "csv", out, noProgress, "", nil)
+	_, err = m.ExportTable(ctx, "t", "csv", out, noProgress, "", nil, nil)
 	data, _ := os.ReadFile(out)
 	if got := fmt.Sprint(string(data), err); got != "\xef\xbb\xbfid,a,b,c,f,g\r\n1,1.50,1.239,1000000,true,2\r\n2,,2,3,false,-1\r\n<nil>" {
 		t.Errorf("csv %q", got)
@@ -759,8 +765,8 @@ func TestSchemaShowsTheTypesOfTheSQLiteFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for table, want := range map[string]string{
-		"t": "[{id BIGINT NO INTEGER} {nome VARCHAR YES TEXT} {price DOUBLE YES DECIMAL(10,2)} {at TIMESTAMP YES DATETIME}] <nil>",
-		"v": "[{id BIGINT YES INTEGER} {n BIGINT YES }] <nil>",
+		"t": "[{id BIGINT NO INTEGER 0} {nome VARCHAR YES TEXT 0} {price DOUBLE YES DECIMAL(10,2) 0} {at TIMESTAMP YES DATETIME 0}] <nil>",
+		"v": "[{id BIGINT YES INTEGER 0} {n BIGINT YES  0}] <nil>",
 	} {
 		if schema, err := m.GetTableSchema(table); fmt.Sprint(schema, err) != want {
 			t.Errorf("schema of %s: %v (%v), want %s", table, schema, err, want)
@@ -773,11 +779,144 @@ func TestSchemaShowsTheTypesOfTheSQLiteFile(t *testing.T) {
 	}
 }
 
+// duckDB opens a new DuckDB file made with ddl
+func duckDB(t *testing.T, ddl string) *DBManager {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "d.duckdb")
+	db, err := sql.Open("duckdb", path)
+	if err == nil {
+		_, err = db.Exec(ddl)
+		db.Close()
+	}
+	m := NewDBManager()
+	if err == nil {
+		err = m.Connect(path)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Close() })
+	return m
+}
+
+// csvLines is the CSV an export writes, its lines joined by "|"
+func csvLines(t *testing.T, export func(out string) (Written, error)) string {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "out.csv")
+	if _, err := export(out); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(out)
+	return strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(string(data), "\xEF\xBB\xBF"), "\r\n"), "\r\n", "|")
+}
+
+// owner 31/12: Export > Current table writes the rows in the order of the grid (NULLs last, ties in the table order),
+// all of them or the ones found, of a view too; with no order chosen, in the table order
+func TestExportTableInTheOrderOfTheGrid(t *testing.T) {
+	m := duckDB(t, `CREATE TABLE o (n INTEGER, s VARCHAR); INSERT INTO o VALUES (2, 'b'), (NULL, 'x'), (1, 'a'), (2, 'ab'); CREATE VIEW v AS FROM o`)
+	for _, c := range []struct {
+		table, search string
+		by            *Sort
+		want          string
+	}{
+		{"o", "", nil, "2,b|,x|1,a|2,ab"},
+		{"o", "", &Sort{"n", true}, "2,b|2,ab|1,a|,x"},
+		{"v", "", &Sort{"n", false}, "1,a|2,b|2,ab|,x"},
+		{"o", "b", &Sort{"s", false}, "2,ab|2,b"},
+	} {
+		got := csvLines(t, func(out string) (Written, error) {
+			return m.ExportTable(context.Background(), c.table, "csv", out, noProgress, c.search, nil, c.by)
+		})
+		if got != "n,s|"+c.want {
+			t.Errorf("%s by %v: %s, want %s", c.table, c.by, got, c.want)
+		}
+		rows, err := m.QueryTableSorted(c.table, 100, 0, c.search, c.by)
+		if grid := strings.ReplaceAll(strings.Trim(fmt.Sprint(ids(rows, "s")), "[]"), " ", ""); err != nil || grid != regexp.MustCompile(`[\d,|]`).ReplaceAllString(c.want, "") {
+			t.Errorf("%s by %v: grid %s (%v), export %s", c.table, c.by, grid, err, c.want)
+		}
+	}
+	if _, err := m.ExportTable(context.Background(), "o", "csv", filepath.Join(t.TempDir(), "x.csv"), noProgress, "", nil, &Sort{"nope", false}); err == nil {
+		t.Error("the order by an unknown column must fail")
+	}
+}
+
+// review of 31/12, as Python: a marked row of a view is the whole row, also where only a binary value, a list or a struct
+// tells it apart (they were left out of the comparison: marking one row exported the three)
+func TestMarkedRowsOfAViewWithBinaryAndLists(t *testing.T) {
+	m := duckDB(t, `CREATE VIEW v AS SELECT * FROM (VALUES (1, 'ab'::BLOB, [1], {'k': 1}), (1, '\x01'::BLOB, [1], {'k': 1}), (1, 'ab'::BLOB, [1, 2], {'k': 1}), (1, 'ab'::BLOB, [1], {'k': 2})) t(n, b, l, s)`)
+	ctx := context.Background()
+	rows, err := m.QueryTable("v", 100, "")
+	if err != nil || len(rows) != 4 {
+		t.Fatalf("rows %v (%v)", rows, err)
+	}
+	for i, row := range rows {
+		marks := []map[string]any{uiValue(t, row).(map[string]any)}
+		marked, err := m.MarkedRows("v", marks)
+		if err != nil || !reflect.DeepEqual(marked, rows[i:i+1]) {
+			t.Errorf("row %d: marked %v (%v)", i, marked, err)
+		}
+		found, err := m.TermRows(ctx, "v", []string{"1"}, false, 0, marks)
+		if err != nil || !reflect.DeepEqual(found.Rows, rows[i:i+1]) || len(found.Columns) != 4 {
+			t.Errorf("row %d: found %v (%v)", i, found, err)
+		}
+		got := csvLines(t, func(out string) (Written, error) { return m.ExportMarked(ctx, "v", marks, "csv", out, noProgress) })
+		if !strings.HasPrefix(got, "n,b,l,s|1,") || strings.Count(got, "|") != 1 {
+			t.Errorf("row %d: export %s", i, got)
+		}
+	}
+}
+
+// owner 31/12: the Schema of a table with a primary key gives the position of each column in it (a SQLite file) or 1 (DuckDB
+// keeps no order); its export has the column too, the one of the database stays with four
+func TestSchemaShowsThePrimaryKey(t *testing.T) {
+	defer i18n.SetLang(i18n.Lang())
+	i18n.SetLang("en")
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE p (x INTEGER NOT NULL, y TEXT, z TEXT, PRIMARY KEY (z, x))")
+	write("CREATE TABLE q (a TEXT)")
+	sqlite := NewDBManager()
+	if err := sqlite.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sqlite.Close() })
+	duck := duckDB(t, "CREATE TABLE p (x INTEGER, y VARCHAR, z VARCHAR, PRIMARY KEY (z, x)); CREATE TABLE q (a VARCHAR)")
+	for m, want := range map[*DBManager]string{
+		sqlite: "Column,Type,Nullable,Primary key|x,INTEGER,No,2|y,TEXT,Yes,|z,TEXT,Yes,1",
+		duck:   "Column,Type,Nullable,Primary key|x,INTEGER,No,1|y,VARCHAR,Yes,|z,VARCHAR,No,1",
+	} {
+		sameSchemas(t, m)
+		export := func(table string) string {
+			return csvLines(t, func(out string) (Written, error) {
+				return m.ExportSchema(context.Background(), table, "csv", out, noProgress)
+			})
+		}
+		if got := export("p"); got != want {
+			t.Errorf("%s: %s, want %s", m.Source(), got, want)
+		}
+		if got := export("q"); !strings.HasPrefix(got, "Column,Type,Nullable|a,") {
+			t.Errorf("%s, no key: %s", m.Source(), got)
+		}
+		if got := export(""); !strings.HasPrefix(got, "Table,Column,Type,Nullable|p,x,") {
+			t.Errorf("%s, database: %s", m.Source(), got)
+		}
+	}
+}
+
+// owner 31/12: the SQL tab tells how long the query took, without the time of the screen
+func TestRunQueryTellsItsTime(t *testing.T) {
+	m := duckDB(t, "CREATE TABLE t (a INTEGER)")
+	start := time.Now()
+	res, err := m.RunQuery(context.Background(), "SELECT count(*) FROM range(3000) a, range(30000) b WHERE a.range % 7 = b.range % 7", 10)
+	if spent := time.Since(start).Milliseconds(); err != nil || res.Ms < 1 || res.Ms > spent {
+		t.Errorf("%d ms of %d (%v)", res.Ms, spent, err)
+	}
+}
+
 // csvColumn is the text of column i in the CSV export of table, header first
 func csvColumn(t *testing.T, m *DBManager, table string, i int) []string {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "out.csv")
-	if _, err := m.ExportTable(context.Background(), table, "csv", out, noProgress, "", nil); err != nil {
+	if _, err := m.ExportTable(context.Background(), table, "csv", out, noProgress, "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(out)
@@ -936,7 +1075,7 @@ func TestColumnNamedAsTheRowKey(t *testing.T) {
 		t.Errorf("types %s", got)
 	}
 	rows, err := m.QueryTableSorted("u", 10, 0, "", &Sort{})
-	if fmt.Sprint(rows, err) != "[map[mdb2sql_id:5 price:1.50] map[mdb2sql_id:6 price:2.25]] <nil>" {
+	if fmt.Sprint(rows, err) != "[map[\x00row:{'mdb2sql_id': 5, 'price': 1.50} mdb2sql_id:5 price:1.50] map[\x00row:{'mdb2sql_id': 6, 'price': 2.25} mdb2sql_id:6 price:2.25]] <nil>" {
 		t.Errorf("grid %q (%v)", rows, err)
 	}
 }
@@ -1203,17 +1342,17 @@ func TestExportKeepsOtherFilesAndOldTarget(t *testing.T) {
 	write("p.partial.csv", "user file")
 	write("p.partial.csv.wal", "user wal")
 
-	if _, err := m.ExportTable(context.Background(), "nope", "csv", out, noop, "", nil); err == nil {
+	if _, err := m.ExportTable(context.Background(), "nope", "csv", out, noop, "", nil, nil); err == nil {
 		t.Fatal("unknown table must fail")
 	}
 	check("p.csv", "old target") // failed export: old target intact
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := m.ExportTable(ctx, "Pontos A", "csv", out, noop, "", nil); err == nil {
+	if _, err := m.ExportTable(ctx, "Pontos A", "csv", out, noop, "", nil, nil); err == nil {
 		t.Fatal("cancelled export must fail")
 	}
 	check("p.csv", "old target")
-	if _, err := m.ExportTable(context.Background(), "Pontos A", "csv", out, noop, "", nil); err != nil {
+	if _, err := m.ExportTable(context.Background(), "Pontos A", "csv", out, noop, "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(out); !strings.HasPrefix(string(data), "\xEF\xBB\xBFid,") {
@@ -1237,7 +1376,7 @@ func TestExportTableCSVAndDatabases(t *testing.T) {
 	noop := func(int, int, string) {}
 
 	csvPath := filepath.Join(dir, "p.csv")
-	if _, err := m.ExportTable(context.Background(), "Pontos A", "csv", csvPath, noop, "", nil); err != nil {
+	if _, err := m.ExportTable(context.Background(), "Pontos A", "csv", csvPath, noop, "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(csvPath)
@@ -1246,19 +1385,19 @@ func TestExportTableCSVAndDatabases(t *testing.T) {
 	if string(data) != want {
 		t.Errorf("csv:\n%q\nwant\n%q", data, want)
 	}
-	if _, err := m.ExportTable(context.Background(), "nope", "csv", csvPath, noop, "", nil); err == nil {
+	if _, err := m.ExportTable(context.Background(), "nope", "csv", csvPath, noop, "", nil, nil); err == nil {
 		t.Error("unknown table must fail")
 	}
 	// standard item 17: with the search active the user may export only the rows found (search and value filters)
 	found := filepath.Join(dir, "found.csv")
-	if _, err := m.ExportTable(context.Background(), "Pontos A", "csv", found, noop, "limite", []Filter{{"ok", true}}); err != nil {
+	if _, err := m.ExportTable(context.Background(), "Pontos A", "csv", found, noop, "limite", []Filter{{"ok", true}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(found); string(data) != "\xEF\xBB\xBFid,valor,x,nome,ok,em\r\n1,12.34,0.5,\"LÍMITE \"\"a\"\", b\",true,2026-07-14 10:20:30\r\n" {
 		t.Errorf("rows found to csv: %q", data)
 	}
 	foundX := filepath.Join(dir, "found.xlsx")
-	if _, err := m.ExportTable(context.Background(), "Pontos A", "xlsx", foundX, noop, "", []Filter{{"id", float64(3)}}); err != nil {
+	if _, err := m.ExportTable(context.Background(), "Pontos A", "xlsx", foundX, noop, "", []Filter{{"id", float64(3)}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if f, err := excelize.OpenFile(foundX); err != nil {

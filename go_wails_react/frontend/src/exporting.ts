@@ -6,7 +6,7 @@ import { DATABASE_FORMATS, markedRows, REPORT_FORMATS, SCHEMA_FORMATS, TABLE_FOR
 export function useExporting(app: WithTable) {
   const { dbName, filters, resultSql, rowCount, selectedTable, setExportAsk, setJob, setOpenMenu, setProgress } = app;
   const { shownFind, shownTable, t, tables, tableSearch, termsRes, failAs, setError, setStatus, markList } = app;
-  const { jobCancelled, warn, termsMarks, tn } = app;
+  const { jobCancelled, warn, sort, termsMarks, tn } = app;
   const { shownHits, busy } = app;
   // every export and File > Save ask for the file in Go (native dialog) and run there, with progress events and
   // Cancel; what = the name the status bar and the exit question give it. At the end, as Python: "Exported n rows (or
@@ -43,14 +43,14 @@ export function useExporting(app: WithTable) {
   const askMarked = (title: string, text: string, count: number) =>
     count ? askSome({ title, text, all: 'terms.allFound', some: 'terms.markedRows', count }) : Promise.resolve(false);
 
-  // the current table to CSV/Excel; with the Data search or value filters on, first asks: the whole table or only the
-  // n rows found (standard item 17)
+  // the current table, in the order of its grid; with the Data search or value filters on, first asks: the whole table
+  // or only the n rows found (standard item 17)
   async function exportTable(format: string) {
     const table = selectedTable;
     const keep = shownTable === table && (filters.length > 0 || shownFind !== '') ? { filters, find: shownFind } : null;
     const onlyFound = keep && (await askSome({ title: 'exportAsk.title', text: 'exportAsk.text', all: 'exportAsk.all', some: 'exportAsk.found', count: rowCount }));
     if (keep && onlyFound === null) return; // Cancel or Esc
-    await runExport(table, () => bridge?.ExportTable?.(table, format, onlyFound ? keep!.filters : [], onlyFound ? keep!.find : ''));
+    await runExport(table, () => bridge?.ExportTable?.(table, format, onlyFound ? keep!.filters : [], onlyFound ? keep!.find : '', sort?.column ?? '', sort?.desc ?? false));
   }
 
   const bridge = window.go?.main?.App;

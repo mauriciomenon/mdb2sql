@@ -29,8 +29,8 @@ export function useSql(app: WithSettings) {
       if (req !== sqlReq.current) return;
       setResult({ ...res, columns: res.columns ?? [], rows: res.rows ?? [] });
       setResultSql(sql);
-      // 1.5.3: the count also in the Log, as Python, Rust and Zig
-      addLog(sqlCount({ ...res, columns: res.columns ?? [], rows: res.rows ?? [] }, t, tn));
+      // 1.5.3: the count also in the Log, as Python, Rust and Zig; owner 31/12: with the time of the query (Go)
+      addLog(t('log.sql', sqlCount({ ...res, columns: res.columns ?? [], rows: res.rows ?? [] }, t, tn), res.ms ?? 0));
       // a query that ran fine takes the earlier SQL error off the status bar and beside Run (the log keeps it)
       setSqlError('');
       setLogLines((old) => (old.some((e) => e.sql && !e.cleared) ? old.map((e) => (e.sql ? { ...e, cleared: true } : e)) : old));

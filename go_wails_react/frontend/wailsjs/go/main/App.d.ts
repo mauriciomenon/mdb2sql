@@ -29,7 +29,7 @@ export function ExportSchema(arg1:string,arg2:string):Promise<backend.Written>;
 
 export function ExportSearch(arg1:string,arg2:Array<string>):Promise<backend.Written>;
 
-export function ExportTable(arg1:string,arg2:string,arg3:Array<backend.Filter>,arg4:string):Promise<backend.Written>;
+export function ExportTable(arg1:string,arg2:string,arg3:Array<backend.Filter>,arg4:string,arg5:string,arg6:boolean):Promise<backend.Written>;
 
 export function ExportTerms(arg1:backend.TermsResult,arg2:boolean,arg3:string):Promise<backend.Written>;
 

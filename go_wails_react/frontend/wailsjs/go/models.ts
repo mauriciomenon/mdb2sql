@@ -5,6 +5,7 @@ export namespace backend {
 	    type: string;
 	    null: string;
 	    decl: string;
+	    key: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ColumnSchema(source);
@@ -16,6 +17,7 @@ export namespace backend {
 	        this.type = source["type"];
 	        this.null = source["null"];
 	        this.decl = source["decl"];
+	        this.key = source["key"];
 	    }
 	}
 	export class Filter {
@@ -37,6 +39,7 @@ export namespace backend {
 	    rows: any[];
 	    more: boolean;
 	    decimal: string[];
+	    ms: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new QueryResult(source);
@@ -48,6 +51,7 @@ export namespace backend {
 	        this.rows = source["rows"];
 	        this.more = source["more"];
 	        this.decimal = source["decimal"];
+	        this.ms = source["ms"];
 	    }
 	}
 	export class TableHits {

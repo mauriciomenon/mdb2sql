@@ -201,8 +201,9 @@ export function useTable(app: WithSql) {
   }, [onlyShown, shownMarked, rows, tableColumns]);
   // the Schema tab is a grid as the others (Python, Tauri): its cells are chosen, copied and have the cell menu
   const schemaGrid = useMemo(() => {
-    const heads = [t('schema.column'), t('schema.type'), t('schema.nullable')];
-    return { heads, rows: schema.map((c) => ({ [heads[0]]: c.name, [heads[1]]: c.decl ?? c.type, [heads[2]]: nullableText(c.null, t) })) };
+    const key = schema.some((c) => c.key) ? [t('schema.key')] : []; // owner 31/12: only of a table with a primary key
+    const heads = [t('schema.column'), t('schema.type'), t('schema.nullable'), ...key];
+    return { heads, rows: schema.map((c) => ({ [heads[0]]: c.name, [heads[1]]: c.decl ?? c.type, [heads[2]]: nullableText(c.null, t), ...(key.length > 0 && { [key[0]]: c.key || '' }) })) };
   }, [schema, lang]); // t is new at every render: the language is what changes the heads
   const gridColumns = useMemo(
     () => (view === 'sql' ? (result?.columns ?? []) : view === 'terms' ? (termGrid?.columns ?? []) : view === 'schema' ? schemaGrid.heads : tableColumns),

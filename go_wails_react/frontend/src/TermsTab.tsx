@@ -254,7 +254,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
   const { termsTable, termsText, tn, view, viewName, copyText, exportTerms, formats, canSearchTerms } = app;
   const { clearTerms, copyHits, inputLines, notFound, runTerms, termsFound, termsHits, termsKeys, gridKeys } = app;
   const { toggleMenu, match, setMatch, setHowOpen, termsScope, busy, termsShare, setTermsShare } = app;
-  const { termsSteps, inResults, chooseTarget, backTerms, removeStep, editStep, termsMarked, termsOnlyMarked, setTermsOnlyMarked } = app;
+  const { termsSteps, inResults, chooseTarget, backTerms, removeStep, editStep, termsMarked, termsOnlyMarked, setTermsOnlyMarked, unmarkTerms } = app;
   // "table: showing n of N rows, m marked"; with Only marked, N is never less than the rows on screen (one just unmarked)
   const showing = (table: string, rows: number) => {
     const total = termsOnlyMarked && termsMarked ? Math.max(termsMarked, rows) : termsHits;
@@ -464,7 +464,12 @@ export function TermsTab({ app }: { app: AppCtx }) {
             </div>
                 <footer className="info">
                   {(termsRes && (app.termsWaiting ? t('status.loadingTable', app.termsWaiting) : termGrid && showing(termGrid.table, termGrid.rows.length))) || '\u00a0'}
-                  {termsRes && termGrid && termsMarked > 0 && <OnlyMarked on={termsOnlyMarked} set={setTermsOnlyMarked} t={t} />}
+                  {termsRes && termGrid && termsMarked > 0 && (
+                    <span className="marks">
+                      <OnlyMarked on={termsOnlyMarked} set={setTermsOnlyMarked} t={t} />
+                      <button onClick={unmarkTerms}>{t('terms.unmark')}</button>
+                    </span>
+                  )}
                 </footer>
           </section>
           <div className="terms-actions">

@@ -155,6 +155,8 @@ func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, s
 		if from, rn = m.rowIDFrom(table); rn != "rowid" {
 			all = "* EXCLUDE (mdb2sql_id)"
 		}
+	} else if where != "" {
+		all, from = "* EXCLUDE (mdb2sql_text)", "("+withText("SELECT * FROM "+from)+")"
 	}
 	var texts, numbers []string
 	for _, c := range schema {
@@ -228,19 +230,19 @@ func stepWith(from, n string, step TermStep, texts, numbers []string) string {
 
 // termsSelect is the SELECT of the rows the steps leave in table: the columns of the table as they are (names, order
 // and types; no Term column, standard 19d), each row once, in the order of the first term (of the last step) that finds
-// it and then of the table. marks: only these rows (markedWhere; none: all of them). keyed: the rowid first, when the
-// table has one (rowID tells)
-func (m *DBManager) termsSelect(table string, steps []TermStep, marks []map[string]any, keyed bool) (it exportItem, rowID bool, err error) {
+// it and then of the table. marks: only these rows (markedWhere; none: all of them). keyed: first what tells the
+// row apart, the rowid or its text (key names it)
+func (m *DBManager) termsSelect(table string, steps []TermStep, marks []map[string]any, keyed bool) (it exportItem, key string, err error) {
 	where, args, rowID, err := m.markedWhere(table, marks) // also validates the table name
 	if err != nil {
-		return it, false, err
+		return it, "", err
 	}
 	if slices.ContainsFunc(steps, func(s TermStep) bool { return len(s.Terms) == 0 }) {
-		return it, false, fmt.Errorf("no term to search")
+		return it, "", fmt.Errorf("no term to search")
 	}
 	schema, err := m.tableSchema(table)
 	if err != nil {
-		return it, false, err
+		return it, "", err
 	}
 	var cols []string
 	if keyed && rowID {
@@ -251,7 +253,13 @@ func (m *DBManager) termsSelect(table string, steps []TermStep, marks []map[stri
 	}
 	query := m.termsWith(table, schema, rowID, steps, where) + " SELECT " + strings.Join(cols, ", ") +
 		" FROM (SELECT rn, min(ord) AS ord FROM hits GROUP BY rn) h JOIN base c ON c.mdb2sql_rn = h.rn ORDER BY h.ord, h.rn"
-	return exportItem{name: table, query: query, args: args}, rowID, nil
+	key = RowIDKey
+	if !rowID {
+		if key = RowTextKey; keyed {
+			query = withText(query)
+		}
+	}
+	return exportItem{name: table, query: query, args: args}, key, nil
 }
 
 // SearchTerms looks for the terms of lines (see CleanTerms) in every column of table, or with table "" of every
@@ -347,19 +355,19 @@ func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bo
 	return res, nil
 }
 
-// TermRows returns the rows the terms find in table (see termsSelect), at most limit (0 = all), each with its rowid under
-// RowIDKey when the table has one; marks: only these of them; before: the earlier steps
+// TermRows returns the rows the terms find in table (see termsSelect), at most limit (0 = all), each with what
+// tells it apart (termsSelect); marks: only these of them; before: the earlier steps
 func (m *DBManager) TermRows(ctx context.Context, table string, terms []string, contains bool, limit int, marks []map[string]any, before ...TermStep) (QueryResult, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
 		return QueryResult{}, noDatabase()
 	}
-	it, rowID, err := m.termsSelect(table, stepsOf(before, terms, contains), marks, true)
+	it, key, err := m.termsSelect(table, stepsOf(before, terms, contains), marks, true)
 	if err != nil {
 		return QueryResult{}, err
 	}
-	return queryResult(ctx, m.conn, it.query, limit, rowID, it.args...)
+	return queryResult(ctx, m.conn, it.query, limit, key, it.args...)
 }
 
 // TermsSheets names the sheets of the Advanced Search report (also its tables and CSV files): one per table with rows

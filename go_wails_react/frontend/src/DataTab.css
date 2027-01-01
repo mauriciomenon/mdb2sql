@@ -57,7 +57,8 @@ footer.info:has(.pager) { margin-top: calc(var(--tight) - var(--block-gap)); } /
   flex-shrink: 0;
   gap: var(--tight);
 }
-.pager button { height: calc(20px + var(--tight)); padding: 0 10px; color: var(--text); }
+/* and the Unmark all of the Advanced Search */
+footer.info button { height: calc(20px + var(--tight)); padding: 0 10px; color: var(--text); }
 
 /* basis 160 px: with the scope selector beside it the bar still fits one line at the default 1280 px window */
 .search-box {

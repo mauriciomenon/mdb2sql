@@ -68,7 +68,9 @@ func TestStructureCaps(t *testing.T) {
 	// for one table, the rows, tables and cut texts counted (Written); tests +369, the engine, the app, jsdom and Edge, these 2 lines
 	// 1.5.11 (review): source +62 (app.go +16), Cancel in the copies and at the end of an export, tables WITHOUT ROWID, the last
 	// statement of a SQL, the cells of a CSV; tests +106, the engine, the app and jsdom, these 2 lines
-	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1 + 6 + 103 + 20 + 132 + 61 + 280 + 237 + 62, "app.go": 33 + 14 + 16, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1 + 7 + 8 + 4 + 174 + 43 + 227 + 32 + 221 + 369 + 106}
+	// 1.5.11 (owner 31/12, the 5 versions equal): source +81, the export in the order of the grid, Clear and the time of a SQL in the Log, the
+	// primary key in the Schema, Unmark all, a row of a view told apart by its text; tests +219, the engine, jsdom and Edge, these 2 lines
+	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1 + 6 + 103 + 20 + 132 + 61 + 280 + 237 + 62 + 81, "app.go": 33 + 14 + 16, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1 + 7 + 8 + 4 + 174 + 43 + 227 + 32 + 221 + 369 + 106 + 219}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]

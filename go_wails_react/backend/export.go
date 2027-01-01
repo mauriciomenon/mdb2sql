@@ -103,7 +103,7 @@ func (m *DBManager) queryerOf(it exportItem) queryer {
 }
 
 // valuesQuery is a SELECT that returns rows under header (schema and report sheets go through the same writers as the
-// tables); an int becomes a number, anything else a text
+// tables); an int becomes a number, nil NULL, anything else a text
 func valuesQuery(header []string, rows [][]any) string {
 	cols := make([]string, len(header))
 	if len(rows) == 0 {
@@ -116,9 +116,12 @@ func valuesQuery(header []string, rows [][]any) string {
 	for i, r := range rows {
 		cells := make([]string, len(r))
 		for j, v := range r {
-			if n, ok := v.(int); ok {
-				cells[j] = fmt.Sprint(n)
-			} else {
+			switch v.(type) {
+			case nil:
+				cells[j] = "NULL"
+			case int:
+				cells[j] = fmt.Sprint(v)
+			default:
 				cells[j] = quoteLiteral(fmt.Sprint(v))
 			}
 		}
@@ -243,8 +246,8 @@ func (m *DBManager) ExportDatabase(ctx context.Context, format, out string, prog
 }
 
 // ExportTable writes one table to out (see writeFile): every row, or with a search or filters only the rows the Data tab
-// finds with them (the user chose "only the rows found")
-func (m *DBManager) ExportTable(ctx context.Context, table, format, out string, progress Progress, search string, filters []Filter, wide ...string) (Written, error) {
+// finds with them (the user chose "only the rows found"); by: the order of its grid (nil: the table order)
+func (m *DBManager) ExportTable(ctx context.Context, table, format, out string, progress Progress, search string, filters []Filter, by *Sort, wide ...string) (Written, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
@@ -261,7 +264,16 @@ func (m *DBManager) ExportTable(ctx context.Context, table, format, out string, 
 	if err != nil {
 		return Written{}, err
 	}
-	return m.writeFile(ctx, []exportItem{{name: table, query: "SELECT * FROM " + quoteIdent(table) + where, args: args}}, format, out, progress, total, wide)
+	rowID, err := m.hasRowID(table)
+	if err != nil {
+		return Written{}, err
+	}
+	r := m.rowsOf(table, rowID)
+	order, err := m.sortedBy(table, by, r.id)
+	if err != nil {
+		return Written{}, err
+	}
+	return m.writeFile(ctx, []exportItem{{name: table, query: "SELECT " + r.cols + " FROM " + r.from + where + order, args: args}}, format, out, progress, total, wide)
 }
 
 // ExportQuery writes the full result of a SQL tab query to out (see writeFile); the sheet is QueryTable, as the table of a
@@ -318,19 +330,19 @@ func (m *DBManager) ExportMarked(ctx context.Context, table string, marks []map[
 	if m.conn == nil {
 		return Written{}, noDatabase()
 	}
-	sel, from, args, _, err := m.markedTail(table, marks)
+	r, tail, args, err := m.markedTail(table, marks)
 	if err != nil {
 		return Written{}, err
 	}
-	if from == "" {
+	if tail == "" {
 		return Written{}, fmt.Errorf("no marked row")
 	}
-	return m.writeFile(ctx, []exportItem{{name: table, query: "SELECT " + sel + from, args: args}}, format, out, progress, len(marks), wide)
+	return m.writeFile(ctx, []exportItem{{name: table, query: "SELECT " + r.cols + tail, args: args}}, format, out, progress, len(marks), wide)
 }
 
 // ExportSchema writes the schema of table, or with table "" of every table, to out (format "csv" or "xlsx"): the
-// columns of the Schema tab under its translated titles (Column, Type, Nullable; the database schema starts with
-// Table), nullability as the translated Yes/No
+// columns of the Schema tab under its translated titles (Column, Type, Nullable and, of a table with a primary key,
+// Primary key; the database schema starts with Table and has no key), nullability as the translated Yes/No
 func (m *DBManager) ExportSchema(ctx context.Context, table, format, out string, progress Progress) (Written, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -338,9 +350,9 @@ func (m *DBManager) ExportSchema(ctx context.Context, table, format, out string,
 		return Written{}, noDatabase()
 	}
 	header := []string{i18n.T("schema.table"), i18n.T("schema.column"), i18n.T("schema.type"), i18n.T("schema.nullable")}
-	tables, sheet := m.tableList, i18n.T("tab.schema")
+	tables, sheet, first := m.tableList, i18n.T("tab.schema"), 0
 	if table != "" {
-		tables, sheet, header = []string{table}, table, header[1:]
+		tables, sheet, first = []string{table}, table, 1
 	}
 	var rows [][]any
 	for _, t := range tables {
@@ -348,15 +360,22 @@ func (m *DBManager) ExportSchema(ctx context.Context, table, format, out string,
 		if err != nil {
 			return Written{}, err
 		}
+		hasKey := table != "" && slices.ContainsFunc(schema, func(c ColumnSchema) bool { return c.Key > 0 })
+		if hasKey {
+			header = append(header, i18n.T("schema.key"))
+		}
 		for _, c := range schema {
-			row := []any{t, c.Name, c.Decl, i18n.T("schema.yes")}
+			row := []any{t, c.Name, c.Decl, i18n.T("schema.yes"), nil}
 			if c.Null == "NO" {
 				row[3] = i18n.T("schema.no")
 			}
-			rows = append(rows, row[4-len(header):])
+			if c.Key > 0 {
+				row[4] = c.Key
+			}
+			rows = append(rows, row[first:len(header)])
 		}
 	}
-	return m.writeFile(ctx, []exportItem{{name: sheet, query: valuesQuery(header, rows)}}, format, out, progress, len(rows), nil)
+	return m.writeFile(ctx, []exportItem{{name: sheet, query: valuesQuery(header[first:], rows)}}, format, out, progress, len(rows), nil)
 }
 
 // ExportTablesCSV writes every table to dir, one "<table>.csv" each (see CSVNames)

@@ -70,9 +70,11 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
     box. The default is All tables
     (Settings > Default search scope changes it). Opening another file empties the search and the table list filter
     and returns to that default. The Advanced Search has its own default (Settings > Preferences...), All tables at first.
-  - Schema: column names, types and nullability (Yes/No).
+  - Schema: column names, types and nullability (Yes/No); of a table with a primary key also Primary key, the position
+    of each column in it (a DuckDB file keeps no order: 1 in each).
   - SQL: any DuckDB SQL over the open database (the field starts empty); Run or Ctrl+Enter. A query that runs
-    fine takes an earlier SQL error off the status bar.
+    fine takes an earlier SQL error off the status bar, and the Log tells its rows, columns and time ("SQL: 2 rows, 3
+    columns in 12 ms").
   - Advanced Search: search a pasted list of terms across tables (see section below).
   - Only the Data tab has the search bar, as Python; Ctrl+F in another tab goes back to it.
 - Click a cell; Ctrl+C copies the value. Right-click a cell: Filter by this value, Clear filters, Copy value,
@@ -81,7 +83,8 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
   exports are the same either way.
 - Filter by a value: a `WHERE column = value` (`IS NULL` for a NULL cell) in the database query; filters on
   several columns add up (AND) and show as removable chips. With the search or a filter on, exporting the current
-  table asks: the whole table or only the rows found.
+  table asks: the whole table or only the rows found. The file has the order of the grid: the one chosen on a column
+  header or, without it, the one of the table.
 - Columns: one checkbox per column, a field to filter the list; "Show all" and "Hide all" act on the
   listed columns only, and one column always stays visible. Right-click a column header in any grid (Data, Schema,
   SQL, Advanced Search; the same menu in the 5 versions): Size column to fit, Size all columns to fit, Hide this
@@ -93,7 +96,8 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
 - Status bar: the last message, or the last unread error or warning while the log is collapsed (click: opens
   the log; right-click > Copy, in a menu that opens above the click, inside the window), and the reader used
   ("Opened via mdbtools, converted to SQLite", "Opened via SQLite"...). The arrow at its left opens and closes the
-  Log and stays there, pointing down, while the Log is open; the Log opens at its newest line.
+  Log and stays there, pointing down, while the Log is open; the Log opens at its newest line. Copy all copies its text
+  and Clear erases it.
 
 Menus (every button has a menu item):
 
@@ -103,7 +107,7 @@ Menus (every button has a menu item):
   .mdb and .accdb files cannot be written.
 - Export > (the same list under the Export... button; what does not apply now is disabled): Current table, Marked
   rows and SQL result (CSV, Excel, SQLite or DuckDB; the last two with one table, named as the table, or `query`),
-  Current table schema, Database schema (each CSV or Excel), All tables to CSV (one file per table, in a folder),
+  Current table schema (as the Schema tab shows it), Database schema (each CSV or Excel), All tables to CSV (one file per table, in a folder),
   All-tables search result (Excel), Advanced Search report (Excel, CSV, SQLite or DuckDB) and Whole database (Excel,
   SQLite or DuckDB: a copy; it does not count as Save, so a converted Access file is still not saved). All with progress
   and Cancel; a failed export leaves no half file. At the end the status bar says how many rows or tables were exported
@@ -134,9 +138,9 @@ search, filter or Rows goes back to the first page.
 Marked rows (Data tab): a box at the start of each row (also Space and the menus); the marked rows of a table stay
 on top of the grid, in table order, on every page, whatever the search or filter; "Only marked" under the grid shows
 only them. A row is told apart by the engine's rowid (DuckDB and SQLite tables, Access converted to SQLite); a view
-has none: there all the values of the row count, so equal rows are marked together. The grid of the Advanced Search has
+has none: there all the values of the row count (binary values and lists too), so equal rows are marked together. The grid of the Advanced Search has
 the same boxes, with marks of its own for each table found: the rows stay in their place, "Only marked" reads the marked
-ones again from the file (also those past Rows), New search takes the marks out, and In results, Back and a step edited or
+ones again from the file (also those past Rows), Unmark all beside it unmarks the table on screen, New search takes the marks out, and In results, Back and a step edited or
 taken out keep the ones of the rows still found.
 
 Advanced Search tab: one line above the box: Exact | Contains (the mode of this search, the same as in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? in a circle

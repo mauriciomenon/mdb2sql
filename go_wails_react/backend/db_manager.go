@@ -335,12 +335,13 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, []string, map[string]
 type sqliteField struct {
 	table, col, declared, null string // null: YES or NO
 	hasRowID                   bool
+	key                        int // the position in the primary key, 0 = not in it
 }
 
 // sqliteColumns reads every column of the tables and views of the attached SQLite file in one query, without skip
 func sqliteColumns(db *sql.DB, skip map[string]string) ([]sqliteField, error) {
 	q := `SELECT m.name AS tbl, p.name AS col, p.type AS decl,
-		m.type = 'table' AND upper(m.sql) NOT LIKE '%WITHOUT ROWID%' AS has_rowid, iif(p."notnull", 'NO', 'YES') AS accepts_null
+		m.type = 'table' AND upper(m.sql) NOT LIKE '%WITHOUT ROWID%' AS has_rowid, iif(p."notnull", 'NO', 'YES') AS accepts_null, p.pk
 		FROM sqlite_master m, pragma_table_info(m.name) p
 		WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite~_%' ESCAPE '~'`
 	for name := range skip {
@@ -355,7 +356,7 @@ func sqliteColumns(db *sql.DB, skip map[string]string) ([]sqliteField, error) {
 	var cols []sqliteField
 	for rows.Next() {
 		var c sqliteField
-		if err := rows.Scan(&c.table, &c.col, &c.declared, &c.hasRowID, &c.null); err != nil {
+		if err := rows.Scan(&c.table, &c.col, &c.declared, &c.hasRowID, &c.null, &c.key); err != nil {
 			return nil, err
 		}
 		cols = append(cols, c)
@@ -563,6 +564,7 @@ type QueryResult struct {
 	Rows    []map[string]any `json:"rows"`
 	More    bool             `json:"more"`    // more rows than the limit
 	Decimal []string         `json:"decimal"` // its DECIMAL columns: text with the scale, still numbers for the grid
+	Ms      int64            `json:"ms"`      // SQL tab: how long the query took (the Log)
 }
 
 // queryer runs a SELECT: the connection pool, or the one connection of a SQL tab query (readOnlyConn)
@@ -583,12 +585,15 @@ func (m *DBManager) RunQuery(ctx context.Context, query string, limit int) (Quer
 		return QueryResult{}, err
 	}
 	defer done()
-	return queryResult(ctx, conn, query, limit, false)
+	start := time.Now()
+	res, err := queryResult(ctx, conn, query, limit, "")
+	res.Ms = time.Since(start).Milliseconds()
+	return res, err
 }
 
-// queryResult runs a SELECT and returns at most limit rows (limit 0 = all of them); with rowID its first column is the
-// rowid, kept in each row under RowIDKey and out of the columns
-func queryResult(ctx context.Context, q queryer, query string, limit int, rowID bool, args ...any) (QueryResult, error) {
+// queryResult runs a SELECT and returns at most limit rows (limit 0 = all of them); key ("" = none): its first column
+// is what tells the rows apart, kept in each row under it and out of the columns
+func queryResult(ctx context.Context, q queryer, query string, limit int, key string, args ...any) (QueryResult, error) {
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return QueryResult{}, err
@@ -599,12 +604,12 @@ func queryResult(ctx context.Context, q queryer, query string, limit int, rowID 
 		return QueryResult{}, err
 	}
 	uuids := uuidColumns(rows)
-	if rowID {
-		cols[0] = RowIDKey // before the names are made unique: the table may have a column with the name it has in the SQL
+	if key != "" {
+		cols[0] = key // before the names are made unique: the table may have a column with the name it has in the SQL
 	}
 	keys := uniqueNames(cols)
 	res := QueryResult{Columns: keys, Rows: []map[string]any{}, Decimal: []string{}}
-	if rowID {
+	if key != "" {
 		res.Columns = keys[1:]
 	}
 	if types, err := rows.ColumnTypes(); err == nil {
@@ -684,6 +689,7 @@ type ColumnSchema struct {
 	Type string `json:"type"`
 	Null string `json:"null"`
 	Decl string `json:"decl"` // the type shown: the one in the SQLite file, DuckDB's in a DuckDB file (fileSchema)
+	Key  int    `json:"key"`  // its position in the primary key, 0 = not in it; the engine gives 1 for every column of the key
 }
 
 // Retorna schema de uma tabela (colunas, tipos, nullable)
@@ -694,8 +700,8 @@ func (m *DBManager) GetTableSchema(tableName string) ([]ColumnSchema, error) {
 	return m.fileSchema(tableName)
 }
 
-// fileSchema is tableSchema with the type and the NOT NULL of the SQLite file (a converted Access file too), which the
-// Schema tab and its export show as C++ and Python
+// fileSchema is tableSchema with the type, the NOT NULL and the positions in the primary key of the SQLite file (a
+// converted Access file too), which the Schema tab and its export show as C++ and Python
 func (m *DBManager) fileSchema(table string) ([]ColumnSchema, error) {
 	known, err := m.tableSchema(table)
 	if err != nil {
@@ -709,7 +715,7 @@ func (m *DBManager) fileSchema(table string) ([]ColumnSchema, error) {
 	for i, c := range schema {
 		schema[i].Decl = c.Type
 		if f, ok := fields[c.Name]; ok {
-			schema[i].Decl, schema[i].Null = f.declared, f.null
+			schema[i].Decl, schema[i].Null, schema[i].Key = f.declared, f.null, f.key
 		}
 	}
 	return schema, nil
@@ -787,10 +793,16 @@ func (m *DBManager) tableSchema(tableName string) ([]ColumnSchema, error) {
 			nullStr = "NO"
 		}
 
+		key := 0
+		if pk {
+			key = 1
+		}
+
 		schema = append(schema, ColumnSchema{
 			Name: name,
 			Type: colType,
 			Null: nullStr,
+			Key:  key,
 		})
 	}
 
@@ -925,39 +937,77 @@ func (m *DBManager) QueryTableSorted(tableName string, limit, offset int, search
 	if err != nil {
 		return nil, err
 	}
-	order, from, id := "", quoteIdent(tableName), "rowid"
-	if rowID {
-		from, id = m.rowIDFrom(tableName)
-		order = " ORDER BY " + id
+	r := m.rowsOf(tableName, rowID)
+	order, err := m.sortedBy(tableName, by, r.id)
+	if err != nil {
+		return nil, err
 	}
-	if by != nil && by.Column != "" {
-		schema, err := m.tableSchema(tableName)
-		if err != nil {
-			return nil, err
-		}
-		if !slices.ContainsFunc(schema, func(c ColumnSchema) bool { return c.Name == by.Column }) {
-			return nil, fmt.Errorf("column not found: %s", by.Column)
-		}
-		dir := " ASC"
-		if by.Desc {
-			dir = " DESC"
-		}
-		order = " ORDER BY " + quoteIdent(by.Column) + dir + " NULLS LAST"
-		if rowID {
-			order += ", " + id
-		}
+	if order == "" && rowID {
+		order = " ORDER BY " + r.id
 	}
-	// the keyed SELECT gives its id first, as "rowid, *" does
-	query := fmt.Sprintf(`SELECT %s FROM %s%s%s LIMIT ? OFFSET ?`, selectRows(rowID && id == "rowid"), from, where, order)
-	return m.rowMaps(rowID, query, append(args, limit, max(offset, 0))...)
+	return m.rowMaps(r.key, r.withKey(" FROM "+r.from+where+order+" LIMIT ? OFFSET ?"), append(args, limit, max(offset, 0))...)
+}
+
+// sortedBy is the ORDER BY of the order chosen on the Data header, for the grid and its export ("" = none): NULLs last,
+// ties in the order of id
+func (m *DBManager) sortedBy(table string, by *Sort, id string) (string, error) {
+	if by == nil || by.Column == "" {
+		return "", nil
+	}
+	schema, err := m.tableSchema(table)
+	if err != nil {
+		return "", err
+	}
+	if !slices.ContainsFunc(schema, func(c ColumnSchema) bool { return c.Name == by.Column }) {
+		return "", fmt.Errorf("column not found: %s", by.Column)
+	}
+	dir := " ASC"
+	if by.Desc {
+		dir = " DESC"
+	}
+	return " ORDER BY " + quoteIdent(by.Column) + dir + " NULLS LAST, " + id, nil
+}
+
+// tableRows is how the rows of a table are read by the Data tab, its marks and its export: cols are the columns of the
+// table over from; id the place of each row, its rowid or, without one, the position read; key the name, in each row
+// sent to the UI, of what tells it apart
+type tableRows struct{ from, cols, id, key string }
+
+func (m *DBManager) rowsOf(table string, rowID bool) tableRows {
+	if !rowID {
+		return tableRows{"(SELECT row_number() OVER () AS mdb2sql_rn, * FROM (" + withText("SELECT * FROM "+quoteIdent(table)) + "))",
+			"* EXCLUDE (mdb2sql_rn, mdb2sql_text)", "mdb2sql_rn", RowTextKey}
+	}
+	from, id := m.rowIDFrom(table)
+	if id == "rowid" {
+		return tableRows{from, "*", id, RowIDKey}
+	}
+	return tableRows{from, "* EXCLUDE (" + id + ")", id, RowIDKey}
+}
+
+// withKey is the SELECT of the rows of tail (FROM...), first what tells each one apart and then the columns of the table
+func (r tableRows) withKey(tail string) string {
+	if r.key == RowTextKey {
+		return withText("SELECT " + r.cols + tail)
+	}
+	return "SELECT " + r.id + ", " + r.cols + tail
+}
+
+// withText puts before the columns of each row of query the text of the whole row, mdb2sql_text: what tells a row
+// without rowid apart, as Python (equal rows are one; lists and binary values count too)
+func withText(query string) string {
+	return "SELECT CAST(mdb2sql_q AS VARCHAR) AS mdb2sql_text, mdb2sql_q.* FROM (" + query + ") mdb2sql_q"
 }
 
 // RowIDKey is the key that holds, in each row sent to the Data tab and to the Advanced Search, the engine's rowid of that
 // row (no column can be named like this): the UI tells the marked rows apart by it
 const RowIDKey = "\x00rowid"
 
+// RowTextKey is the same for a row without rowid: the text of the whole row (withText)
+const RowTextKey = "\x00row"
+
 // hasRowID tells whether the engine gives the rows of table a rowid (DuckDB and SQLite tables). A view has none and a
-// column named rowid hides it: the rows of such a table are told apart by all their values.
+// column named rowid hides it: the rows of such a table are told apart by their text (RowTextKey).
 func (m *DBManager) hasRowID(table string) (bool, error) {
 	schema, err := m.tableSchema(table)
 	if err != nil {
@@ -969,8 +1019,10 @@ func (m *DBManager) hasRowID(table string) (bool, error) {
 // allSchemas reads the columns of every table of the open file in one query, as the other versions (one PRAGMA per
 // table: 287 statements prepared before the first Advanced Search). A table it does not give is read by tableSchema
 func (m *DBManager) allSchemas() {
-	rows, err := m.conn.Query(`SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns
-		WHERE table_catalog = current_database() AND table_schema = current_schema() ORDER BY table_name, ordinal_position`)
+	rows, err := m.conn.Query(`SELECT table_name, column_name, data_type, is_nullable, CAST((table_name, column_name) IN
+			(SELECT (table_name, unnest(constraint_column_names)) FROM duckdb_constraints()
+			WHERE constraint_type = 'PRIMARY KEY' AND database_name = current_database() AND schema_name = current_schema()) AS INTEGER)
+		FROM information_schema.columns WHERE table_catalog = current_database() AND table_schema = current_schema() ORDER BY table_name, ordinal_position`)
 	if err != nil {
 		return
 	}
@@ -979,7 +1031,7 @@ func (m *DBManager) allSchemas() {
 	for rows.Next() {
 		var table string
 		var c ColumnSchema
-		if rows.Scan(&table, &c.Name, &c.Type, &c.Null) != nil {
+		if rows.Scan(&table, &c.Name, &c.Type, &c.Null, &c.Key) != nil {
 			return
 		}
 		found[table] = append(found[table], c)
@@ -1024,16 +1076,8 @@ func (m *DBManager) rowIDFrom(table string) (from, id string) {
 	return quoteIdent(table), "rowid"
 }
 
-func selectRows(rowID bool) string {
-	if rowID {
-		return "rowid, *"
-	}
-	return "*"
-}
-
-// rowMaps runs a "SELECT [rowid,] * ..." and returns each row as a map column -> value; with rowID the first column
-// of the result is the rowid, kept under RowIDKey
-func (m *DBManager) rowMaps(rowID bool, query string, args ...any) ([]map[string]interface{}, error) {
+// rowMaps runs a SELECT of tableRows.withKey and returns each row as a map column -> value, its first column under key
+func (m *DBManager) rowMaps(key, query string, args ...any) ([]map[string]interface{}, error) {
 	rows, err := m.conn.Query(query, args...)
 	if err != nil {
 		return nil, err
@@ -1045,9 +1089,7 @@ func (m *DBManager) rowMaps(rowID bool, query string, args ...any) ([]map[string
 	if err != nil {
 		return nil, err
 	}
-	if rowID {
-		columns[0] = RowIDKey
-	}
+	columns[0] = key
 	uuids := uuidColumns(rows)
 
 	// Le cada row e converte para map
@@ -1077,28 +1119,20 @@ func (m *DBManager) rowMaps(rowID bool, query string, args ...any) ([]map[string
 }
 
 // markedTail is the " FROM ... WHERE ... ORDER BY ..." that selects the marked rows of table, in table order (ORDER BY
-// rowid, else the position of the row in the table: a big table read in parallel keeps its order), with sel = the
-// columns of the table over that FROM and the parameters ("" = no mark)
-func (m *DBManager) markedTail(table string, marks []map[string]any) (sel, from string, args []any, rowID bool, err error) {
+// rowid, else the position of the row in the table: a big table read in parallel keeps its order), over the rows r, and
+// its parameters ("" = no mark)
+func (m *DBManager) markedTail(table string, marks []map[string]any) (r tableRows, tail string, args []any, err error) {
 	where, args, rowID, err := m.markedWhere(table, marks)
 	if err != nil || where == "" {
-		return "", "", nil, rowID, err
+		return r, "", nil, err
 	}
-	if !rowID {
-		return "* EXCLUDE (mdb2sql_rn)", " FROM (SELECT row_number() OVER () AS mdb2sql_rn, * FROM " + quoteIdent(table) + ")" +
-			where + " ORDER BY mdb2sql_rn", args, rowID, nil
-	}
-	from, id := m.rowIDFrom(table)
-	if sel = "*"; id != "rowid" {
-		sel = "* EXCLUDE (mdb2sql_id)"
-	}
-	return sel, " FROM " + from + where + " ORDER BY " + id, args, rowID, nil
+	r = m.rowsOf(table, rowID)
+	return r, " FROM " + r.from + where + " ORDER BY " + r.id, args, nil
 }
 
-// markedWhere is the " WHERE ..." that keeps the marked rows of table (over rowIDFrom when it has a rowid) and its
-// parameters; "" = no mark. Each mark is what the UI keeps of a marked row: with a rowid, that rowid (RowIDKey); else the
-// whole row, compared value by value in the column types, so rows equal in every value are marked together. Values the UI
-// cannot send back as they are (lists, structs, binary) stay out of the comparison.
+// markedWhere is the " WHERE ..." that keeps the marked rows of table (over rowIDFrom when it has a rowid, else over
+// withText) and its parameters; "" = no mark. Each mark is what the UI keeps of a marked row: its rowid (RowIDKey) or the
+// text of the whole row (RowTextKey), so equal rows are marked together.
 func (m *DBManager) markedWhere(table string, marks []map[string]any) (where string, args []any, rowID bool, err error) {
 	if rowID, err = m.hasRowID(table); err != nil || len(marks) == 0 {
 		return "", nil, rowID, err
@@ -1124,30 +1158,14 @@ func (m *DBManager) markedWhere(table string, marks []map[string]any) (where str
 		_, id := m.rowIDFrom(table)
 		return " WHERE " + id + " IN (" + strings.Join(ids, ", ") + ")", nil, rowID, nil
 	}
-	schema, err := m.tableSchema(table)
-	if err != nil {
-		return "", nil, rowID, err
-	}
-	rowsCond := make([]string, len(marks))
-	for i, mark := range marks {
-		var conds []string
-		for _, c := range schema {
-			switch v := mark[c.Name].(type) {
-			case nil:
-				conds = append(conds, quoteIdent(c.Name)+" IS NULL")
-			case string, bool, float64, int64:
-				if c.Type != "BLOB" {
-					conds = append(conds, quoteIdent(c.Name)+" = CAST(? AS "+c.Type+")")
-					args = append(args, v)
-				}
-			}
+	for _, mark := range marks {
+		text, ok := mark[RowTextKey].(string)
+		if !ok {
+			return "", nil, rowID, fmt.Errorf("marked row without its text")
 		}
-		if len(conds) == 0 {
-			return "", nil, rowID, fmt.Errorf("marked row with no value to compare")
-		}
-		rowsCond[i] = "(" + strings.Join(conds, " AND ") + ")"
+		args = append(args, text)
 	}
-	return " WHERE " + strings.Join(rowsCond, " OR "), args, rowID, nil
+	return " WHERE mdb2sql_text IN (?" + strings.Repeat(", ?", len(marks)-1) + ")", args, rowID, nil
 }
 
 // MarkedRows returns the marked rows of table (see markedTail) as QueryTableSorted returns rows, in table order
@@ -1157,14 +1175,11 @@ func (m *DBManager) MarkedRows(table string, marks []map[string]any) ([]map[stri
 	if m.conn == nil {
 		return nil, noDatabase()
 	}
-	sel, from, args, rowID, err := m.markedTail(table, marks)
-	if err != nil || from == "" {
+	r, tail, args, err := m.markedTail(table, marks)
+	if err != nil || tail == "" {
 		return []map[string]any{}, err
 	}
-	if _, id := m.rowIDFrom(table); rowID {
-		sel = selectRows(id == "rowid") // the keyed SELECT gives its id first
-	}
-	return m.rowMaps(rowID, "SELECT "+sel+from, args...)
+	return m.rowMaps(r.key, r.withKey(tail), args...)
 }
 
 // Retorna numero total de linhas em uma tabela

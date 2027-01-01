@@ -965,10 +965,10 @@ func (a *App) writeError(err error) error {
 }
 
 // ExportTable exporta a tabela atual (format csv, xlsx, sqlite ou duckdb): inteira, ou com search/filters so as linhas
-// encontradas (com a busca ativa a UI pergunta qual das duas)
-func (a *App) ExportTable(table, format string, filters []backend.Filter, search string) (backend.Written, error) {
+// encontradas (com a busca ativa a UI pergunta qual das duas), na ordem da grade (sortColumn "": a da tabela)
+func (a *App) ExportTable(table, format string, filters []backend.Filter, search, sortColumn string, sortDesc bool) (backend.Written, error) {
 	return a.runExportAs(itemTitle("export.table"), table, format, func(ctx context.Context, out string, wide ...string) (backend.Written, error) {
-		return a.dbManager.ExportTable(ctx, table, format, out, a.progress, search, filters, wide...)
+		return a.dbManager.ExportTable(ctx, table, format, out, a.progress, search, filters, &backend.Sort{Column: sortColumn, Desc: sortDesc}, wide...)
 	})
 }
 

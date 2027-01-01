@@ -2,7 +2,7 @@
 import type { Lang } from './i18n';
 
 export type Row = Record<string, unknown>;
-export type Column = { name: string; type: string; null: string; decl?: string }; // decl: the type shown (Go: ColumnSchema)
+export type Column = { name: string; type: string; null: string; decl?: string; key?: number }; // decl: the type shown; key: its position in the primary key, 0 = not in it (Go: ColumnSchema)
 export type Theme = 'system' | 'light' | 'dark';
 export type View = 'data' | 'schema' | 'sql' | 'terms';
 export type Scope = 'table' | 'all'; // Data tab search and Terms tab: the open table or all tables
@@ -12,7 +12,7 @@ export type Ignore = { blank: boolean; dash: boolean };
 export type TermPrefs = { match: Match; scope: Scope; ignoreBlank: boolean; ignoreDash: boolean };
 export type TableHits = { table: string; rows: number };
 export type MenuName = 'file' | 'edit' | 'exportBar' | 'view' | 'settings' | 'help' | 'termsOut' | 'sqlTpl';
-export type QueryResult = { columns: string[]; rows: Row[]; more: boolean; decimal?: string[] };
+export type QueryResult = { columns: string[]; rows: Row[]; more: boolean; decimal?: string[]; ms?: number }; // ms: the time of a SQL tab query
 export type Progress = { done: number; total: number; label: string };
 // one search of the steps of "In results" (Go: backend.TermStep): what Go needs, and as the screen keeps it: the text of
 // the box, the lines it ignored and the table searched ('' = all; every step looks where the first one did)
@@ -108,7 +108,7 @@ declare global {
           GetAppInfo?: () => Promise<AppInfo>;
           RunQuery?: (query: string, limit: number) => Promise<QueryResult>;
           SaveDatabase?: (saveAs: boolean) => Promise<Written>;
-          ExportTable?: (table: string, format: string, filters: Filter[], search: string) => Promise<Written>;
+          ExportTable?: (table: string, format: string, filters: Filter[], search: string, sortColumn: string, sortDesc: boolean) => Promise<Written>;
           ExportQuery?: (query: string, format: string) => Promise<Written>;
           ExportDatabase?: (format: string) => Promise<Written>;
           MarkedRows?: (table: string, marks: Row[]) => Promise<Row[]>;

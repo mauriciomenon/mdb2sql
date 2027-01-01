@@ -593,10 +593,10 @@ func TestExportOneTableToADatabase(t *testing.T) {
 				want   string
 			}{
 				"table": {func(out string) (Written, error) {
-					return m.ExportTable(ctx, "pontos", format, out, noProgress, "", nil)
+					return m.ExportTable(ctx, "pontos", format, out, noProgress, "", nil, nil)
 				}, 5, "SELECT count(*), sum(num) FROM pontos", "[[5 348]]"},
 				"found": {func(out string) (Written, error) {
-					return m.ExportTable(ctx, "pontos", format, out, noProgress, "gerador", sub)
+					return m.ExportTable(ctx, "pontos", format, out, noProgress, "gerador", sub, nil)
 				}, 2, "SELECT id, sub FROM pontos ORDER BY id", "[[1 U9A] [2 U9A]]"},
 				"marked": {func(out string) (Written, error) {
 					return m.ExportMarked(ctx, "pontos", marks, format, out, noProgress)
@@ -626,7 +626,7 @@ func TestExportOneTableToADatabase(t *testing.T) {
 		if w, err := m.ExportQuery(ctx, big, "sqlite", out, noProgress, "text"); hasAsset(sqliteExtensionAsset) && (err != nil || w.Count != 1) {
 			t.Errorf("as text: %+v (%v)", w, err)
 		}
-		if _, err := m.ExportTable(ctx, "pontos", source2format[source], m.Path(), noProgress, "", nil); err == nil || err.Error() != i18n.T("err.exportOverOpen") {
+		if _, err := m.ExportTable(ctx, "pontos", source2format[source], m.Path(), noProgress, "", nil, nil); err == nil || err.Error() != i18n.T("err.exportOverOpen") {
 			t.Errorf("over the open file: %v", err)
 		}
 	})
@@ -653,7 +653,7 @@ func TestExcelCountsTheTextsItCuts(t *testing.T) {
 	}
 	defer m.Close()
 	out := filepath.Join(t.TempDir(), "long.xlsx")
-	if w, err := m.ExportTable(context.Background(), "x", "xlsx", out, noProgress, "", nil); err != nil || w != (Written{out, 5, true, 2}) {
+	if w, err := m.ExportTable(context.Background(), "x", "xlsx", out, noProgress, "", nil, nil); err != nil || w != (Written{out, 5, true, 2}) {
 		t.Fatalf("%+v (%v)", w, err)
 	}
 	f, err := excelize.OpenFile(out)
@@ -915,7 +915,14 @@ func TestMarkedRowsOfABigTableInTableOrder(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(ids(rows, "i"), want) {
 		t.Errorf("by rowid: %v (%v)", ids(rows, "i"), err)
 	}
-	byValues := []map[string]any{{"i": float64(499990), "k": float64(499990 % 7)}, {"i": float64(5), "k": float64(5)}, {"i": float64(250000), "k": float64(250000 % 7)}}
+	var byValues []map[string]any
+	for _, i := range []float64{499990, 5, 250000} {
+		row, err := m.QueryTable("bigv", 1, "", Filter{"i", i})
+		if err != nil || len(row) != 1 {
+			t.Fatalf("row %v: %v (%v)", i, row, err)
+		}
+		byValues = append(byValues, uiValue(t, row[0]).(map[string]any))
+	}
 	rows, err = m.MarkedRows("bigv", byValues)
 	if err != nil || !reflect.DeepEqual(ids(rows, "i"), want) {
 		t.Errorf("by values: %v (%v)", ids(rows, "i"), err)
@@ -1316,7 +1323,7 @@ func TestExcelKeepsTypesAndFitsColumns(t *testing.T) {
 	}
 	defer m.Close()
 	out := filepath.Join(t.TempDir(), "x.xlsx")
-	if _, err := m.ExportTable(context.Background(), "x", "xlsx", out, noProgress, "", nil); err != nil {
+	if _, err := m.ExportTable(context.Background(), "x", "xlsx", out, noProgress, "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	f, err := excelize.OpenFile(out)

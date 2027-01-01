@@ -572,7 +572,8 @@ describe('dialog layout in Edge', () => {
   });
 
   // owner 31/12: the grid of the Advanced Search with the mark column of the Data tab (the box 13 px, the column as wide),
-  // Only marked at the right end of the line under it, and the two questions about the marked rows whole in the box
+  // Only marked and Unmark all (as tall as the page buttons of the Data tab) at the right end of the line under it, in a second line
+  // at 720 px, the first mark moves nothing at 1280; and the two questions about the marked rows whole in the box
   it.each(LANGS.flatMap((l) => [[l, 1280], [l, 720]]))('marks the rows of the Advanced Search as the Data tab and asks whole (%s, %i px)', async (lang, width) => {
     const t = (key, ...args) => translate(lang, key, ...args);
     await page.viewport(width, 800);
@@ -587,9 +588,11 @@ describe('dialog layout in Edge', () => {
     fireEvent.change(document.querySelector('.terms-text'), { target: { value: 'Alpha' } });
     fireEvent.click(screen.getByRole('button', { name: t('terms.search') }));
     await waitFor(() => expect(document.querySelector('.terms-hits td.mark')).not.toBeNull());
+    const lineHeight = () => document.querySelector('.terms-result footer').getBoundingClientRect().height;
+    const before = lineHeight();
     fireEvent.click(document.querySelector('.terms-hits td.mark input'));
-    const [line, only] = ['.terms-result footer', '.terms-result .only-marked'].map((s) => document.querySelector(s).getBoundingClientRect());
-    const seen = [mark('.terms-hits'), Math.round(line.right - only.right), only.bottom <= line.bottom + 0.5];
+    const [line, only, off] = ['.terms-result footer', '.terms-result .only-marked', '.marks button'].map((s) => document.querySelector(s).getBoundingClientRect());
+    const seen = [mark('.terms-hits'), Math.round(line.right - only.right - off.width), only.bottom <= line.bottom + 0.5, Math.round(line.right - off.right), off.height, width < 1280 || lineHeight() === before];
     for (const [button, title] of [['terms.copyRows', 'status.copy'], ['terms.save', 'exportAsk.title']]) {
       fireEvent.click(screen.getByRole('button', { name: t(button) }));
       seen.push(problems(await dialog(t(title))));
@@ -597,7 +600,7 @@ describe('dialog layout in Edge', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     }
     await page.viewport(1280, 800);
-    expect(seen).toEqual([data, 0, true, [], []]);
+    expect(seen).toEqual([data, 12, true, 0, 24, true, [], []]);
   });
 
   // 1.5.3: before a run the SQL result is the empty frame, as wide as the SQL box, as Python and Rust (it had an empty

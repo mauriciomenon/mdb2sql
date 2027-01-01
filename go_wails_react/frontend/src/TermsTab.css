@@ -305,6 +305,24 @@
   margin: 0;
 }
 
+/* owner 31/12: Only marked and Unmark all at the right of the line under the grid, or in a second line in a narrow window;
+   the button, as tall as the ones of the pages, goes into the gaps of the line: marking the first row moves nothing */
+.terms-result > footer.info {
+  flex-wrap: wrap;
+  row-gap: 6px; /* as .terms */
+}
+
+.marks {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.marks button {
+  margin-block: calc(-1 * var(--tight));
+}
+
 /* owner 17/12: the list and the grid in one frame, the border of the text boxes (--control-border, 4 px corners), as
    the terms box and the not-found box; between them the faint line of the grids (--border), no frame of their own */
 .terms-hits {

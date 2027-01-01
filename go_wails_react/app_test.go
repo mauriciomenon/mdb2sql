@@ -404,7 +404,7 @@ func TestTermsSaveBoxTitle(t *testing.T) {
 		want   string
 		export func() (backend.Written, error)
 	}{
-		{"Current table", func() (backend.Written, error) { return a.ExportTable("t", "csv", nil, "") }},
+		{"Current table", func() (backend.Written, error) { return a.ExportTable("t", "csv", nil, "", "", false) }},
 		{"Marked rows", func() (backend.Written, error) { return a.ExportMarked("t", "xlsx", nil) }},
 		{"Current table schema", func() (backend.Written, error) { return a.ExportSchema("t", "csv") }},
 		{"Database schema", func() (backend.Written, error) { return a.ExportSchema("", "xlsx") }},
