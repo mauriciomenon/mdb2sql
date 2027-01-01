@@ -1794,6 +1794,16 @@ test "1.5.11: SQLite values that are not of the declared type: the table opens, 
     };
     for (open.data.?.rows, want) |r, w| for (r, w) |got, cell| if (cell) |c| try t.expectEqualStrings(c, got.?) else try t.expectEqual(null, got);
 
+    // cancelada no meio, a leitura do arquivo recomeca na proxima vez (a tabela ficava sem abrir ate reabrir o arquivo)
+    var again = dbm.testDb();
+    defer again.close();
+    try again.openReadOnly(path);
+    try t.expectError(error.DuckDb, again.page(.{ .table = "a_first", .tables = again.table_names, .columns = &.{"n"} }));
+    var cancel: std.atomic.Value(bool) = .init(true);
+    try t.expectError(error.Canceled, again.fitStored(&cancel));
+    cancel.store(false, .monotonic);
+    try t.expect(try again.fitStored(&cancel));
+
     // a outra tabela continua com os tipos dela e a identidade de linha; a view tambem se le
     for ([_]usize{ 1, 2 }, [_][]const u8{ "BIGINT", "VARCHAR" }, [_]query.RowKey{ .rowid, .hash }) |table, ty, key| {
         slot.req = .{ .kind = .select, .table = table };

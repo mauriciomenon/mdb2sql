@@ -133,7 +133,7 @@ pub fn drawData(app: *App) void {
     var cb: [700]u8 = undefined;
     // 1.5.3, como as outras 3: a tabela (ou pagina) que carrega ha mais de 1 s fica no lugar da contagem
     const loading = app.loadingTable(false);
-    const narrowed = app.applied_search[0] != 0 or app.filters.items.len > 0;
+    const narrowed = app.narrowed();
     // 1.5.11, como as outras: sem linhas, "mostrando 0 de 0" embaixo e o motivo na grade
     app.data_sel.empty_text = if (narrowed or app.shown_only) tr("empty_no_match") else tr("empty_no_rows");
     const rows_line = if (loading) |table|

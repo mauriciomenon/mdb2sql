@@ -45,7 +45,7 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
         if (answer == .marked) term_marks = &app.term_marks;
     }
     // tabela da aba Dados com busca ou filtro: antes pergunta se vai a tabela inteira ou so as linhas encontradas
-    const narrowed = app.applied_search[0] != 0 or app.filters.items.len > 0;
+    const narrowed = app.narrowed();
     var whole = false;
     // Tabela atual e sempre a tabela da aba Dados (com a busca e os filtros dela), de qualquer aba
     if (worker.asksExportScope(kind_in, true, narrowed)) {

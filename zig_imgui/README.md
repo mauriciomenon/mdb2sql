@@ -351,7 +351,7 @@ libdecor, which loads GTK; two early starts on WSLg crashed inside it (README-BU
   tables open normally; the export of the whole file stops with an error.
 - SQLite stores any value in any column. A column with a value that is not of its declared type (an empty text or 1.5 in an
   INTEGER, a free text in a DATE) is read as text, with the value of the file; the other columns keep their types. The first
-  time such a value appears the program reads every table of the file once, which takes longer in a large one.
+  time such a value appears the program reads the whole file once, which takes longer in a large one.
 - A table or view with identical rows and no rowid (a view, a table `WITHOUT ROWID`) counts them once in the Advanced Search.
 - The ODBC driver may create a `.laccdb` lock file next to the `.accdb` while it reads it (normal Access behavior).
 - The single executable (Windows) needs `%LOCALAPPDATA%` to be writable.

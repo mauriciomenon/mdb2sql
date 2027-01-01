@@ -399,6 +399,7 @@ pub const App = struct {
     pub const termsHitWanted = state.termsHitWanted;
     pub const runSearch = state.runSearch;
     pub const wantsGlobal = state.wantsGlobal;
+    pub const narrowed = state.narrowed;
     pub const listsAll = state.listsAll;
     pub const setScope = state.setScope;
     pub const pickGlobal = state.pickGlobal;
