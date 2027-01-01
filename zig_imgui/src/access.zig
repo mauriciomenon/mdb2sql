@@ -53,11 +53,18 @@ pub fn userSubdir(buf: *[temp_subdir.len + 11]u8) []const u8 {
     return std.fmt.bufPrint(buf, temp_subdir ++ "-{d}", .{std.os.linux.getuid()}) catch unreachable;
 }
 
+// A ultima tentativa: a subpasta ao lado do arquivo de origem, tambem uma por usuario no Linux (numa pasta de todos a do
+// primeiro, so dele, deixava o segundo sem nenhuma)
+pub fn besideDir(buf: []u8, source_path: []const u8) error{NameTooLong}![]const u8 {
+    var sub: [temp_subdir.len + 11]u8 = undefined;
+    return std.fmt.bufPrint(buf, "{s}{s}{s}", .{ std.fs.path.dirname(source_path) orelse ".", std.fs.path.sep_str, userSubdir(&sub) }) catch error.NameTooLong;
+}
+
 // !T: Folder of the converted SQLite: the first of `dirs` where a file can be created (the user's temporary folder,
 // then the system's), last the folder of the source file, in the program's own subfolder. Nothing is asked.
 pub fn pickTempDir(io: Io, buf: []u8, dirs: []const []const u8, source_path: []const u8) ![]const u8 {
     for (dirs) |d| if (canCreateIn(io, d)) |_| return d else |_| {};
-    const beside = std.fmt.bufPrint(buf, "{s}{s}" ++ temp_subdir, .{ std.fs.path.dirname(source_path) orelse ".", std.fs.path.sep_str }) catch return error.NameTooLong;
+    const beside = try besideDir(buf, source_path);
     canCreateIn(io, beside) catch |e| {
         Io.Dir.cwd().deleteDir(io, beside) catch {}; // nada fica na pasta do original
         return e;
@@ -928,10 +935,13 @@ test "temporary folder: the first where a file can be created, last the subfolde
     try t.expectEqualStrings(user, try pickTempDir(t.io, &buf, &.{ bad, user }, source)); // senao a do sistema
     // nenhuma das duas: a subpasta ao lado do original
     const beside = try pickTempDir(t.io, &buf, &.{ bad, bad }, source);
-    try t.expect(std.mem.endsWith(u8, beside, "data" ++ std.fs.path.sep_str ++ temp_subdir));
-    try tmp.dir.access(t.io, "data/" ++ temp_subdir, .{});
+    var sub: [temp_subdir.len + 11]u8 = undefined;
+    var ob: [64]u8 = undefined;
+    const own = try std.fmt.bufPrint(&ob, "data{s}{s}", .{ std.fs.path.sep_str, userSubdir(&sub) }); // no Linux, com o usuario
+    try t.expect(std.mem.endsWith(u8, beside, own));
+    try tmp.dir.access(t.io, own, .{});
     // nada sobra da tentativa (o arquivo de prova some) e, apagado o convertido, a subpasta ao lado do original sai
-    var it_dir = try tmp.dir.openDir(t.io, "data/" ++ temp_subdir, .{ .iterate = true });
+    var it_dir = try tmp.dir.openDir(t.io, own, .{ .iterate = true });
     var it = it_dir.iterate();
     try t.expect(try it.next(t.io) == null);
     it_dir.close(t.io);
@@ -939,7 +949,7 @@ test "temporary folder: the first where a file can be created, last the subfolde
     const conv = try std.fmt.bufPrint(&fb, "{s}{s}1-ab.sqlite", .{ beside, std.fs.path.sep_str });
     try Io.Dir.cwd().writeFile(t.io, .{ .sub_path = conv, .data = "x" });
     deleteTemp(t.io, conv, source);
-    try t.expectError(error.FileNotFound, tmp.dir.access(t.io, "data/" ++ temp_subdir, .{}));
+    try t.expectError(error.FileNotFound, tmp.dir.access(t.io, own, .{}));
     // a pasta temporaria normal fica (outros programas a usam)
     const conv2 = try std.fmt.bufPrint(&fb, "{s}/1-ab.sqlite", .{user});
     try Io.Dir.cwd().writeFile(t.io, .{ .sub_path = conv2, .data = "x" });
@@ -1176,7 +1186,7 @@ fn reportOfTerms(db: *Db) !void {
     try t.expectEqual(res.terms.len, res.found);
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
-    const items = try terms.reportItems(arena.allocator(), db.table_names, &res, null);
+    const items = try terms.reportItems(arena.allocator(), db, &res, null);
     const out = ".zig-cache/tmp/sample - Pesquisa Avançada.xlsx";
     defer deleteQuiet(t.io, out);
     try t.expect(items.len > 0);

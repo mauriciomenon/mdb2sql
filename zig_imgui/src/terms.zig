@@ -652,9 +652,17 @@ fn buildRows(a: Allocator, table: []const u8, hit: Table, steps: []const StepTer
     return query.finish(&out, &params, a);
 }
 
+// A tabela de um resultado com a SELECT com chave de agora: as views do arquivo podem ter sido feitas depois da pesquisa
+// (Db.fitStored)
+fn current(db: *const Db, hit: Table) Table {
+    var h = hit;
+    if (h.key == .rowid) h.from = db.keyed.get(db.table_names[h.table]);
+    return h;
+}
+
 // As linhas achadas da tabela para a grade: so com as colunas dela e a identidade de cada uma em Grid.keys
 pub fn page(db: *Db, gpa: Allocator, res: *const Result, hit: Table, which: Rows) !dbm.Grid {
-    const built = try buildRows(gpa, db.table_names[hit.table], hit, res.steps, which, true);
+    const built = try buildRows(gpa, db.table_names[hit.table], current(db, hit), res.steps, which, true);
     defer built.deinit(gpa);
     var g = try db.runMax(built.sql, built.params, std.math.maxInt(usize));
     errdefer g.deinit();
@@ -666,7 +674,7 @@ pub fn page(db: *Db, gpa: Allocator, res: *const Result, hit: Table, which: Rows
 // without the term column and with no line in between (pasting into Excel gives exactly the rows found); the rows are
 // counted in `progress`. The caller frees the text.
 pub fn copyText(db: *Db, gpa: Allocator, res: *const Result, hit: Table, marks: []const []const u8, progress: *Progress) ![]u8 {
-    const built = try buildRows(gpa, db.table_names[hit.table], hit, res.steps, .{ .marks = marks }, false);
+    const built = try buildRows(gpa, db.table_names[hit.table], current(db, hit), res.steps, .{ .marks = marks }, false);
     defer built.deinit(gpa);
     progress.begin(0);
     var rows = try db.stream(built.sql, built.params, .{});
@@ -697,12 +705,13 @@ pub fn copyText(db: *Db, gpa: Allocator, res: *const Result, hit: Table, marks: 
 // rows found (with `marks`, per table with marked rows, and only those rows), named after the table, with only its own
 // columns, each row once in the order of the terms. No summary sheet, no term column. Everything is allocated in `a` (an
 // arena).
-pub fn reportItems(a: Allocator, names: []const []const u8, res: *const Result, marks: ?*const Marks) Allocator.Error![]exporter.Select {
+pub fn reportItems(a: Allocator, db: *const Db, res: *const Result, marks: ?*const Marks) Allocator.Error![]exporter.Select {
+    const names = db.table_names;
     var items: std.ArrayList(exporter.Select) = .empty;
     for (res.tables) |hit| {
         const keys: []const []const u8 = if (marks) |m| m.of(hit.table) else &.{};
         if (marks != null and keys.len == 0) continue;
-        const built = try buildRows(a, names[hit.table], hit, res.steps, .{ .marks = keys }, false);
+        const built = try buildRows(a, names[hit.table], current(db, hit), res.steps, .{ .marks = keys }, false);
         try items.append(a, .{ .sql = built.sql, .params = built.params, .sheet = names[hit.table] });
     }
     return items.items;
@@ -1116,7 +1125,7 @@ fn expectSteps(db: *Db) !void {
     // relatorio so das marcadas: uma tabela por tabela com marcas (a other nao tem)
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
-    const items = try reportItems(arena.allocator(), names, &two, &kept);
+    const items = try reportItems(arena.allocator(), db, &two, &kept);
     try t.expectEqual(2, items.len);
     try t.expectEqualStrings("points", items[0].sheet);
     try t.expectEqualStrings("seen", items[1].sheet);
@@ -1433,7 +1442,7 @@ test "item 19 f/g: Advanced Search report to Excel read back: the table's titles
     defer res.deinit();
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
-    const items = try reportItems(arena.allocator(), db.table_names, &res, null);
+    const items = try reportItems(arena.allocator(), &db, &res, null);
     try t.expectEqual(1, try exporter.bundle(&db, t.io, .xlsx, items, out, &p, 0));
     const sheet = try @import("xlsx.zig").readPart(t.allocator, t.io, out, "xl/worksheets/sheet1.xml");
     defer t.allocator.free(sheet);
@@ -1484,7 +1493,7 @@ test "a table column named Termo stays as it is in the grid, the copy and the re
     try t.expectEqualStrings("TERMO\tTermo (2)\r\nbomba 1\ta\r\nx\tbomba 1", copied);
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
-    const items = try reportItems(arena.allocator(), db.table_names, &res, null);
+    const items = try reportItems(arena.allocator(), &db, &res, null);
     try t.expectEqual(1, try exporter.bundle(&db, t.io, .duckdb, items, out, &p, 0));
 }
 
@@ -1506,7 +1515,7 @@ test "item 19 d: term search report: one table per table with rows found, its ow
     defer res.deinit();
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
-    const items = try reportItems(arena.allocator(), db.table_names, &res, null);
+    const items = try reportItems(arena.allocator(), &db, &res, null);
     // so as 3 tabelas com acerto (other, points, seen), com o nome delas; sem Resultado Filtro
     try t.expectEqual(3, items.len);
     for (items, [_][]const u8{ "other", "points", "seen" }) |item, name| try t.expectEqualStrings(name, item.sheet);

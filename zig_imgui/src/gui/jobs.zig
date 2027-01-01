@@ -39,7 +39,7 @@ pub fn start(app: *App, kind: worker.Kind) void {
             if (access_file) {
                 // a ultima pasta possivel do convertido e a subpasta ao lado do original: as sobras dela saem aqui
                 var bb: [1100]u8 = undefined;
-                const beside = std.fmt.bufPrint(&bb, "{s}{s}" ++ access.temp_subdir, .{ std.fs.path.dirname(zstr(&app.path)) orelse ".", std.fs.path.sep_str }) catch "";
+                const beside = access.besideDir(&bb, zstr(&app.path)) catch "";
                 logStale(access.cleanupStale(app.io, beside));
                 // vazia, some; nao existir ou ainda ter arquivos (outra sessao aberta) e o normal
                 std.Io.Dir.cwd().deleteDir(app.io, beside) catch |e| switch (e) {
@@ -180,8 +180,9 @@ pub fn apply(app: *App, result: worker.Out) void {
                 app.updateTitle();
                 // o SQLite convertido existe mesmo se a contagem foi cancelada: a UI fica com ele
                 if (out.converted.len > 0) app.converted = .{ .tmp = out.converted, .source = app.slot.req.path };
-                // a coluna Linhas vem depois, pelo trabalho .counts (update o dispara quando nada mais foi pedido)
-                app.counts_due = app.db.isOpen() and out.err == null;
+                // a coluna Linhas vem depois, pelo trabalho .counts (update o dispara quando nada mais foi pedido), tambem com a
+                // 1a tabela da lista sem abrir (a view sobre tabela apagada): as outras ficavam sem a contagem
+                app.counts_due = app.db.isOpen();
                 if (app.db.isOpen() and out.err == null) {
                     app.setLoadedStatus(true);
                     app.rememberDir(zstr(&app.slot.req.path));

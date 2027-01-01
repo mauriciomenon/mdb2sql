@@ -375,7 +375,7 @@ pub fn badFileChar(ch: u8) bool {
 
 pub fn fileName(buf: []u8, base: []const u8, ext: []const u8) []const u8 {
     var w: Io.Writer = .fixed(buf);
-    for (base[0..@min(base.len, 150)]) |ch| w.writeByte(if (badFileChar(ch)) '_' else ch) catch break;
+    for (@import("gridtools.zig").cutUtf8(base, 150)) |ch| w.writeByte(if (badFileChar(ch)) '_' else ch) catch break;
     w.writeAll(ext) catch {};
     return w.buffered();
 }
@@ -493,6 +493,12 @@ test "default folder of the save dialog" {
     try t.expectEqualStrings("C:\\DB4.xlsx", suggest(&b, "C:\\", "DB4.xlsx"));
     try t.expectEqualStrings("DB4.xlsx", suggest(&b, "", "DB4.xlsx"));
     try t.expectEqualStrings("a_b_c.csv", fileName(&b, "a/b:c", ".csv"));
+    // cortado numa letra inteira: com meia letra a caixa de salvar abria sem nome
+    var long: [201]u8 = undefined;
+    long[0] = 'a';
+    for (0..100) |i| long[1 + 2 * i ..][0..2].* = "ç".*;
+    const cut = fileName(&b, &long, ".csv");
+    try t.expect(cut.len == 149 + ".csv".len and std.unicode.utf8ValidateSlice(cut));
 }
 
 test "1.5.1: File > Open starts in the folder of the preferences; without it (or gone), in Downloads; else in home" {

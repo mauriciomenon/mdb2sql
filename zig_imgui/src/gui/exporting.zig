@@ -226,7 +226,7 @@ pub fn folderFiles(app: *App, a: std.mem.Allocator, kind: ExportKind, term_marks
     if (kind == .all_csv) return app.db.table_names;
     if (kind != .terms_csv) return &.{};
     const res = if (app.terms_res) |*x| x else return &.{};
-    const items = try dbm.terms.reportItems(a, app.db.table_names, res, term_marks);
+    const items = try dbm.terms.reportItems(a, &app.db, res, term_marks);
     const names = try a.alloc([]const u8, items.len);
     for (names, items) |*n, item| n.* = item.sheet;
     return names;
@@ -335,7 +335,7 @@ fn choiceBody(text: []const u8, labels: []const [*:0]const u8, names: []const []
 }
 
 // Salvar ou o relatorio em SQLite achou inteiros que nao cabem em 64 bits (dono 28/12) e nada foi gravado: "Gravar o
-// maior valor" (o padrao) / "Gravar como texto" recomecam a gravacao (update); Cancelar, Esc e o X a cancelam, como erro
+// maior valor" (o padrao) / "Gravar como texto" recomecam a gravacao (update); Cancelar, Esc e o X a cancelam
 pub fn drawWide(app: *App) void {
     var tb: [96]u8 = undefined;
     const title = idLabel(&tb, "wide_title", "wide");
@@ -359,7 +359,7 @@ pub fn drawWide(app: *App) void {
     } else {
         app.saving = false;
         app.exit_save = false; // nao salvou: o programa fica aberto
-        app.status.set(true, "export_canceled", .{std.fs.path.basename(app.slot.req.destPath())});
+        app.fail(&app.status, error.Canceled); // o aviso de toda exportacao cancelada
     }
     app.ask_wide = null;
     ig.igCloseCurrentPopup();

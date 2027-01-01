@@ -58,6 +58,10 @@ test "Rows: 50, 100, 500, 1000 and Fit to window; the saved choice read as Go sa
     try std.testing.expectEqual(1, fitRows(-5, 27));
 }
 
+// bytes do SQL da caixa, do resultado e do pedido
+// shortcut: a longer text does not fit the box (ImGui leaves the paste out); the 8 KiB of before were too few for a pasted query
+pub const sql_max = 64 * 1024;
+
 pub const PathError = error{UnsupportedExtension};
 
 pub const SourceKind = enum { duckdb, sqlite, access };

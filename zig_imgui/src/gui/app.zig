@@ -207,11 +207,11 @@ pub const App = struct {
     want_terms_page: ?usize = null, // outra tabela escolhida na lista
     want_terms_copy: bool = false, // Copiar as linhas encontradas desta tabela
 
-    sql: [8192:0]u8 = @splat(0),
+    sql: [query.sql_max:0]u8 = @splat(0),
     focus_sql: bool = false, // um modelo entrou na caixa do SQL: ela fica com o foco
     open_templates: bool = false, // Exibir > Modelos... e o --capture: abre o menu do Modelos...
     result: ?dbm.Grid = null,
-    result_sql: [8192:0]u8 = @splat(0), // SQL que gerou `result` (a exportacao roda de novo, sem limite)
+    result_sql: [query.sql_max:0]u8 = @splat(0), // SQL que gerou `result` (a exportacao roda de novo, sem limite)
     sql_msg: Msg = .{ .sql = true },
     tab: Tab = .data,
     data_sel: GridSel = .{},

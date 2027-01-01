@@ -45,9 +45,9 @@ pub fn localizeSchema(g: *dbm.Grid) void {
     };
 }
 
-// "1 coluna oculta", "3 colunas ocultas" ou vazio
+// "1 coluna oculta", "3 colunas ocultas" ou vazio; as que passam de max_grid_cols tambem nao estao na tela
 pub fn hiddenText(buf: []u8, sel: *const GridSel, n_cols: usize) []const u8 {
-    const n = sel.hiddenCount(n_cols);
+    const n = sel.hiddenCount(n_cols) + (n_cols -| max_grid_cols);
     if (n == 0) return "";
     return i18n.fmtCount(buf, "hidden_cols", n, .{n});
 }
@@ -91,13 +91,13 @@ pub const GridSel = struct {
     }
 };
 
-// shortcut: ImGui tables hold at most 512 columns, wider results are cut at 512
-const max_grid_cols = 512;
+// shortcut: an ImGui table takes fewer than 512 columns (its assert stops the program at 512), the row number and the mark
+// boxes are two of them; the others stay out of the grid and count as hidden
+const max_grid_cols = 511 - 2;
 
-// Colunas do banco que a grade desenha: as do ImGui sao a do numero da linha, a das caixas de marcar (marked) e estas
-pub fn gridColumns(g: *const dbm.Grid, marked: bool) usize {
-    const off = @as(usize, 1) + @intFromBool(marked); // usize antes da soma: `1 + u1` estoura (1 bit)
-    return @min(g.columns.len, max_grid_cols - off);
+// Colunas do banco que a grade desenha, depois da do numero da linha e da das caixas de marcar
+pub fn gridColumns(g: *const dbm.Grid) usize {
+    return @min(g.columns.len, max_grid_cols);
 }
 
 // dono 09/12: a barra horizontal da grade ocupa 5 px (aparecendo ou nao), como nas outras 3
@@ -175,7 +175,7 @@ pub fn copySelection(g: *const dbm.Grid, sel: *const GridSel, whole_row: bool, h
 pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSel, rows: ?[]const usize, mode: GridMode, prefs: *settings.Settings, owner: []const u8, bottom: f32, mark: ?Marking, first: usize) ?Sort {
     // colunas do ImGui = a do numero da linha (`first`: o da 1a linha) + a das caixas + as do banco
     const off = @as(usize, 1) + @intFromBool(mark != null); // usize antes da soma: `1 + u1` estoura (1 bit)
-    const n_cols = gridColumns(g, mark != null);
+    const n_cols = gridColumns(g);
     if (n_cols == 0) return null;
     var flags: c_int = ig.ImGuiTableFlags_Borders | ig.ImGuiTableFlags_RowBg | ig.ImGuiTableFlags_Resizable |
         ig.ImGuiTableFlags_ScrollX | ig.ImGuiTableFlags_ScrollY | ig.ImGuiTableFlags_SizingFixedFit | ig.ImGuiTableFlags_Hideable;

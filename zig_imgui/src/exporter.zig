@@ -200,10 +200,11 @@ fn copyToSqlite(db: *Db, gpa: std.mem.Allocator, item: Select, schema_table: ?[]
     defer gpa.free(names);
     const types = try gpa.alloc([]const u8, cols.rows.len);
     defer gpa.free(types);
-    for (cols.rows, names, types) |r, *n, *ty| {
+    for (cols.rows, names, types, 0..) |r, *n, *ty, i| {
         n.* = r[0] orelse "";
         const raw = r[1] orelse "";
-        ty.* = if (declared) raw else query.sqliteType(raw);
+        // a coluna com valores que nao combinam com o tipo declarado vem como texto (Db.fitStored)
+        ty.* = if (!declared) query.sqliteType(raw) else if (db.readsAsText(schema_table.?, i)) "TEXT" else raw;
         if (declared or !isWideInteger(raw)) continue;
         ty.* = "INTEGER"; // em DECIMAL(38,0) o SQLite arredondava acima de 2^53
         const values = try std.fmt.parseInt(u64, beyond.?.rows[0][at] orelse "0", 10);

@@ -474,7 +474,7 @@ fn countLine(app: *const App, buf: []u8, hit: dbm.terms.Table, name: []const u8)
     const rows = if (app.loadingTable(true)) |table| i18n.fmt(&rlb, "busy_loading", .{table}) else i18n.fmtCount(&rlb, "rows_showing", listed, .{ name, shown, listed });
     var mb: [64]u8 = undefined;
     const marks = if (marked > 0 and !loading) i18n.fmtCount(&mb, "marked_count", marked, .{marked}) else "";
-    return std.fmt.bufPrint(buf, "{s}{s}", .{ rows, marks }) catch "";
+    return std.fmt.bufPrint(buf, "{s}{s}", .{ rows, marks }) catch marks;
 }
 
 // Ajustar a janela (1.5.4): as linhas que cabem na grade da tabela achada (ou na moldura vazia), `h` px de altura com a

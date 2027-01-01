@@ -78,7 +78,7 @@ pub fn drawData(app: *App) void {
     _ = sameLineIfFits(selector_w, -1);
     app.scopeSelector();
     // Exibir > Colunas com a lista de Todas as tabelas no lugar da grade: o dialogo da tabela aberta, na hora (revisao 15/12)
-    if (global) if (app.data) |*g| grid.columnsDialog(g, grid.gridColumns(g, g.keys.len == g.rows.len), &app.data_sel, name);
+    if (global) if (app.data) |*g| grid.columnsDialog(g, grid.gridColumns(g), &app.data_sel, name);
     if (global) return app.drawGlobal();
     // Linhas: 50 / 100 / 500 / 1000 primeiras linhas (da busca e dos filtros, na ordem da grade) ou Ajustar a janela (as
     // que cabem inteiras na grade, dono 15/12); o rotulo e a lista descem juntos se nao couberem

@@ -145,7 +145,7 @@ pub const Req = struct {
     sort_desc: bool = false,
     limit: u32 = query.default_limit, // open, select, reload, sql, terms: linhas carregadas (Linhas, ou as que cabem na grade) = tamanho da pagina
     offset: u64 = 0, // reload: primeira linha da pagina, sem contar as marcadas (que vem no topo de toda pagina)
-    sql: [8192:0]u8 = @splat(0), // sql, export do resultado
+    sql: [query.sql_max:0]u8 = @splat(0), // sql, export do resultado
     export_kind: ExportKind = .db_duckdb,
     wide_choice: ?exporter.WideChoice = null, // export .sqlite: a resposta da pergunta dos inteiros que nao cabem em 64 bits
     dest: [@import("settings.zig").path_max]u8 = undefined, // export: arquivo de destino (UTF-8)
@@ -216,11 +216,32 @@ pub const Env = struct {
 // Executa o pedido (bloqueia). Erro fica em out.err; o texto de error.DuckDb em db.lastError()
 pub fn run(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *exporter.Progress) Out {
     var out: Out = .{ .kind = req.kind };
-    exec(db, gpa, env, req, progress, &out) catch |e| {
+    execFit(db, gpa, env, req, progress, &out) catch |e| {
         // consulta interrompida pelo Cancelar: mostra "Canceled", nao o erro cru do DuckDB
         out.err = if (progress.cancel.load(.monotonic) and (e == error.DuckDb or e == error.Failed)) error.Canceled else e;
     };
     return out;
+}
+
+// O pedido e, se um valor guardado nao combina com o tipo da coluna, ele de novo depois de o arquivo passar a ler essas colunas
+// como texto (Db.fitStored). A abertura trata disso na 1a tabela (loadFirst): de novo, ela soltaria o arquivo
+fn execFit(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *exporter.Progress, out: *Out) !void {
+    exec(db, gpa, env, req, progress, out) catch |e| {
+        if (e != error.DuckDb or req.kind == .open or progress.cancel.load(.monotonic) or !try db.fitStored(&progress.cancel)) return e;
+        out.deinit(gpa);
+        return exec(db, gpa, env, req, progress, out);
+    };
+}
+
+fn loadFirst(db: *dbm.Db, gpa: Allocator, index: usize, req: *const Req, progress: *exporter.Progress, out: *Out) !void {
+    const search = std.mem.sliceTo(&req.search, 0); // F5: a pesquisa que valia
+    loadTable(db, index, search, req.limit, &.{}, out) catch |e| {
+        if (e != error.DuckDb or progress.cancel.load(.monotonic) or !try db.fitStored(&progress.cancel)) return e;
+        const source = out.source;
+        out.deinit(gpa);
+        out.source = source;
+        return loadTable(db, index, search, req.limit, &.{}, out);
+    };
 }
 
 // A abertura cancelada no fim: fecha o arquivo e apaga o SQLite convertido do Access (antes a tela o guardava sem
@@ -280,7 +301,7 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
             for (names, 0..) |n, i| {
                 if (std.ascii.eqlIgnoreCase(n, req.table_name)) index = i;
             }
-            try loadTable(db, index, std.mem.sliceTo(&req.search, 0), req.limit, &.{}, out); // F5: a pesquisa que valia
+            try loadFirst(db, gpa, index, req, progress, out);
         },
         // !T: Row counts of the table list (the Rows column), a job of its own after the open: 32 tables per query,
         // stopping between blocks (Cancel, another file opening, this one closing: Slot.stopCounts)
@@ -489,7 +510,7 @@ fn exportJob(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *
             const res = req.terms_res orelse return error.TableNotFound;
             var arena: std.heap.ArenaAllocator = .init(gpa);
             defer arena.deinit();
-            const items = try terms.reportItems(arena.allocator(), db.table_names, res, req.term_marks);
+            const items = try terms.reportItems(arena.allocator(), db, res, req.term_marks);
             const files: exporter.BundleFormat = switch (format) {
                 .xlsx => .xlsx,
                 .csv => .csv_dir,
@@ -1627,6 +1648,104 @@ fn searchJob(slot: *Slot, text: []const u8) !Out {
     slot.req = .{ .kind = .terms, .terms_steps = &.{step}, .limit = 100 };
     try slot.start();
     return slot.wait().?;
+}
+
+test "1.5.11: SQLite values that are not of the declared type: the table opens, is searched and exported, the column as text and the others typed" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [3][256]u8 = undefined;
+    const path = dbm.tmpPath(&b[0], &tmp, "misfit.sqlite");
+    {
+        var w = dbm.testDb();
+        defer w.close();
+        try w.start();
+        try w.loadSqlite();
+        var sb: [512]u8 = undefined;
+        try w.exec(try std.fmt.bufPrintSentinel(&sb, "ATTACH '{s}' AS w (TYPE sqlite)", .{path}, 0));
+        for ([_][:0]const u8{
+            "CREATE TABLE a_first (id INTEGER PRIMARY KEY, n INTEGER, d DATE, r REAL, p DECIMAL(10,2), z BLOB, s TEXT)",
+            "INSERT INTO a_first VALUES (1, 1.5, ''2026-12-01'', 0.1, 2.25, x''FF00'', ''one''), (2, ''abc'', ''yesterday'', 0.30000000000000004, 3, NULL, NULL), " ++
+                "(3, 7, NULL, NULL, NULL, NULL, '''')",
+            "CREATE TABLE b_good (n INTEGER, v TEXT)",
+            "INSERT INTO b_good VALUES (10, ''abc''), (20, ''x'')",
+            // so valores que a conversao do DuckDB mudaria sem erro: a fracao, a data com hora
+            "CREATE TABLE d_quiet (n INTEGER, d DATE, t DATETIME, e INTEGER)",
+            "INSERT INTO d_quiet VALUES (1.5, ''2026-12-01 10:30:00'', ''2026-12-01 10:30'', 7), (2, ''2026-12-02'', ''2026-12-02'', '''')",
+            "CREATE VIEW c_view AS SELECT n, s FROM a_first",
+        }) |sql| {
+            var eb: [1024]u8 = undefined;
+            try w.exec(try std.fmt.bufPrintSentinel(&eb, "SELECT * FROM sqlite_query('w', '{s}')", .{sql}, 0));
+        }
+    }
+    var db = dbm.testDb();
+    defer db.close();
+    var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
+    defer slot.deinit();
+    const run1 = struct {
+        fn run1(s: *Slot) !Out {
+            try s.start();
+            return s.wait().?;
+        }
+    }.run1;
+    setZ(&slot.req.path, path);
+    var open = try run1(&slot);
+    defer open.deinit(t.allocator);
+    try t.expectEqual(null, open.err);
+    try t.expectEqual(4, db.table_names.len);
+    try t.expectEqual(query.RowKey.rowid, open.key.?);
+    for (open.schema.?.rows, [_][]const u8{ "BIGINT", "VARCHAR", "VARCHAR", "DOUBLE", "DECIMAL(10,2)", "BLOB", "VARCHAR" }) |r, ty| try t.expectEqualStrings(ty, r[1].?);
+    var quiet = try db.run("SELECT n || '|' || d || '|' || t || '|' || e || '|' || typeof(t) FROM d_quiet ORDER BY ALL", &.{});
+    defer quiet.deinit();
+    try t.expectEqualStrings("1.5|2026-12-01 10:30:00|2026-12-01 10:30:00|7|TIMESTAMP", quiet.rows[0][0].?);
+    try t.expectEqualStrings("2|2026-12-02|2026-12-02 00:00:00||TIMESTAMP", quiet.rows[1][0].?);
+    const want = [_][7]?[]const u8{
+        .{ "1", "1.5", "2026-12-01", "0.1", "2.25", "\\xFF\\x00", "one" }, .{ "2", "abc", "yesterday", "0.30000000000000004", "3.00", null, null },
+        .{ "3", "7", null, null, null, null, "" },
+    };
+    for (open.data.?.rows, want) |r, w| for (r, w) |got, cell| if (cell) |c| try t.expectEqualStrings(c, got.?) else try t.expectEqual(null, got);
+
+    // a outra tabela continua com os tipos dela e a identidade de linha; a view tambem se le
+    for ([_]usize{ 1, 2 }, [_][]const u8{ "BIGINT", "VARCHAR" }, [_]query.RowKey{ .rowid, .hash }) |table, ty, key| {
+        slot.req = .{ .kind = .select, .table = table };
+        var out = try run1(&slot);
+        defer out.deinit(t.allocator);
+        try t.expectEqual(null, out.err);
+        try t.expectEqualStrings(ty, out.schema.?.rows[0][1].?);
+        try t.expectEqual(key, out.key.?);
+    }
+    // a busca em todas as tabelas e a Pesquisa Avancada, que paravam nesta tabela
+    slot.req = .{ .kind = .search_all };
+    setZ(&slot.req.search, "abc");
+    var all = try run1(&slot);
+    defer all.deinit(t.allocator);
+    try t.expectEqual(3, all.hits.len);
+    const step = try terms.Step.init(t.allocator, "abc\n0.1", .whole, .{});
+    defer step.deinit(t.allocator);
+    slot.req = .{ .kind = .terms, .terms_steps = &.{step} };
+    var found = try run1(&slot);
+    defer found.deinit(t.allocator);
+    try t.expectEqual(null, found.err);
+    try t.expectEqual(4, found.terms.?.rows);
+
+    // gravada em SQLite: a coluna vai como texto, as outras com o tipo declarado, e nenhum valor muda
+    slot.req = .{ .kind = .export_, .export_kind = .db_sqlite };
+    slot.req.setDest(dbm.tmpPath(&b[1], &tmp, "copy.sqlite"));
+    var saved = try run1(&slot);
+    defer saved.deinit(t.allocator);
+    try t.expectEqual(null, saved.err);
+    var back = dbm.testDb();
+    defer back.close();
+    try back.openReadOnly(slot.req.destPath());
+    var g = try back.run("SELECT * FROM sqlite_query('src', 'SELECT n || ''|'' || typeof(p) || ''|'' || (r = 0.30000000000000004) || ''|'' || d FROM a_first WHERE id = 2')", &.{});
+    defer g.deinit();
+    try t.expectEqualStrings("abc|integer|1|yesterday", g.rows[0][0].?);
+
+    // um erro do proprio SQL nao muda nada: o texto dele fica
+    slot.req = .{ .kind = .sql };
+    setZ(&slot.req.sql, "SELECT CAST('x' AS DATE)");
+    var bad = try run1(&slot);
+    defer bad.deinit(t.allocator);
+    try t.expect(bad.err.? == error.DuckDb and std.mem.indexOf(u8, db.lastError(), "\"x\"") != null);
 }
 
 test "term search jobs (item 32): result with the first table's grid, another table's page, copy and report" {

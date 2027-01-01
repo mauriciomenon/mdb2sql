@@ -324,7 +324,7 @@ pub fn drawCancelOpen(app: *App) void {
     textSlice(i18n.fmt(&qb, "cancel_open_ask", .{std.fs.path.basename(zstr(&app.slot.req.path))}));
     ig.igPopTextWrapPos();
     const answer = yesNoButtons();
-    const step = dbm.screen.openAskStep(asking, answer.yes, answer.no or esc);
+    const step = dbm.screen.openAskStep(asking, answer.yes, answer.no or esc or !open); // o X = Nao
     if (step.cancel) app.slot.cancel();
     if (step.asking) return;
     app.ask_cancel_open = false;
