@@ -604,7 +604,6 @@ class TermsTab:
         if self.manager is None or not steps or self._job is not None or self._opening is not None:
             return
         only, tables = self._terms_scope if reuse_scope and getattr(self, "_terms_scope", None) else self._scope_tables()
-        self._terms_scope = (only, list(tables))
         if not keep_marks:
             self._reset_term_marks()
         self._clear_terms(keep_steps=True)
@@ -626,7 +625,7 @@ class TermsTab:
             else:
                 res = search_steps(manager, steps, tables, progress(report), cancel)
             kept = surviving_marks(manager, res, marks_snapshot, cancel) if marks_snapshot else {}
-            return {**res, "only": only, "_ui_steps": steps, "_clear_input": clear_input_on_done, "_kept_marks": kept}
+            return {**res, "only": only, "_scope": (only, tables), "_ui_steps": steps, "_clear_input": clear_input_on_done, "_kept_marks": kept}
 
         names = self.table_names()
         self._start_job(tr("terms.run"), line(1, len(tables), tables[0]), work,
@@ -704,7 +703,7 @@ class TermsTab:
         self.terms_marks = data.pop("_kept_marks", {})
         if not any(self.terms_marks.values()) and self.terms_only_marked_box.isChecked():
             self._check_terms_only_marked(False)
-        self.terms_steps = steps
+        self.terms_steps, self._terms_scope = steps, data.pop("_scope", None)  # cancelada, o escopo das etapas de antes fica
         self.terms_result = data
         if clear_input:
             self._synced_step_text = ""

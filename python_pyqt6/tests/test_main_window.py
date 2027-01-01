@@ -869,6 +869,17 @@ def test_cancelled_step_edit_does_not_duplicate_the_step(window: MainWindow, mon
     assert window.terms_edit.toPlainText() == "Ana"
 
 
+def test_cancelled_new_search_keeps_the_scope_of_the_steps(window: MainWindow, monkeypatch) -> None:
+    # Nova pesquisa em outro escopo e Cancelar (done nunca chega): o No resultado seguinte pesquisava nas tabelas erradas
+    window.terms_steps = [{"text": "Ana", "terms": ["Ana"], "contains": False}]
+    window._terms_scope = ("people", ["people"])
+    monkeypatch.setattr(window, "_start_job", lambda *_args, **_kwargs: None)
+    window.terms_scope_actions["all"].setChecked(True)
+    window.terms_edit.setPlainText("9.5")
+    window.run_terms()
+    assert window._terms_scope == ("people", ["people"])
+
+
 def test_terms_this_table_without_a_table_does_not_search(qtbot, window: MainWindow, monkeypatch) -> None:
     # revisao 1.4.1: "Tabela atual" sem tabela aberta nao pesquisa por nenhum caminho (botao, Ctrl+Enter, Enter na
     # caixa, chamada direta); o Enter da caixa chama run_terms sem passar pelo botao desligado
