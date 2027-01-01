@@ -243,7 +243,7 @@ as `Loading <table>` in the line under the grid.
   what does not apply is disabled: **Current table** >
   CSV / Excel / SQLite / DuckDB (the Data table; with a search or value filter it asks first `Export the whole table or only the <n>
   rows found?`: **Whole table** (the default, also Enter), **Only the <n> rows found** or **Cancel** (also Esc and the
-  X), at the right; in a narrow window Cancel goes to the line below, nothing is cut), **Marked rows** > CSV / Excel /
+  X), at the right; in a narrow window Cancel goes to the line below, nothing is cut; the rows go sorted as the grid), **Marked rows** > CSV / Excel /
   SQLite / DuckDB, **Current table schema** > CSV / Excel, **Database schema** > CSV / Excel
   (table, column, type, nullable; `<database>_schema`), **All tables to CSV (one file per table)...** (a native folder
   picker; when some files already exist, one question of the program, titled Export: `<n> files already exist in this
