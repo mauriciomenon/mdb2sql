@@ -56,6 +56,7 @@ Fixes:
   other versions.
 - Go, Rust, Zig and C++: Cancel in the last moments of an export did not stop it. Now the old file stays. In Rust, Cancel also
   stops the query that an export is running.
+- Go, Rust and Zig: without the Access driver, a picture of more than 1 MB in an Access file stopped the whole conversion.
 - Rust and Zig: a row marked while another table was loading put the mark in the other table.
 - Go: in a view with binary or list columns, the marked rows could bring others along when they were exported.
 - Rust:
@@ -74,6 +75,16 @@ Fixes:
   - The Advanced Search did not find a term pasted with a non-breaking space at its ends.
   - A text cut to fit a cell of Excel is a warning in the status bar, not an error.
   - Linux: each user has a temporary folder of their own for the converted Access files.
+  - Opening a table with 510 columns or more closed the program. Now the grid shows the first 509 and says how many are hidden;
+    the exports write all of them.
+  - In a SQLite file, a table with a value that is not of the type of its column (an empty text or 1.5 in an INTEGER, a free
+    text in a DATE) did not open. Now that column opens as text, with the value of the file.
+  - Exporting the marked rows could close the program when another table, with more columns, had been sorted before.
+  - Cancel while the first table of a file loads goes back to the file that was open, and Cancel no longer waits for mdbtools.
+  - A file whose first view cannot be read opens on the next table, and the rows of the others are counted.
+  - The question of the export said more rows than it writes when there were marked rows.
+  - The SQL box takes up to 64 KB (it was 8 KB).
+  - The single-file program extracts its files again when one of them is missing, for example taken by an antivirus.
 - C++:
   - A DuckDB table with a date or time of "infinity" closed the program. Now it shows "infinity", and the years before Christ
     show as DuckDB writes them.
