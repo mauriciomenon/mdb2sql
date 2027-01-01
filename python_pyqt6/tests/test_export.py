@@ -303,14 +303,16 @@ def test_export_result_xlsx_keeps_text_that_looks_like_formula(tmp_path: Path) -
         )
     with DBManager(str(db_file)) as manager:
         export_result(manager, "SELECT * FROM t", "t", tmp_path / "t.xlsx", _noop)
-        export_result(manager, "SELECT bin FROM t", "t", tmp_path / "t.csv", _noop)
+        export_result(manager, "SELECT bin, true AS ok FROM t", "t", tmp_path / "t.csv", _noop)
+        # a data com fuso: o duckdb so a entrega com o pytz, e a tabela nao abria
+        assert manager.fetch_rows("SELECT TIMESTAMPTZ '2026-12-31 12:00:00+00' AS t")[0]["t"].timestamp() == 1798718400
     sheet = openpyxl.load_workbook(tmp_path / "t.xlsx")["t"]
     assert [c.value for c in sheet[2]][:2] == ["=1+1", "http://x"]
     assert sheet["A2"].data_type == "s"
     assert str(sheet["C2"].value) == "2026-07-14 01:02:03"
     # binario em hex e data que o Excel nao representa como texto, em vez de erro ou numero negativo
     assert [c.value for c in sheet[2]][3:] == ["0001", "1800-01-02 03:04:05", 1.5]
-    assert (tmp_path / "t.csv").read_text(encoding="utf-8-sig").splitlines() == ["bin", "0001"]
+    assert (tmp_path / "t.csv").read_text(encoding="utf-8-sig").splitlines() == ["bin,ok", "0001,true"]
     # BRIEF 19 c: o numero e celula numerica, a data e data (nada vira texto)
     assert sheet["F2"].data_type == "n" and sheet["C2"].is_date
 

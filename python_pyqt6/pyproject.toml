@@ -21,6 +21,8 @@ dependencies = [
     "pyodbc==5.5.0",
     # .xlsx em modo streaming (constant_memory), uma aba por tabela
     "xlsxwriter==3.3.1",
+    # o DuckDB so entrega TIMESTAMPTZ com ele: sem o pytz, a tabela com essa coluna nao abria
+    "pytz==2026.6",
 ]
 
 [project.optional-dependencies]

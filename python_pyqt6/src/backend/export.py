@@ -24,7 +24,7 @@ import xlsxwriter
 from backend.access import quote
 from backend.db_manager import INT64_MAX, INT64_MIN, DBManager, sql_string, unique_names
 from shared.i18n import num, tr
-from shared.tsv import bytes_text
+from shared.tsv import bytes_text, value_text
 
 Progress = Callable[[int, int, str], None]
 Sheet = tuple[str, str, Sequence[Any]]  # (nome da aba, da tabela ou do arquivo; consulta; parametros)
@@ -588,7 +588,7 @@ def export_result(
                 writer.writerow(header)
                 for rows in counted():
                     _check(cancel)
-                    writer.writerows([[bytes_text(v) if isinstance(v, bytes) else v for v in r] for r in rows])
+                    writer.writerows([[value_text(v) if isinstance(v, (bytes, bool)) else v for v in r] for r in rows])
         else:
             book = _workbook(temp)
             try:
