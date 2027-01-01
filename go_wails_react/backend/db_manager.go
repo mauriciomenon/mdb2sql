@@ -331,7 +331,7 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, []string, map[string]
 // sqliteField is one column of a table or view of the attached SQLite file
 type sqliteField struct {
 	table, col, declared, null string // null: YES or NO
-	hasRowID                         bool
+	hasRowID                   bool
 }
 
 // sqliteColumns reads every column of the tables and views of the attached SQLite file in one query, without skip
