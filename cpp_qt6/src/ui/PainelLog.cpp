@@ -15,6 +15,8 @@
 #include <QTime>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace mdb2sql {
 
     namespace {
@@ -41,6 +43,13 @@ namespace mdb2sql {
         botaoCopiar_->setObjectName(QStringLiteral("botaoCopiarLog"));
         botaoLimpar_ = comTexto(new QPushButton, "terms.clear");
         botaoLimpar_->setObjectName(QStringLiteral("botaoLimparLog"));
+        traduzir(this, [this] { // the two as wide as the longer one
+            botaoCopiar_->ensurePolished();
+            botaoLimpar_->ensurePolished();
+            const int largura = std::max(botaoCopiar_->sizeHint().width(), botaoLimpar_->sizeHint().width());
+            botaoCopiar_->setMinimumWidth(largura);
+            botaoLimpar_->setMinimumWidth(largura);
+        });
         cabecalho->addWidget(seta);
         cabecalho->addWidget(titulo);
         cabecalho->addStretch(1);

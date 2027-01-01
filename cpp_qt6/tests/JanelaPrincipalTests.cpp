@@ -894,6 +894,8 @@ private slots:
         btnLog->click();
         QApplication::processEvents();
         QVERIFY(painelLog->isVisible());
+        QCOMPARE(painelLog->findChild<QPushButton*>(QStringLiteral("botaoLimparLog"))->width(),
+                 painelLog->findChild<QPushButton*>(QStringLiteral("botaoCopiarLog"))->width());
         QVERIFY(acaoLog->isChecked());
         acaoLog->trigger();
         QApplication::processEvents();
