@@ -1138,6 +1138,16 @@ private slots:
         executar(QStringLiteral("SELECT 1"));
         QTRY_COMPARE(status->property("alerta").toString(), QString());
         QCOMPARE(status->text(), aberto);
+
+        // The same when the Log was closed at the error and opened before the SQL that works.
+        cena.achar<QToolButton>("botaoLogStatus")->click();
+        executar(QStringLiteral("SELECT nada FROM zeta"));
+        QTRY_COMPARE(status->property("alerta").toString(), QStringLiteral("erro"));
+        cena.achar<QToolButton>("botaoLogStatus")->click();
+        QCOMPARE(status->property("alerta").toString(), QStringLiteral("erro"));
+        executar(QStringLiteral("SELECT 1"));
+        QTRY_COMPARE(status->property("alerta").toString(), QString());
+        QCOMPARE(status->text(), aberto);
     }
 
     // A long query in DuckDB does not hold the table opened after it.

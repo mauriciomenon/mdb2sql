@@ -459,7 +459,7 @@ namespace mdb2sql {
         };
         const ResultadoPesquisaTermos res = mdb2sql::pesquisarEtapasTermos(*motor_, etapas, tabela, cancelCheck);
         if (!res.cancelado && !cancelCheck()) {
-            emit achadasLidas(geracaoBanco, res.tabelas.isEmpty() ? PaginaDados{} : res.tabelas.constFirst().pagina,
+            emit achadasLidas(geracaoBanco, geracaoTermos, res.tabelas.isEmpty() ? PaginaDados{} : res.tabelas.constFirst().pagina,
                               res.avisos.join(QLatin1Char('\n')));
         }
     }
@@ -862,11 +862,13 @@ namespace mdb2sql {
                         emit termosPesquisados(resultado, ms);
                     }
                 });
-        connect(worker_, &WorkerBanco::achadasLidas, this, [this](quint64 genBanco, const PaginaDados& pagina, const QString& erro) {
-            if (genBanco == geracaoBanco_.load(std::memory_order_acquire)) {
-                emit achadasLidas(pagina, erro);
-            }
-        });
+        connect(worker_, &WorkerBanco::achadasLidas, this,
+                [this](quint64 genBanco, quint64 genTermos, const PaginaDados& pagina, const QString& erro) {
+                    if (genBanco == geracaoBanco_.load(std::memory_order_acquire) &&
+                        genTermos == geracaoTermos_.load(std::memory_order_acquire)) {
+                        emit achadasLidas(pagina, erro);
+                    }
+                });
         connect(worker_, &WorkerBanco::tabelasAchadas, this,
                 [this](quint64 genBanco, quint64 genBusca, const QList<EntradaCatalogo>& tabelas) {
                     if (genBanco == geracaoBanco_.load(std::memory_order_acquire) &&

@@ -59,9 +59,9 @@ Details: [README-BUILD.txt](README-BUILD.txt) and the README-BUILD.txt of each f
 
 ## Safety
 
-All five open the source database read-only (an Access file is read into a separate SQLite file), accept only
-database file extensions, validate table names against the list read from the database and pass search values as
-bound parameters.
+All five open the source database read-only (an Access file is read into a separate SQLite file), validate table names
+against the list read from the database and pass search values as bound parameters. Python, Go, Rust and Zig open only
+files with a database extension; the C++ version also recognizes a SQLite or DuckDB file by its content.
 
 ## License
 
