@@ -1,6 +1,6 @@
 # Changelog - mdb2sql (Rust + Tauri + Svelte)
 
-## 1.5.11 (2026-12-31)
+## 1.5.11 (2027-01-01)
 
 Same release for the five versions: python_pyqt6, go_wails_react, rust_tauri_svelte, zig_imgui and cpp_qt6. From now on the
 C++ version has the same number as the others (the last one was 0.3.4).
@@ -28,6 +28,11 @@ Changes:
 
 - A table without rows shows the same line under the grid and the same sentence in it in the five versions.
 - Python, C++ and Zig: the status bar says what was copied, as in Go and Rust.
+- Export of the current table: the rows go in the order of the grid, in the five versions (Python, Go and Rust wrote them in the
+  order of the table).
+- Python, Go, Rust and Zig now have what only C++ had: the Clear button of the Log, the time of each query of the SQL tab in the
+  Log, the primary key in the Schema tab, and the "Unmark all" button beside "Only marked" in the Advanced Search.
+- Rust: the end of an export to Excel no longer says in how many sheets.
 - Go: the end of an export says how many rows or tables were written.
 - C++: the Advanced Search shows the rows in the order of the pasted terms and as many as Rows says, Copy Data takes every row
   found (it stopped at 5,000 per table), and "Only marked" is of the table on the screen.
@@ -41,14 +46,46 @@ Fixes:
 - Linux: a converted Access file can be read only by the user who opened it (Python, Rust, Zig and C++; Go already did this).
 - C++: a converted Access file left in the temporary folder by a crash is removed the next time an Access file opens.
 - Rust: in the Data tab, marking a row that moved to the top also showed a mark in the row that took its place.
-- Rust: an SQL result with repeated column names showed the values of the last one in all of them; now they are a, a_2, a_3.
+- Rust: an SQL result with repeated column names showed the values of the last one in all of them. Now each one has its own,
+  as a, a_2 and a_3 on the grid and in SQLite and DuckDB files. CSV and Excel keep the names of the SQL.
 - Python, Go and Zig: in a SQLite file, a table WITHOUT ROWID (every FTS5 index has two) did not open. In Go the Advanced
   Search in all tables failed too.
-- Zig: a SQL result with repeated column names shows them as a, a_2, a_3, as the other versions.
-- Go: Cancel in the last moments of an export did not stop it. Now the old file stays.
+- Zig: a SQL result with repeated column names shows them as a, a_2, a_3, on the grid and in SQLite and DuckDB files, as the
+  other versions.
+- Go, Rust, Zig and C++: Cancel in the last moments of an export did not stop it. Now the old file stays. In Rust, Cancel also
+  stops the query that an export is running.
+- Rust and Zig: a row marked while another table was loading put the mark in the other table.
+- Go: in a view with binary or list columns, the marked rows could bring others along when they were exported.
+- Rust:
+  - The Advanced Search report lost rows of a view that reads another table of the report.
+  - A fraction in an INTEGER column of a SQLite file was rounded. Now the table opens as text, with the value of the file.
+  - The pages of a sorted view could repeat or skip rows.
+  - "Filter by this value" did not find the row in a Single (FLOAT) column.
+  - Infinity and NaN showed as empty. Now they show, and go to the files, as inf, -inf and nan.
+  - A SQLite view that cannot be read stopped the export of the SQL result, of the search in all tables and of the database
+    schema.
+  - A table did not open while a long SQL query ran, and closing the file waited for the rows of the Advanced Search.
+  - Linux: a converted Access file saved as SQLite could be read only by the user who saved it.
+- C++:
+  - A DuckDB table with a date or time of "infinity" closed the program. Now it shows "infinity", and the years before Christ
+    show as DuckDB writes them.
+  - A long query in a DuckDB file held everything after it. Another query, another table, closing or leaving now stops it.
+  - The SQL tab in a DuckDB file also takes FROM, VALUES, TABLE, SUMMARIZE, PIVOT, a query in parentheses and lists inside lists.
+  - A SQLite table with a name like "SQLite Config" was missing from the list and from the exports.
+  - In the Advanced Search, a mark on a row of a view could move to another row when a step was added.
+  - In the SQL tab of a SQLite file, a renamed column could show true and false instead of its numbers.
+  - A DuckDB column of durations, lists or enum values was sorted by its text. Now it is sorted by the value.
+  - A click on the title of a column with a quote in its name emptied the grid. An order that fails now goes back to the one
+    before.
+  - One view that cannot be read stopped the export of the database schema. Now the Log says which one was left out.
+  - The tables are in alphabetical order also in the exports and in the searches.
+  - Line breaks of Windows stay whole in Excel, an empty binary value is no longer saved as NULL in SQLite, and Exact leaves out
+    only the spaces around a cell.
 - Go: built with Go 1.26.12, which has the security fixes of the 1.26 line.
 - CSV of one column: an empty value is written as "" (Go, Rust, Zig and C++; Python already did it). Many programs skip a blank
   line, and the row was lost. Go also keeps the line breaks inside a cell as they are.
+- Python: a DuckDB table with a TIMESTAMPTZ column did not open. A new package in the program, pytz, reads it.
+- Python: true and false in a CSV are in lower case, as on the grid and in the other versions.
 - Python, dark theme on Debian and Windows 10: the frame of the check boxes had the color of the background; now it shows.
 
 ## 1.5.10 (2026-12-29)
