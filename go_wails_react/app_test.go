@@ -87,7 +87,8 @@ func TestRunQueryOneAtATime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("CREATE TABLE t (id INTEGER)"); err != nil {
+	const slow = "SELECT sum(a.range * b.range) AS n FROM range(1000000000) a, range(1000) b" // minutes if not stopped
+	if _, err := db.Exec("CREATE TABLE t (id INTEGER); CREATE VIEW v AS " + slow); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -96,7 +97,6 @@ func TestRunQueryOneAtATime(t *testing.T) {
 	if _, err := app.open(dbPath); err != nil {
 		t.Fatal(err)
 	}
-	const slow = "SELECT sum(a.range * b.range) FROM range(1000000000) a, range(1000) b" // minutes if not stopped
 	stopped := func(stop func()) {
 		t.Helper()
 		errc := make(chan error, 1)
@@ -118,6 +118,19 @@ func TestRunQueryOneAtATime(t *testing.T) {
 		}
 	})
 	stopped(app.CancelJob)
+	// the marked rows read again after a step of the Advanced Search stop too
+	time.AfterFunc(300*time.Millisecond, app.CancelJob)
+	if _, err := app.StepRows(nil, "v", []string{"1"}, false, 0, nil); err == nil || !strings.Contains(err.Error(), "cancelled") {
+		t.Errorf("rows of a step: %v, want cancelled", err)
+	}
+	// a job that ends after an export started leaves that export its Cancel
+	_, endCopy := app.startJob(false)
+	export, endExport := app.startJob(true)
+	endCopy()
+	if app.CancelJob(); !app.exporting || export.Err() == nil {
+		t.Errorf("export after the end of another job: exporting %v, cancelled %v", app.exporting, export.Err())
+	}
+	endExport()
 	stopped(func() {
 		if _, err := app.open(dbPath); err != nil {
 			t.Errorf("reopen: %v", err)
@@ -470,8 +483,9 @@ func TestExportWholeDatabase(t *testing.T) {
 		}
 		if format == "xlsx" {
 			book, _ := excelize.OpenFile(out)
-			if sheet, _ := book.GetRows("b"); len(sheet) != 4 || len(book.GetSheetList()) != 2 {
-				t.Errorf("sheets %v, b %v", book.GetSheetList(), sheet)
+			sheet, _ := book.GetRows("b")
+			if a, _ := book.GetRows("a"); len(sheet) != 4 || len(book.GetSheetList()) != 2 || !reflect.DeepEqual(a, [][]string{{"n"}, {"1"}}) {
+				t.Errorf("sheets %v, a %v, b %v", book.GetSheetList(), a, sheet)
 			}
 			book.Close()
 			continue
@@ -482,6 +496,9 @@ func TestExportWholeDatabase(t *testing.T) {
 		}
 		if n, err := back.GetRowCount("b", ""); n != 3 || err != nil {
 			t.Errorf("%s: b has %d rows (%v)", format, n, err)
+		}
+		if n, err := back.GetRowCount("a", "1"); n != 1 || err != nil {
+			t.Errorf("%s: a has %d rows with its value (%v)", format, n, err)
 		}
 		back.Close()
 	}

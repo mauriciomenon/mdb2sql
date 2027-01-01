@@ -549,7 +549,17 @@ func TestMarkedTermRows(t *testing.T) {
 				if f.Close(); len(f.GetSheetList()) != 1 || len(sheet) != 3 || sheet[1][0]+sheet[2][0] != "15" {
 					t.Errorf("sheets %v, pontos %v", f.GetSheetList(), sheet)
 				}
+				continue
 			}
+			back := NewDBManager()
+			if err := back.Connect(out); err != nil {
+				t.Fatal(err)
+			}
+			tables, _ := back.ListTables()
+			if got := fmt.Sprint(tables, queryText(t, back, "SELECT id FROM pontos ORDER BY id")); got != "[pontos] [[1] [5]]" {
+				t.Errorf("duckdb report %s", got)
+			}
+			back.Close()
 		}
 		if source != SourceDuckDB {
 			return
@@ -571,7 +581,7 @@ func TestExportOneTableToADatabase(t *testing.T) {
 		rows, _ := m.QueryTable("pontos", 100, "")
 		marks := []map[string]any{uiValue(t, rows[1]).(map[string]any)}
 		sub := []Filter{{"sub", "U9A"}}
-		script := "SELECT 'x;y'; SELECT 1 AS a, 2 AS a, 3 AS A UNION ALL SELECT 4, 5, 6 ORDER BY 1; -- end"
+		script := "SELECT 'x;y'; SELECT 1 AS a, 2 AS a, 3 AS A -- one; two\n UNION ALL SELECT 4, 5, 6 ORDER BY 1; -- end; all"
 		for _, format := range []string{"sqlite", "duckdb"} {
 			if format == "sqlite" && !hasAsset(sqliteExtensionAsset) {
 				continue
@@ -927,7 +937,7 @@ func TestTermColumnNameOfTheTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.Exec(`CREATE TABLE t ("Term" VARCHAR, "Termo" VARCHAR, "Término" VARCHAR, x VARCHAR); INSERT INTO t VALUES ('en', 'pt', 'es', 'abc')`)
+	_, err = db.Exec(`CREATE TABLE t ("Term" VARCHAR, "Termo" VARCHAR, "Término" VARCHAR, x VARCHAR, rn VARCHAR); INSERT INTO t VALUES ('en', 'pt', 'es', 'abc', 'own')`)
 	db.Close()
 	if err != nil {
 		t.Fatal(err)
@@ -941,10 +951,10 @@ func TestTermColumnNameOfTheTable(t *testing.T) {
 	for _, lang := range []string{"en", "pt-BR", "es"} {
 		i18n.SetLang(lang)
 		res, err := m.TermRows(context.Background(), "t", []string{"abc"}, false, 0, nil)
-		if err != nil || len(res.Rows) != 1 || !reflect.DeepEqual(res.Columns, []string{"Term", "Termo", "Término", "x"}) {
+		if err != nil || len(res.Rows) != 1 || !reflect.DeepEqual(res.Columns, []string{"Term", "Termo", "Término", "x", "rn"}) {
 			t.Fatalf("%s: %v (%v)", lang, res, err)
 		}
-		if r := res.Rows[0]; r["Term"] != "en" || r["Termo"] != "pt" || r["Término"] != "es" || r["x"] != "abc" {
+		if r := res.Rows[0]; r["Term"] != "en" || r["Termo"] != "pt" || r["Término"] != "es" || r["x"] != "abc" || r["rn"] != "own" { // rn: the name the key of the row has in the SQL
 			t.Errorf("%s: row %v", lang, r)
 		}
 	}

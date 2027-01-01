@@ -3199,6 +3199,8 @@ describe('App IPC flow', () => {
     expect([boxes(), info()]).toEqual([[false, true], 'RANGER_SOACCU: showing 2 of 3 rows, 1 markedOnly marked']);
     table('RANGER_SOGEN');
     await waitFor(() => expect(info()).toBe('RANGER_SOGEN: showing 2 of 3 rows'));
+    fireEvent.keyDown(document.querySelector('[data-rows-area="terms"]'), { key: ' ' }); // the cell chosen in the other table
+    expect(boxes()).toEqual([false, false]);
     fireEvent.click(document.querySelector('td.mark input'));
     table('RANGER_SOACCU');
     await waitFor(() => expect([boxes(), info()]).toEqual([[false, true], 'RANGER_SOACCU: showing 2 of 3 rows, 1 markedOnly marked']));
@@ -3245,6 +3247,10 @@ describe('App IPC flow', () => {
     fireEvent.click(document.querySelector('td.mark input'));
     expect(screen.getByRole('checkbox', { name: 'Only marked' }).checked).toBe(false); // off since the last mark went
     fireEvent.click(screen.getByRole('radio', { name: 'New search' }));
+    window.go.main.App.SearchTerms.mockRejectedValueOnce(new Error('broken'));
+    search('w'); // one that fails gives the result back with its mark
+    await screen.findAllByText(/broken/);
+    await waitFor(() => expect([boxes(), info()]).toEqual([[true], 'RANGER_SOACCU: showing 1 of 3 rows, 1 markedOnly marked']));
     search('z');
     await waitFor(() => expect([boxes(), info()]).toEqual([[false], 'RANGER_SOACCU: showing 1 of 3 rows']));
     press('Save');

@@ -445,6 +445,57 @@ func TestSQLiteListsItsViews(t *testing.T) {
 	}
 }
 
+// a SQLite table WITHOUT ROWID in a file with no view and no typed column: the grid and the Advanced Search of all the tables
+// read it (they failed); a rowid past 2^53, which goes to the screen as text, marks its row
+func TestSQLiteWithoutRowIDAndBigRowID(t *testing.T) {
+	lite, write := sqliteWriter(t)
+	write("CREATE TABLE k (id TEXT PRIMARY KEY, n INTEGER) WITHOUT ROWID")
+	write("INSERT INTO k VALUES ('a', 7), ('b', 8)")
+	write("CREATE TABLE big (id INTEGER PRIMARY KEY, n INTEGER)")
+	write("INSERT INTO big VALUES (1234567890123456789, 7), (2, 7)")
+	m := NewDBManager()
+	if err := m.Connect(lite); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	ctx := context.Background()
+	if rows, err := m.QueryTable("k", 10, ""); err != nil || len(rows) != 2 {
+		t.Errorf("grid %v (%v)", rows, err)
+	}
+	if res, err := m.SearchTerms(ctx, []string{"7"}, false, "", Ignore{}, noProgress); err != nil || fmt.Sprint(res.Tables) != "[{big 2} {k 1}]" {
+		t.Errorf("search %v (%v)", res.Tables, err)
+	}
+	marks := []map[string]any{{RowIDKey: "1234567890123456789"}}
+	if res, err := m.TermRows(ctx, "big", []string{"7"}, false, 0, marks); err != nil || len(res.Rows) != 1 || res.Rows[0]["id"] != marks[0][RowIDKey] {
+		t.Errorf("marked row %v (%v)", res.Rows, err)
+	}
+}
+
+// a NULL in a result of one column is "" (a blank line is skipped by the programs that read a CSV) and the breaks inside a cell
+// stay as they are, as Python
+func TestCSVKeepsEveryRowAndBreak(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.duckdb")
+	db, err := sql.Open("duckdb", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec("CREATE TABLE t AS SELECT unnest(['a' || chr(10) || 'b', NULL, 'c' || chr(13)]) AS x")
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewDBManager()
+	if err := m.Connect(path); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	out := filepath.Join(t.TempDir(), "c.csv")
+	_, err = m.ExportQuery(context.Background(), "FROM t", "csv", out, noProgress)
+	if data, _ := os.ReadFile(out); err != nil || string(data) != "\xEF\xBB\xBFx\r\n\"a\nb\"\r\n\"\"\r\n\"c\r\"\r\n" {
+		t.Errorf("csv %q (%v)", data, err)
+	}
+}
+
 // MARCAS (1.5.1, as Python): a typed SQLite table, read through its view, keeps its rowid for the grid, the marks and
 // the term search (its keyed SELECT): two equal rows are two rows, and the id column is never shown nor exported
 func TestTypedSQLiteKeepsTheRowID(t *testing.T) {

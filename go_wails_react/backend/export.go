@@ -6,6 +6,7 @@ package backend
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/csv"
@@ -483,7 +484,7 @@ func (m *DBManager) writeCSVFolder(ctx context.Context, dir string, items []expo
 // copyDatabase) for each; it counts their rows. total: see rowProgress
 func (m *DBManager) writeFile(ctx context.Context, items []exportItem, format, out string, progress Progress, total int, wide []string) (Written, error) {
 	w := Written{Path: out, Rows: true}
-	err := m.writeAtomically(out, func(tmp string) error {
+	err := m.writeAtomically(ctx, out, func(tmp string) error {
 		switch format {
 		case "csv":
 			return m.writeCSV(ctx, tmp, items[0], progress, total, &w)
@@ -511,13 +512,13 @@ func (m *DBManager) writeTables(ctx context.Context, items []exportItem, format,
 
 // SaveConverted copies the SQLite file an Access file was converted to (File > Save as SQLite); the database stays
 // open on the temporary file
-func (m *DBManager) SaveConverted(out string) (Written, error) {
+func (m *DBManager) SaveConverted(ctx context.Context, out string) (Written, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.converted == "" {
 		return Written{}, fmt.Errorf("no converted file")
 	}
-	if err := m.writeAtomically(out, func(tmp string) error { return copyFile(m.converted, tmp) }); err != nil {
+	if err := m.writeAtomically(ctx, out, func(tmp string) error { return copyFile(ctx, m.converted, tmp) }); err != nil {
 		return Written{}, err
 	}
 	return Written{Path: out, Count: len(m.tableList)}, nil
@@ -533,7 +534,7 @@ func SamePath(a, b string) bool {
 	return a == b
 }
 
-func (m *DBManager) writeAtomically(out string, write func(tmp string) error) error {
+func (m *DBManager) writeAtomically(ctx context.Context, out string, write func(tmp string) error) error {
 	// never over the open file, nor over the temporary SQLite an Access file is read from
 	if same, _ := filepath.Abs(out); m.currentDB != "" && (SamePath(same, m.currentDB) || (m.converted != "" && SamePath(same, m.converted))) {
 		return errors.New(i18n.T("err.exportOverOpen"))
@@ -546,10 +547,14 @@ func (m *DBManager) writeAtomically(out string, write func(tmp string) error) er
 	}
 	defer os.RemoveAll(dir)
 	tmp := filepath.Join(dir, filepath.Base(out))
-	if err := write(tmp); err != nil {
-		if errors.Is(err, context.Canceled) {
-			return errors.New(i18n.T("err.exportCancelled"))
-		}
+	err = write(tmp)
+	if err == nil {
+		err = ctx.Err() // Cancel while the last bytes were written
+	}
+	if errors.Is(err, context.Canceled) {
+		return errors.New(i18n.T("err.exportCancelled"))
+	}
+	if err != nil {
 		return err
 	}
 	// Rename replaces the old target in one step (MoveFileEx REPLACE_EXISTING); if it fails the old target stays
@@ -817,9 +822,23 @@ func (m *DBManager) writeCSV(ctx context.Context, path string, it exportItem, pr
 	defer f.Close()
 	bw := bufio.NewWriter(f)
 	bw.WriteString("\xEF\xBB\xBF") // BOM: Excel then reads the file as UTF-8
-	w := csv.NewWriter(bw)
-	w.UseCRLF = true
-	if err := w.Write(cols); err != nil {
+	var line bytes.Buffer
+	w := csv.NewWriter(&line) // its UseCRLF would also change the breaks inside a cell
+	write := func(record []string) error {
+		line.Reset()
+		if err := w.Write(record); err != nil {
+			return err
+		}
+		w.Flush()
+		text := bytes.TrimSuffix(line.Bytes(), []byte("\n"))
+		if len(text) == 0 {
+			text = []byte(`""`) // the only cell, empty: programs that read a CSV skip a blank line
+		}
+		bw.Write(text)
+		_, err := bw.WriteString("\r\n")
+		return err
+	}
+	if err := write(cols); err != nil {
 		return err
 	}
 	values, ptrs := scanTargets(len(cols))
@@ -833,7 +852,7 @@ func (m *DBManager) writeCSV(ctx context.Context, path string, it exportItem, pr
 		for i, v := range values {
 			record[i] = cellString(v)
 		}
-		if err := w.Write(record); err != nil {
+		if err := write(record); err != nil {
 			return err
 		}
 		written.Count++
@@ -842,10 +861,6 @@ func (m *DBManager) writeCSV(ctx context.Context, path string, it exportItem, pr
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return err
-	}
-	w.Flush()
-	if err := w.Error(); err != nil {
 		return err
 	}
 	if err := bw.Flush(); err != nil {

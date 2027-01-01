@@ -4,7 +4,7 @@ Program to open, browse and convert databases: Microsoft Access (`.accdb`, `.mdb
 `.sqlite3`, `.db`) and DuckDB (`.duckdb`). Access files open without Microsoft Access or any driver installed
 (mdbtools is inside the program) and are converted once to a SQLite file, which you can keep. It lists the
 tables, shows data and schema, searches the whole table, runs SQL, and exports the whole database to SQLite,
-DuckDB or Excel, or one table / one query result also to CSV. It never changes the file it opens.
+DuckDB or Excel, and one table, its marked rows or a query result to these and to CSV. It never changes the file it opens.
 Portuguese (Brazil) (default), English and Spanish.
 
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).

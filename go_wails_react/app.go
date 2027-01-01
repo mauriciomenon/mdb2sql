@@ -63,6 +63,7 @@ type App struct {
 
 	jobMu        sync.Mutex
 	cancel       context.CancelFunc // of the running load, export or term search
+	jobSeq       int                // the last job started: one that ends after another started leaves the state of that one
 	exporting    bool               // the running job is an export or a save: leaving the app asks first
 	exitOK       bool               // the UI asked what it had to (Exit): the window may close
 	queryCancel  context.CancelFunc // of the running SQL tab query (one at a time)
@@ -580,11 +581,15 @@ func (a *App) progressDue(done, total int, now time.Time) bool {
 func (a *App) startJob(export bool) (context.Context, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.jobMu.Lock()
+	a.jobSeq++
+	seq := a.jobSeq
 	a.cancel, a.exporting = cancel, export
 	a.jobMu.Unlock()
 	return ctx, func() {
 		a.jobMu.Lock()
-		a.cancel, a.exporting = nil, false
+		if seq == a.jobSeq {
+			a.cancel, a.exporting = nil, false
+		}
 		a.jobMu.Unlock()
 		cancel()
 	}
@@ -933,7 +938,7 @@ func (a *App) saveTo(path, format string) (backend.Written, error) {
 // copied; the other cases write table by table
 func (a *App) writeDatabase(ctx context.Context, path, format string, wide ...string) (backend.Written, error) {
 	if a.converted != "" && format == "sqlite" {
-		return a.dbManager.SaveConverted(path)
+		return a.dbManager.SaveConverted(ctx, path)
 	}
 	return a.dbManager.ExportDatabase(ctx, format, path, a.progress, wide...)
 }
@@ -1042,9 +1047,20 @@ func (a *App) TermRows(table string, terms []string, contains bool, limit int) (
 	return a.StepRows(nil, table, terms, contains, limit, nil)
 }
 
-// StepRows is TermRows of a SearchSteps with the same earlier steps; marks: only these rows (as MarkedRows) of them
+// StepRows is TermRows of a SearchSteps with the same earlier steps; marks: only these rows (as MarkedRows) of them. All the
+// rows (limit 0) can take long: CancelJob stops them, as the search that reads again the marked ones
 func (a *App) StepRows(before []backend.TermStep, table string, terms []string, contains bool, limit int, marks []map[string]any) (backend.QueryResult, error) {
-	return a.dbManager.TermRows(context.Background(), table, terms, contains, limit, marks, before...)
+	ctx := context.Background()
+	if limit == 0 {
+		job, done := a.startJob(false)
+		defer done()
+		ctx = job
+	}
+	res, err := a.dbManager.TermRows(ctx, table, terms, contains, limit, marks, before...)
+	if ctx.Err() != nil {
+		return backend.QueryResult{}, errors.New(i18n.T("err.queryCancelled"))
+	}
+	return res, err
 }
 
 // ExportTerms exporta o relatorio da Pesquisa Avancada: xlsx, sqlite ou duckdb num arquivo "<banco> - Pesquisa

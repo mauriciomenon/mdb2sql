@@ -261,7 +261,7 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, []string, map[string]
 	exprs, casts, flags, checks := map[string][]string{}, map[string][]string{}, map[string][]string{}, map[string][]string{}
 	rowID, keyName, needed := map[string]bool{}, map[string]bool{}, len(broken) > 0
 	for _, c := range cols {
-		table, kind, col, declared, hasRowID := c.table, c.kind, c.col, c.declared, c.hasRowID
+		table, col, declared, hasRowID := c.table, c.col, c.declared, c.hasRowID
 		if exprs[table] == nil {
 			names = append(names, table)
 		}
@@ -272,7 +272,8 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, []string, map[string]
 		if flag != "" {
 			flags[table], checks[table] = append(flags[table], flag), append(checks[table], check)
 		}
-		needed = needed || kind == "view"
+		// a table without rowid too: the engine takes its rowid and only fails when the rows are read; a view has none
+		needed = needed || !hasRowID
 	}
 	for _, name := range names {
 		if len(flags[name]) == 0 {
@@ -329,13 +330,13 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, []string, map[string]
 
 // sqliteField is one column of a table or view of the attached SQLite file
 type sqliteField struct {
-	table, kind, col, declared, null string // null: YES or NO
+	table, col, declared, null string // null: YES or NO
 	hasRowID                         bool
 }
 
 // sqliteColumns reads every column of the tables and views of the attached SQLite file in one query, without skip
 func sqliteColumns(db *sql.DB, skip map[string]string) ([]sqliteField, error) {
-	q := `SELECT m.name AS tbl, m.type AS kind, p.name AS col, p.type AS decl,
+	q := `SELECT m.name AS tbl, p.name AS col, p.type AS decl,
 		m.type = 'table' AND upper(m.sql) NOT LIKE '%WITHOUT ROWID%' AS has_rowid, iif(p."notnull", 'NO', 'YES') AS accepts_null
 		FROM sqlite_master m, pragma_table_info(m.name) p
 		WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite~_%' ESCAPE '~'`
@@ -351,7 +352,7 @@ func sqliteColumns(db *sql.DB, skip map[string]string) ([]sqliteField, error) {
 	var cols []sqliteField
 	for rows.Next() {
 		var c sqliteField
-		if err := rows.Scan(&c.table, &c.kind, &c.col, &c.declared, &c.hasRowID, &c.null); err != nil {
+		if err := rows.Scan(&c.table, &c.col, &c.declared, &c.hasRowID, &c.null); err != nil {
 			return nil, err
 		}
 		cols = append(cols, c)
@@ -595,10 +596,13 @@ func queryResult(ctx context.Context, q queryer, query string, limit int, rowID 
 		return QueryResult{}, err
 	}
 	uuids := uuidColumns(rows)
+	if rowID {
+		cols[0] = RowIDKey // before the names are made unique: the table may have a column with the name it has in the SQL
+	}
 	keys := uniqueNames(cols)
 	res := QueryResult{Columns: keys, Rows: []map[string]any{}, Decimal: []string{}}
 	if rowID {
-		keys[0], res.Columns = RowIDKey, keys[1:]
+		res.Columns = keys[1:]
 	}
 	if types, err := rows.ColumnTypes(); err == nil {
 		for i, t := range types {
@@ -1104,6 +1108,12 @@ func (m *DBManager) markedWhere(table string, marks []map[string]any) (where str
 				ids = append(ids, strconv.FormatInt(int64(v), 10))
 			case int64:
 				ids = append(ids, strconv.FormatInt(v, 10))
+			case string: // beyond 2^53 (jsonValue)
+				n, err := strconv.ParseInt(v, 10, 64)
+				if err != nil {
+					return "", nil, rowID, err
+				}
+				ids = append(ids, strconv.FormatInt(n, 10))
 			default:
 				return "", nil, rowID, fmt.Errorf("marked row without its rowid")
 			}

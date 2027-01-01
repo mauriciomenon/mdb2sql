@@ -6,6 +6,7 @@
 package backend
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -104,7 +105,7 @@ func RemoveConverted(path string) error {
 	return err
 }
 
-func copyFile(src, dest string) error {
+func copyFile(ctx context.Context, src, dest string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -114,11 +115,24 @@ func copyFile(src, dest string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, in); err != nil {
+	if _, err := io.Copy(out, ctxReader{ctx, in}); err != nil {
 		out.Close()
 		return err
 	}
 	return out.Close()
+}
+
+// ctxReader stops a copy at Cancel
+type ctxReader struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r ctxReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(p)
 }
 
 // CleanStaleConverted removes from roots the converted files left by mdb2sql processes that no longer run (a crash or

@@ -50,25 +50,26 @@ func onConnection(conn *sql.Conn, f func(raw mapping.Connection) error) error {
 }
 
 // lastStatement is the text of the last statement of query, the one whose rows the SQL tab shows, without the ";" and the
-// comments after it, so it fits in a subquery. The parser of the engine tells which ";" ends a statement
+// comments after it, so it fits in a subquery. The parser of the engine tells which ";" ends a statement: a ")" in its
+// place is an error there, and is not inside a text, a quoted name or a comment
 func lastStatement(conn *sql.Conn, query string) (last string, err error) {
 	err = onConnection(conn, func(raw mapping.Connection) error {
-		count := func(text string) mapping.IdxT { // 0 for a text that is cut in the middle of a statement
+		count := func(text string) mapping.IdxT { // 0 for an error or for comments only
 			var stmts mapping.ExtractedStatements
 			n := mapping.ExtractStatements(raw, text, &stmts)
 			mapping.DestroyExtracted(&stmts)
 			return n
 		}
 		last = query
-		all := count(query)
 		for i := strings.LastIndexByte(query, ';'); i >= 0; i = strings.LastIndexByte(query[:i], ';') {
-			switch before, after := count(query[:i]), count(last[i+1:]); {
-			case after == 0 && before == all:
-				last = query[:i]
-			case after == 1 && before == all-1:
+			if count(query[:i]+")"+query[i+1:]) > 0 {
+				continue
+			}
+			if count(last[i+1:]) > 0 {
 				last = last[i+1:]
 				return nil
 			}
+			last = query[:i]
 		}
 		return nil
 	})

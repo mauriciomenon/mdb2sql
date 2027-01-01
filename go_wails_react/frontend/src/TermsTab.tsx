@@ -40,7 +40,7 @@ export function useTerms(app: WithExporting) {
   }
   // one path for a new search, one more step ('add': the text of the box becomes it) and the steps left by Back, × or an
   // edit ('again'). A new search drops the marks, the others keep the ones of the rows still found (as Python). Cancelled
-  // or failed, the result before it comes back, but not 'again': that one is of the steps before
+  // or failed, the result before it comes back with its marks, but not 'again': that one is of the steps before
   async function search(steps: TermStep[], how: 'new' | 'add' | 'again') {
     const shown = how === 'again' ? { res: null, table: '' } : { res: termsRes, table: termsTable };
     const marks = how === 'new' ? {} : termsMarks;
@@ -68,6 +68,7 @@ export function useTerms(app: WithExporting) {
       if (req !== termsReq.current) return;
       setTermsRes(shown.res);
       setTermsTable(shown.table);
+      setTermsMarks(termsMarks);
       if (jobCancelled.current) warn(t('terms.cancelled')); // "Search cancelled", a warning (decision 9)
       else failAs('status.error', err);
     } finally {
