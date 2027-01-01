@@ -2,7 +2,7 @@
 import type { Lang } from './i18n';
 
 export type Row = Record<string, unknown>;
-export type Column = { name: string; type: string; null: string; decl?: string; key?: number }; // decl: the type shown; key: its position in the primary key, 0 = not in it (Go: ColumnSchema)
+export type Column = { name: string; type: string; null: string; decl?: string; key?: number }; // decl: the type shown; key: its position in the primary key (a DuckDB file: always 1), 0 = not in it (Go: ColumnSchema)
 export type Theme = 'system' | 'light' | 'dark';
 export type View = 'data' | 'schema' | 'sql' | 'terms';
 export type Scope = 'table' | 'all'; // Data tab search and Terms tab: the open table or all tables
