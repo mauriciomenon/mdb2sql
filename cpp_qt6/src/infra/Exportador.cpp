@@ -212,8 +212,13 @@ namespace mdb2sql {
             if (v.typeId() == QMetaType::QByteArray || v.typeId() == QMetaType::Bool) {
                 return false;
             }
-            out = v.toString().trimmed();
+            out = v.toString().trimmed().remove(QStringLiteral(" (BC)")); // a year before Christ, as DuckDB reads it back
             return !out.isEmpty();
+        }
+
+        // The two ends of a DATE and of a TIMESTAMP, as DuckDB writes and reads them.
+        bool ehInfinitoDoDuckDb(const QString& s) {
+            return s == QLatin1StringView("infinity") || s == QLatin1StringView("-infinity");
         }
 
         bool ehDateIsoValido(const QVariant& v) {
@@ -221,8 +226,8 @@ namespace mdb2sql {
                 return v.toDate().isValid();
             }
             QString s;
-            return extrairTextoTemporal(v, s) && s.size() == 10 &&
-                   QDate::fromString(s, Qt::ISODate).isValid();
+            return extrairTextoTemporal(v, s) &&
+                   (ehInfinitoDoDuckDb(s) || (s.size() == 10 && QDate::fromString(s, Qt::ISODate).isValid()));
         }
 
         bool ehTimeIsoValido(const QVariant& v) {
@@ -244,6 +249,9 @@ namespace mdb2sql {
             QString s;
             if (!extrairTextoTemporal(v, s)) {
                 return false;
+            }
+            if (ehInfinitoDoDuckDb(s)) {
+                return true;
             }
             if (s.size() == 10) {
                 return QDate::fromString(s, Qt::ISODate).isValid();
@@ -428,7 +436,19 @@ namespace mdb2sql {
             return true;
         }
 
-        bool confirmarArquivo(QSaveFile& arquivo, QString* erro) {
+        // Asked also after the last row, right before the new file takes the place of the one that was there.
+        bool exportacaoCancelada(const TokenCancelamento& token, QString* erro) {
+            if (token.cancelado() && erro) {
+                *erro = t("error.export_cancelled");
+            }
+            return token.cancelado();
+        }
+
+        bool confirmarArquivo(QSaveFile& arquivo, const TokenCancelamento& token, QString* erro) {
+            if (exportacaoCancelada(token, erro)) {
+                arquivo.cancelWriting();
+                return false;
+            }
             if (!arquivo.commit()) {
                 if (erro) {
                     *erro = arquivo.errorString();
@@ -436,6 +456,15 @@ namespace mdb2sql {
                 return false;
             }
             return true;
+        }
+
+        // `ok`: the temporary file is whole. Else, or canceled, it goes away and the destination is not touched.
+        bool concluirStaging(bool ok, const QString& staging, const QString& destino, const TokenCancelamento& token, QString* erro) {
+            if (!ok || exportacaoCancelada(token, erro)) {
+                QFile::remove(staging);
+                return false;
+            }
+            return moverStagingAtomico(staging, destino, erro);
         }
 
         bool gravarCursorParaTabelaDuckDb(const DuckDbApi& api, duckdb_connection_c conn,
@@ -787,11 +816,7 @@ namespace mdb2sql {
                 }
             }
             QSqlDatabase::removeDatabase(connName);
-            if (!ok) {
-                QFile::remove(staging);
-                return false;
-            }
-            return moverStagingAtomico(staging, destino, erroOut);
+            return concluirStaging(ok, staging, destino, token, erroOut);
         }
 
         bool gravarCursorParaSqliteUnico(const QString& nomeTabela, ICursorDados& cursor,
@@ -898,7 +923,7 @@ namespace mdb2sql {
             arquivo.cancelWriting();
             return false;
         }
-        return confirmarArquivo(arquivo, erro);
+        return confirmarArquivo(arquivo, token, erro);
     }
 
     bool exportarConsultaCsv(CatalogoSqlite& catalogo, const ConsultaPagina& req,
@@ -955,7 +980,7 @@ namespace mdb2sql {
             xlsx.cancelar();
             return false;
         }
-        return xlsx.finalizar(erro);
+        return xlsx.finalizar(token, erro);
     }
 
     bool exportarPaginaXlsx(const QString& nomeBaseAba, const PaginaDados& pagina,
@@ -984,7 +1009,7 @@ namespace mdb2sql {
                 return false;
             }
         }
-        return xlsx.finalizar(erro);
+        return xlsx.finalizar(token, erro);
     }
 
     namespace {
@@ -1022,7 +1047,7 @@ namespace mdb2sql {
         }
 
         bool executarGravacaoDuckDbAtomica(
-            const QString& destino, const QString& prefixoStaging, QString* erro,
+            const QString& destino, const QString& prefixoStaging, const TokenCancelamento& token, QString* erro,
             const std::function<bool(const DuckDbApi&, duckdb_connection_c)>& corpo) {
             const DuckDbApi& api = DuckDbApi::instancia();
             if (!api.disponivel()) {
@@ -1080,12 +1105,7 @@ namespace mdb2sql {
             }
             api.close_db(&db);
             QFile::remove(staging + QStringLiteral(".wal"));
-
-            if (!ok) {
-                QFile::remove(staging);
-                return false;
-            }
-            return moverStagingAtomico(staging, destino, erro);
+            return concluirStaging(ok, staging, destino, token, erro);
         }
 
         bool percorrerVarreduraEntradas(
@@ -1127,7 +1147,7 @@ namespace mdb2sql {
         const QString tabAlvo =
             nomeTabela.trimmed().isEmpty() ? QStringLiteral("resultado") : nomeTabela;
         return executarGravacaoDuckDbAtomica(
-            destino, QStringLiteral("duckexp"), erro,
+            destino, QStringLiteral("duckexp"), token, erro,
             [&](const DuckDbApi& api, duckdb_connection_c conn) {
                 return gravarCursorParaTabelaDuckDb(api, conn, tabAlvo, cursor, token, erro);
             });
@@ -1143,18 +1163,17 @@ namespace mdb2sql {
     bool exportarCursorFormato(const QString& nomeBase, ICursorDados& cursor,
                                const QString& destino, QChar separadorCsv, bool comBomCsv,
                                const TokenCancelamento& token, QString* erro) {
-        const QString ext = QFileInfo(destino).suffix().toLower();
-        if (ext == QLatin1StringView("xlsx")) {
-            return exportarCursorXlsx(nomeBase, cursor, destino, token, erro);
+        switch (formatoDoArquivo(destino)) {
+            case FormatoArquivo::Csv:
+                return exportarCursorCsv(cursor, destino, separadorCsv, comBomCsv, token, erro);
+            case FormatoArquivo::Excel:
+                return exportarCursorXlsx(nomeBase, cursor, destino, token, erro);
+            case FormatoArquivo::DuckDb:
+                return exportarCursorDuckDb(nomeBase, cursor, destino, token, erro);
+            case FormatoArquivo::Sqlite:
+                break;
         }
-        if (ext == QLatin1StringView("duckdb") || ext == QLatin1StringView("ddb")) {
-            return exportarCursorDuckDb(nomeBase, cursor, destino, token, erro);
-        }
-        if (ext == QLatin1StringView("sqlite") || ext == QLatin1StringView("sqlite3") ||
-            ext == QLatin1StringView("db")) {
-            return gravarCursorParaSqliteUnico(nomeBase, cursor, destino, token, erro);
-        }
-        return exportarCursorCsv(cursor, destino, separadorCsv, comBomCsv, token, erro);
+        return gravarCursorParaSqliteUnico(nomeBase, cursor, destino, token, erro);
     }
 
     bool exportarPaginaFormato(const QString& nomeBase, const PaginaDados& pagina,
@@ -1192,13 +1211,13 @@ namespace mdb2sql {
                 xlsx.cancelar();
                 return false;
             }
-            return xlsx.finalizar(erro);
+            return xlsx.finalizar(token, erro);
         }
 
         bool gravarDuckDb(IMotorBanco& motor, const QStringList& tabelas, const AbrirTabela& abrir, const QString& destino,
                           const TokenCancelamento& token, const CallbackProgressoExportacao& progresso, QString* erro) {
             return executarGravacaoDuckDbAtomica(
-                destino, QStringLiteral("db2duck"), erro, [&](const DuckDbApi& api, duckdb_connection_c conn) {
+                destino, QStringLiteral("db2duck"), token, erro, [&](const DuckDbApi& api, duckdb_connection_c conn) {
                     return percorrerVarreduraEntradas(
                         motor, tabelas, abrir, token, progresso, erro, [&](int, const QString& tabela, ICursorDados& cur) {
                             return gravarCursorParaTabelaDuckDb(api, conn, tabela, cur, token, erro);
@@ -1230,14 +1249,9 @@ namespace mdb2sql {
         if (QFileInfo(destino).isDir()) {
             return gravarPastaCsv(motor, tabelas, abrir, destino, QLatin1Char(','), true, token, progresso, erro);
         }
-        const QString ext = QFileInfo(destino).suffix().toLower();
-        if (ext == QLatin1StringView("duckdb") || ext == QLatin1StringView("ddb")) {
-            return gravarDuckDb(motor, tabelas, abrir, destino, token, progresso, erro);
-        }
-        if (ext == QLatin1StringView("sqlite") || ext == QLatin1StringView("sqlite3") || ext == QLatin1StringView("db")) {
-            return gravarSqlite(motor, tabelas, abrir, destino, token, progresso, erro);
-        }
-        return gravarPlanilhas(motor, tabelas, abrir, destino, token, progresso, erro);
+        const FormatoArquivo formato = formatoDoArquivo(destino);
+        const auto gravar = formato == FormatoArquivo::DuckDb ? gravarDuckDb : formato == FormatoArquivo::Excel ? gravarPlanilhas : gravarSqlite;
+        return gravar(motor, tabelas, abrir, destino, token, progresso, erro);
     }
 
     bool exportarBancoXlsx(IMotorBanco& motor, const QString& destino,
@@ -1287,10 +1301,13 @@ namespace mdb2sql {
     bool exportarPaginasFormato(const QList<QPair<QString, PaginaDados>>& abas,
                                 const QString& destino, const TokenCancelamento& token,
                                 QString* erro) {
-        const QString ext = QFileInfo(destino).suffix().toLower();
-        if (ext == QLatin1StringView("duckdb") || ext == QLatin1StringView("ddb")) {
+        const FormatoArquivo formato = formatoDoArquivo(destino);
+        if (formato == FormatoArquivo::Excel) {
+            return exportarPaginasXlsx(abas, destino, token, erro);
+        }
+        if (formato == FormatoArquivo::DuckDb) {
             return executarGravacaoDuckDbAtomica(
-                destino, QStringLiteral("pages2duck"), erro,
+                destino, QStringLiteral("pages2duck"), token, erro,
                 [&](const DuckDbApi& api, duckdb_connection_c conn) {
                     return percorrerAbasExportacao(
                         abas, token, erro, [&](const QString& nomeTab, ICursorDados& cur) {
@@ -1298,17 +1315,13 @@ namespace mdb2sql {
                         });
                 });
         }
-        if (ext == QLatin1StringView("sqlite") || ext == QLatin1StringView("sqlite3") ||
-            ext == QLatin1StringView("db")) {
-            return executarGravacaoSqliteAtomica(
-                destino, QStringLiteral("pages2sql"), token, erro, [&](QSqlDatabase& db) {
-                    return percorrerAbasExportacao(
-                        abas, token, erro, [&](const QString& nomeTab, ICursorDados& cur) {
-                            return gravarCursorNaTabelaSqlite(db, nomeTab, cur, token, erro);
-                        });
-                });
-        }
-        return exportarPaginasXlsx(abas, destino, token, erro);
+        return executarGravacaoSqliteAtomica(
+            destino, QStringLiteral("pages2sql"), token, erro, [&](QSqlDatabase& db) {
+                return percorrerAbasExportacao(
+                    abas, token, erro, [&](const QString& nomeTab, ICursorDados& cur) {
+                        return gravarCursorNaTabelaSqlite(db, nomeTab, cur, token, erro);
+                    });
+            });
     }
 
     bool exportarBancoDuckDb(IMotorBanco& motor, const QString& destino,
@@ -1381,6 +1394,7 @@ namespace mdb2sql {
                 indicesGravados.append(idx);
                 return true;
             });
+        ok = ok && !exportacaoCancelada(token, erro);
 
         bool manterBackupStaging = false;
         if (ok) {
@@ -1521,7 +1535,7 @@ namespace mdb2sql {
                 return false;
             }
         }
-        return confirmarArquivo(out, erro);
+        return confirmarArquivo(out, token, erro);
     }
 
 } // namespace mdb2sql

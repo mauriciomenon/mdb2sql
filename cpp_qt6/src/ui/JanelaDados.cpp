@@ -192,6 +192,12 @@ namespace mdb2sql {
             return;
         }
         restaurandoVista_ = false;
+        if (sqlRodando_ && controlador_.cancelarSqlSeParar()) { // the table does not wait for a long query
+            sqlRodando_ = false;
+            const QString texto = QStringLiteral("SQL: %1").arg(t("error.cancelled"));
+            rodapeSql_->setText(texto);
+            registrar(texto, NivelLog::Info);
+        }
         tabelaAtual_ = nome;
         voltarParaLista_->setVisible(false); // this table did not come from the list
         mostrarSoMarcadas(false);            // it was of the table left behind
@@ -342,6 +348,17 @@ namespace mdb2sql {
             return;
         }
         mostrarEspera(false);
+        if (consultaNaTela_.tabela == tabela &&
+            (colunaOrdem_ != consultaNaTela_.colunaOrdem || ordemDesc_ != consultaNaTela_.ordemDesc)) {
+            // The order failed: back to the one of the rows on the screen, in their page.
+            colunaOrdem_ = consultaNaTela_.colunaOrdem;
+            ordemDesc_ = consultaNaTela_.ordemDesc;
+            deslocamentoAtual_ = consultaNaTela_.deslocamento;
+            mostrarOrdem();
+            avisar(t("status.table_error").arg(mensagem), NivelLog::Erro);
+            solicitarPaginaAtual();
+            return;
+        }
         modeloDados_->limpar();
         consultaNaTela_ = {};
         totalFiltradoAtual_ = 0;

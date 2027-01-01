@@ -71,7 +71,8 @@ namespace {
                      tabela);
         }
         void abrirCom(const QStringList& comandos, const QString& tabela) { // three tables
-            criarBancoSql(caminho, comandos);
+            caminho.endsWith(QStringLiteral(".duckdb")) ? criarBancoDuck(caminho, comandos.join(QStringLiteral("; ")))
+                                                        : criarBancoSql(caminho, comandos);
             janela.show();
             janela.abrirBanco(caminho);
             QTRY_VERIFY(!trabalhando() && lista()->model()->rowCount() == 3);
@@ -1080,6 +1081,41 @@ private slots:
             QTRY_COMPARE(cena.primeiroNome(), QString::fromLatin1(primeiro));
         }
         QTRY_VERIFY(!cabecalho->isSortIndicatorShown());
+    }
+
+    // An order that fails (a row of another page that cannot be read) gives the one before back, with the rows on the screen.
+    void ordemQueFalhaVoltaAAnterior() {
+        JanelaAberta cena;
+        cena.abrirCom({QStringLiteral("CREATE TABLE n (id INTEGER, v INTEGER)"),
+                       QStringLiteral("WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 300) INSERT INTO n SELECT i, i FROM s"),
+                       QStringLiteral("INSERT INTO n VALUES (301, -9223372036854775808)"), QStringLiteral("CREATE TABLE outra (id INTEGER)"),
+                       QStringLiteral("CREATE VIEW visao AS SELECT id, abs(v) AS a FROM n")},
+                      QStringLiteral("visao"));
+        const QString inicio = QStringLiteral("visao: linhas 1 a 100 de 301");
+        QCOMPARE(cena.rodape(), inicio);
+        auto* grade = cena.achar<QTableView>("gradeDados");
+        emit grade->horizontalHeader()->sectionClicked(2);
+        QTRY_COMPARE(cena.achar<QLabel>("mensagemStatus")->property("alerta").toString(), QStringLiteral("erro"));
+        QCOMPARE(cena.rodape(), inicio);
+        QCOMPARE(grade->model()->rowCount(), 100);
+        QVERIFY(!grade->horizontalHeader()->isSortIndicatorShown());
+        cena.achar<QPushButton>("botaoProximaPagina")->click();
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("visao: linhas 101 a 200 de 301"));
+    }
+
+    // A long query in DuckDB does not hold the table opened after it.
+    void abrirTabelaParaOSqlLongo() {
+        JanelaAberta cena;
+        cena.caminho = cena.dir.filePath(QStringLiteral("cena.duckdb"));
+        cena.abrir(QStringLiteral("zeta"));
+        cena.achar<QPlainTextEdit>("editorSql")->setPlainText(QLatin1StringView(mdb2sql::testes::kSqlLongo));
+        cena.achar<QPushButton>("botaoExecutarSql")->click();
+        QTest::qWait(300);
+        cena.escolher(QStringLiteral("alfa"));
+        QVERIFY(cena.achar<QPlainTextEdit>("textoLogSessao")->toPlainText().contains(QStringLiteral("SQL: Operação cancelada")));
+        cena.achar<QPlainTextEdit>("editorSql")->setPlainText(QStringLiteral("SELECT 1 AS um"));
+        cena.achar<QPushButton>("botaoExecutarSql")->click();
+        QTRY_COMPARE(cena.achar<QTableView>("gradeSql")->model()->rowCount(), 1);
     }
 
     // A failed open keeps the previous table on screen; the long message never widens the window.

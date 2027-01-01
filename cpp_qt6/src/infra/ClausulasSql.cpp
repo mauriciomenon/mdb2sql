@@ -1,12 +1,12 @@
 #include "infra/ClausulasSql.h"
 
+#include "dominio/Arquivos.h"
 #include "dominio/Formatacao.h"
 #include "dominio/Idioma.h"
 #include "infra/GravadorSqlite.h"
 
 #include <QByteArray>
 #include <QFile>
-#include <QFileInfo>
 #include <QHash>
 #include <QSet>
 #include <QSqlError>
@@ -187,17 +187,22 @@ namespace mdb2sql {
                                  .arg(condicoes.join(QStringLiteral(" AND ")));
 
         if (!req.colunaOrdem.isEmpty()) {
-            const QString c = citarIdentificadorSql(req.colunaOrdem);
+            // With its table: the name alone may be the text made from it, SELECT CAST("x" AS VARCHAR) AS "x".
+            const QString c = citarIdentificadorSql(req.tabela) + QLatin1Char('.') + citarIdentificadorSql(req.colunaOrdem);
             const QString dir = req.ordemDesc ? QStringLiteral("DESC") : QStringLiteral("ASC");
             out.orderSql = QStringLiteral(" ORDER BY (%1 IS NULL) ASC, %1 %2").arg(c, dir);
         }
         return true;
     }
 
+    void ordenarPorNome(QList<EntradaCatalogo>& entradas) {
+        std::ranges::stable_sort(entradas, [](const EntradaCatalogo& a, const EntradaCatalogo& b) {
+            return a.nome.compare(b.nome, Qt::CaseInsensitive) < 0;
+        });
+    }
+
     FormatoArquivoBanco detectarFormatoArquivoBanco(const QString& caminho) {
-        const QFileInfo info(caminho);
-        const QString ext = info.suffix().toLower();
-        if (ext == QLatin1StringView("mdb") || ext == QLatin1StringView("accdb")) {
+        if (ehArquivoAccess(caminho)) {
             return FormatoArquivoBanco::Access;
         }
         static const QByteArray kMagiaSqlite =
@@ -213,14 +218,7 @@ namespace mdb2sql {
                 return FormatoArquivoBanco::DuckDb;
             }
         }
-        if (ext == QLatin1StringView("duckdb") || ext == QLatin1StringView("ddb")) {
-            return FormatoArquivoBanco::DuckDb;
-        }
-        if (ext == QLatin1StringView("sqlite") || ext == QLatin1StringView("sqlite3") ||
-            ext == QLatin1StringView("db") || ext == QLatin1StringView("s3db")) {
-            return FormatoArquivoBanco::Sqlite;
-        }
-        return FormatoArquivoBanco::Desconhecido;
+        return formatoDoArquivo(caminho) == FormatoArquivo::DuckDb ? FormatoArquivoBanco::DuckDb : FormatoArquivoBanco::Sqlite;
     }
 
     QString textoDoErro(const QSqlError& erro) {

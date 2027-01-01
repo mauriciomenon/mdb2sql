@@ -168,7 +168,7 @@ namespace mdb2sql {
             return c == QLatin1Char('\'') || c == QLatin1Char('"') || c == QLatin1Char('`');
         }
 
-        bool tokenizarSql(const QString& sql, QList<TokenSql>& tokens, QString* motivo) {
+        bool tokenizarSql(const QString& sql, DialetoSql dialeto, QList<TokenSql>& tokens, QString* motivo) {
             const qsizetype n = sql.size();
             qsizetype i = 0;
             while (i < n) {
@@ -198,7 +198,7 @@ namespace mdb2sql {
                         tokens.append({QString(c), true, false});
                         ++i;
                     }
-                } else if (c == QLatin1Char('[')) {
+                } else if (c == QLatin1Char('[') && dialeto == DialetoSql::Sqlite) { // a name; in DuckDB, a list with any expression
                     if (!consumirColchetes(sql, i, tokens, motivo)) {
                         return false;
                     }
@@ -369,10 +369,17 @@ namespace mdb2sql {
                 QStringLiteral("ATTACH_DATABASE"),
                 QStringLiteral("LOAD_AWS_CREDENTIALS"),
                 QStringLiteral("SET_SETTING"),
+                QStringLiteral("CHECKPOINT"),
+                QStringLiteral("FORCE_CHECKPOINT"),
+                QStringLiteral("ENABLE_LOGGING"),
+                QStringLiteral("DISABLE_LOGGING"),
+                QStringLiteral("ENABLE_PROFILING"),
+                QStringLiteral("DISABLE_PROFILING"),
+                QStringLiteral("TRUNCATE_DUCKDB_LOGS"),
             };
             return duckProibidas.contains(nome) || nome.endsWith(QStringLiteral("_ATTACH")) ||
                    nome.endsWith(QStringLiteral("_EXECUTE")) ||
-                   nome.endsWith(QStringLiteral("_QUERY"));
+                   nome.endsWith(QStringLiteral("_QUERY")) || nome.contains(QStringLiteral("EXTERNAL_RESOURCE"));
         }
 
         bool validarPragma(const QList<TokenSql>& tokens, qsizetype inicio, DialetoSql dialeto,
@@ -422,6 +429,9 @@ namespace mdb2sql {
                 return false;
             }
             const TokenSql& primeiroTok = tokens.at(inicio);
+            if (dialeto == DialetoSql::DuckDb && primeiroTok.simbolo && primeiroTok.texto == QStringLiteral("(")) {
+                return validarTokensLeitura(tokens, inicio + 1, dialeto, motivo); // (SELECT ...) UNION (SELECT ...)
+            }
             if (primeiroTok.simbolo || primeiroTok.citado) {
                 definirMotivo(
                     motivo,
@@ -467,8 +477,11 @@ namespace mdb2sql {
             if (primeiro == QStringLiteral("PRAGMA")) {
                 return validarPragma(tokens, inicio, dialeto, motivo);
             }
-            if (dialeto == DialetoSql::DuckDb &&
-                (primeiro == QStringLiteral("SHOW") || primeiro == QStringLiteral("DESCRIBE"))) {
+            static const QSet<QString> soNoDuckDb = {
+                QStringLiteral("SHOW"),   QStringLiteral("DESCRIBE"), QStringLiteral("FROM"),  QStringLiteral("SUMMARIZE"),
+                QStringLiteral("VALUES"), QStringLiteral("PIVOT"),    QStringLiteral("TABLE"),
+            };
+            if (dialeto == DialetoSql::DuckDb && soNoDuckDb.contains(primeiro)) {
                 return true;
             }
             definirMotivo(
@@ -481,7 +494,7 @@ namespace mdb2sql {
 
     bool ehConsultaSomenteLeitura(const QString& sql, QString* motivo, DialetoSql dialeto) {
         QList<TokenSql> tokens;
-        if (!tokenizarSql(sql, tokens, motivo)) {
+        if (!tokenizarSql(sql, dialeto, tokens, motivo)) {
             return false;
         }
         while (!tokens.isEmpty() && tokens.last().simbolo &&
@@ -511,9 +524,9 @@ namespace mdb2sql {
         return validarTokensLeitura(tokens, 0, dialeto, motivo);
     }
 
-    QStringList separarInstrucoes(const QString& sql) {
+    QStringList separarInstrucoes(const QString& sql, DialetoSql dialeto) {
         QList<TokenSql> tokens;
-        if (!tokenizarSql(sql, tokens, nullptr)) {
+        if (!tokenizarSql(sql, dialeto, tokens, nullptr)) {
             return {sql};
         }
         QStringList instrucoes;

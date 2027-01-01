@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QSet>
 
 namespace mdb2sql {
@@ -62,6 +63,21 @@ namespace mdb2sql {
         }
 
     } // namespace
+
+    std::optional<FormatoArquivo> formatoDaExtensao(const QString& extensao) {
+        static const QHash<QString, FormatoArquivo> formatos = {
+            {QStringLiteral("csv"), FormatoArquivo::Csv},         {QStringLiteral("xlsx"), FormatoArquivo::Excel},
+            {QStringLiteral("duckdb"), FormatoArquivo::DuckDb},   {QStringLiteral("ddb"), FormatoArquivo::DuckDb},
+            {QStringLiteral("sqlite"), FormatoArquivo::Sqlite},   {QStringLiteral("db"), FormatoArquivo::Sqlite},
+            {QStringLiteral("sqlite3"), FormatoArquivo::Sqlite},  {QStringLiteral("s3db"), FormatoArquivo::Sqlite},
+        };
+        const auto it = formatos.constFind(extensao.toLower());
+        return it == formatos.cend() ? std::nullopt : std::optional(*it);
+    }
+
+    FormatoArquivo formatoDoArquivo(const QString& caminho) {
+        return formatoDaExtensao(QFileInfo(caminho).suffix()).value_or(FormatoArquivo::Sqlite);
+    }
 
     bool mesmoCaminho(const QString& a, const QString& b) {
         if (a.isEmpty() || b.isEmpty()) {

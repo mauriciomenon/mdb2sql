@@ -17,6 +17,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace mdb2sql {
 
@@ -41,6 +42,8 @@ namespace mdb2sql {
         void interromperMotor();
         void interromperPesquisaTermos();
         void interromperExportacao(); // never the page or the search that may be running
+        bool interromperSql(quint64 geracaoSql); // only the query of that number; false: it does not run, or the engine cannot stop
+        [[nodiscard]] bool motorInterrompivel() const;
         void rodarExportacao(const std::function<void()>& trabalho);
         // `lerDe`: the file saved from `caminho` (an Access one) that is read in its place; empty: `caminho` itself.
         void abrirBanco(quint64 geracao, const QString& caminho, const QString& lerDe = {});
@@ -155,6 +158,7 @@ namespace mdb2sql {
         const std::atomic<quint64>* geracaoBusca_ = nullptr;
         std::atomic<bool> pesquisandoTermos_{false};
         std::atomic<bool> exportando_{false};
+        std::optional<quint64> sqlEmExecucao_; // with mutexMotor_: the interrupt never falls on the next work
     };
 
     // UI-thread facade owning the QThread and generation counters.
@@ -174,8 +178,10 @@ namespace mdb2sql {
         // The tables with rows that have the words, and how many; a new search or cancelarBusca ends the one before.
         void procurarEmTodas(const QString& busca, const QStringList& tabelas);
         void cancelarBusca();
-        quint64 executarSql(const QString& sql, int limite = 1000);
-        void cancelarSql(); // its answer is not wanted any more
+        quint64 executarSql(const QString& sql, int limite = 1000); // ends the one before
+        void cancelarSql(); // its answer is not wanted any more; DuckDB also stops it
+        // For what would wait for a long query. False: the engine cannot stop one (SQLite), and it goes on to its end.
+        [[nodiscard]] bool cancelarSqlSeParar();
         quint64 pesquisarEtapasTermos(const QList<EtapaPesquisaTermos>& etapas,
                                       const QString& tabelaRestrita = {});
         quint64 pesquisarTermos(const QString& texto, const OpcoesTermos& opcoes,
@@ -222,7 +228,7 @@ namespace mdb2sql {
         void esquemaCarregado(const QString& tabela, const QList<mdb2sql::ColunaEsquema>& colunas);
         void erroEsquema(const QString& tabela, const QString& mensagem);
         void tabelasAchadas(const QList<mdb2sql::EntradaCatalogo>& tabelas);
-        void tabelaNaoLida(const QString& tabela, const QString& erro); // left out of the search in all the tables
+        void tabelaNaoLida(const QString& tabela, const QString& erro); // left out of the search in all the tables or of the schema
         void sqlExecutado(const mdb2sql::PaginaDados& pagina, qint64 duracaoMs);
         void erroSql(const QString& mensagem);
         void termosPesquisados(const mdb2sql::ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
@@ -235,6 +241,7 @@ namespace mdb2sql {
             std::function<void(WorkerBanco&, quint64, const TokenCancelamento&)>;
         void iniciarExportacao(TrabalhoExportacao trabalho,
                                EscolhaInteiro escolha = EscolhaInteiro::Perguntar);
+        void pararSql(quint64 geracaoSql);
 
         QThread thread_;
         WorkerBanco* worker_ = nullptr; // deleted after thread_ ends

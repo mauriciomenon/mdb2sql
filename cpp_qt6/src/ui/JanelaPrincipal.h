@@ -176,6 +176,7 @@ namespace mdb2sql {
         void mostrarMensagem(const QString& texto, NivelLog nivel); // in the status bar
         void registrar(const QString& texto, NivelLog nivel);       // in the Log
         void avisar(const QString& texto, NivelLog nivel);          // in both
+        [[nodiscard]] NivelLog nivelDaNaoLida(const QString& nome) const;
         void atualizarAlertas();
         void mostrarEspera(bool esperando);
         void encerrarAndamento(QPointer<CaixaAndamento>& caixa);

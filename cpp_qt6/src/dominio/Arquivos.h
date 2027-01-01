@@ -4,7 +4,22 @@
 #include <QString>
 #include <QStringList>
 
+#include <optional>
+
 namespace mdb2sql {
+
+    enum class FormatoArquivo {
+        Csv,
+        Excel,
+        DuckDb,
+        Sqlite
+    };
+
+    // The format an extension names ("ddb" too); none for an extension of no format.
+    [[nodiscard]] std::optional<FormatoArquivo> formatoDaExtensao(const QString& extensao);
+
+    // The format a file is read and written in: with an extension of no format, SQLite.
+    [[nodiscard]] FormatoArquivo formatoDoArquivo(const QString& caminho);
 
     // The same file, also with another spelling of the path (no case on Windows): never write over the open one.
     [[nodiscard]] bool mesmoCaminho(const QString& a, const QString& b);

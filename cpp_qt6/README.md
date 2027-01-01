@@ -15,6 +15,7 @@ Native Qt 6 desktop viewer and exporter for Microsoft Access (`.accdb`/`.mdb`), 
 
 - SQLite stores decimals as 8-byte floats: Currency and Decimal values are exact up to 15 significant digits; beyond that they are rounded. DuckDB keeps every digit.
 - SQLite holds integers of up to 64 bits: for a larger one the program asks before saving (largest value, text, or cancel).
+- In a SQLite file or a converted Access one, the SQL tab runs in SQLite itself: a whole number divided by another gives a whole number (`1/2` is `0`; write `1.0/2`). The other versions run it in DuckDB, where `1/2` is `0.5`.
 
 ## Build and test
 

@@ -197,10 +197,11 @@ namespace mdb2sql {
         if (caminhoAtual_.isEmpty() || aberturaEmAndamento_ || sql.isEmpty()) { // it would run on the file that is opening
             return;
         }
-        const QStringList instrucoes = separarInstrucoes(sql);
+        const DialetoSql dialeto = dialetoDe(motorAtual_, motorConverteu_);
+        const QStringList instrucoes = separarInstrucoes(sql, dialeto);
         for (qsizetype i = 0; i + 1 < instrucoes.size(); ++i) {
             QString motivo;
-            if (!ehConsultaSomenteLeitura(instrucoes.at(i), &motivo, dialetoDe(motorAtual_, motorConverteu_))) {
+            if (!ehConsultaSomenteLeitura(instrucoes.at(i), &motivo, dialeto)) {
                 controlador_.cancelarSql(); // the answer of the one before would come over this error
                 aoErroSql(motivo);
                 return;

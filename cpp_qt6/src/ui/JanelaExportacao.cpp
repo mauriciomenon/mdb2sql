@@ -20,7 +20,7 @@ namespace mdb2sql {
 
     namespace {
 
-        QString normalizarDestinoPorFiltro(QString destino, const QString& filtro,
+        QString normalizarDestinoPorFiltro(const QString& destino, const QString& filtro,
                                            const QString& extPadrao = {}) {
             if (destino.isEmpty()) {
                 return destino;
@@ -34,28 +34,12 @@ namespace mdb2sql {
                 }
                 return destino;
             }
-            const QString extAtual = QFileInfo(destino).suffix().toLower();
-            const bool ehSqliteValido =
-                (extAlvo == QLatin1StringView("sqlite") &&
-                 (extAtual == QLatin1StringView("sqlite") || extAtual == QLatin1StringView("db")));
-            const bool ehDuckValido =
-                (extAlvo == QLatin1StringView("duckdb") &&
-                 (extAtual == QLatin1StringView("duckdb") || extAtual == QLatin1StringView("ddb")));
-            if (extAtual == extAlvo || ehSqliteValido || ehDuckValido) {
-                return destino;
-            }
-            if (extAtual.isEmpty()) {
+            const QString extAtual = QFileInfo(destino).suffix();
+            const std::optional<FormatoArquivo> atual = formatoDaExtensao(extAtual);
+            if (!atual) {
                 return destino + QLatin1Char('.') + extAlvo;
             }
-            static const QStringList kSufixosExport = {
-                QStringLiteral("csv"),    QStringLiteral("xlsx"),   QStringLiteral("duckdb"),
-                QStringLiteral("ddb"),    QStringLiteral("sqlite"), QStringLiteral("db"),
-            };
-            if (kSufixosExport.contains(extAtual)) {
-                destino.chop(extAtual.size());
-                return destino + extAlvo;
-            }
-            return destino + QLatin1Char('.') + extAlvo;
+            return atual == formatoDaExtensao(extAlvo) ? destino : destino.chopped(extAtual.size()) + extAlvo;
         }
 
         QString confirmarDestinoNormalizado(QWidget* pai, const QString& escolhido,
@@ -80,18 +64,10 @@ namespace mdb2sql {
         }
 
         QString rotuloFormatoDestino(const QString& destino) {
-            const QString ext = QFileInfo(destino).suffix().toLower();
-            if (ext == QLatin1StringView("xlsx")) {
-                return QStringLiteral("XLSX");
-            }
-            if (ext == QLatin1StringView("duckdb") || ext == QLatin1StringView("ddb")) {
-                return QStringLiteral("DuckDB");
-            }
-            if (ext == QLatin1StringView("sqlite") || ext == QLatin1StringView("sqlite3") ||
-                ext == QLatin1StringView("db") || ext == QLatin1StringView("s3db")) {
-                return QStringLiteral("SQLite");
-            }
-            return QStringLiteral("SQLite"); // what Save writes with another extension
+            const FormatoArquivo formato = formatoDoArquivo(destino);
+            return formato == FormatoArquivo::Excel    ? QStringLiteral("XLSX")
+                   : formato == FormatoArquivo::DuckDb ? QStringLiteral("DuckDB")
+                                                       : QStringLiteral("SQLite");
         }
 
         // The count of all columns, then the first ones, each with its value and what would be written.
@@ -211,7 +187,7 @@ namespace mdb2sql {
             return;
         }
         conversaoNaoSalva_ = conversaoNaoSalva_ && !ok; // saved in any of the formats
-        if (ok && ehArquivoAccess(caminhoAtual_) && QFileInfo(destino).suffix().compare(QStringLiteral("xlsx"), Qt::CaseInsensitive) != 0) {
+        if (ok && ehArquivoAccess(caminhoAtual_) && formatoDoArquivo(destino) != FormatoArquivo::Excel) {
             lembrarConversao(caminhoAtual_, versaoAtual_, destino); // the next time it opens without converting
         }
         concluirExportacao(destino, ok, erro, 0);

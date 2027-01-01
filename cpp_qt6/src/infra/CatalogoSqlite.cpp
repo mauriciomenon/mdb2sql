@@ -64,6 +64,9 @@ namespace mdb2sql {
 
             // BOOLEAN stores 0 and 1: true and false.
             [[nodiscard]] QVariant valor(const QVariant& v) const {
+                if (v.typeId() == QMetaType::QByteArray && v.toByteArray().isNull()) {
+                    return QByteArray(""); // X'': the driver gives a null one, that a filter or an export would write as NULL
+                }
                 const bool inteiro = v.typeId() == QMetaType::LongLong || v.typeId() == QMetaType::Int;
                 if (booleana && inteiro && (v.toLongLong() == 0 || v.toLongLong() == 1)) {
                     return v.toBool();
@@ -78,19 +81,21 @@ namespace mdb2sql {
             int casas;
         };
 
-        // The columns of a SELECT * with their types in the table. `numeroNoFim`: the last one is the row number, that SQLite
-        // may give the name of a column of the table.
-        QList<ColunaLida> colunasPorNome(const QSqlRecord& rec, const QList<ColunaEsquema>& esquema, bool numeroNoFim = false) {
+        // The columns of a SELECT *, by their place in the table: the driver takes the quotes out of their names, and the row
+        // number that may come after them may have the name of one.
+        QList<ColunaLida> colunasDaTabela(const QSqlRecord& rec, const QList<ColunaEsquema>& esquema) {
             QList<ColunaLida> colunas;
             for (int i = 0; i < rec.count(); ++i) {
-                const auto it = std::find_if(esquema.cbegin(), esquema.cend(),
-                                             [nome = rec.fieldName(i)](const ColunaEsquema& c) { return c.nome == nome; });
                 ColunaEsquema semTipo;
                 semTipo.nome = rec.fieldName(i);
-                const bool daTabela = it != esquema.cend() && !(numeroNoFim && i == rec.count() - 1);
-                colunas.append(ColunaLida(daTabela ? *it : semTipo));
+                colunas.append(ColunaLida(esquema.value(i, semTipo)));
             }
             return colunas;
+        }
+
+        // Rows with the same sort value, or found through an index, follow the table. `numero`: numeroDaLinha.
+        QString comDesempate(const QString& orderSql, const QString& numero) {
+            return numero.isEmpty() ? orderSql : (orderSql.isEmpty() ? QStringLiteral(" ORDER BY ") : orderSql + QStringLiteral(", ")) + numero;
         }
 
         // Runtime errors (overflow, malformed JSON, damaged page) arrive while the rows are read.
@@ -242,7 +247,7 @@ namespace mdb2sql {
         consulta.setForwardOnly(true);
         if (!consulta.exec(QStringLiteral(
                 "SELECT name, type FROM sqlite_master WHERE type IN ('table','view') "
-                "AND name NOT LIKE 'sqlite_%'"))) {
+                "AND name NOT LIKE 'sqlite~_%' ESCAPE '~'"))) { // without it "_" is any letter: "SQLite Config" went away
             erro_ = textoDoErro(consulta.lastError());
             return std::nullopt;
         }
@@ -258,6 +263,7 @@ namespace mdb2sql {
             erro_ = erro;
             return std::nullopt;
         }
+        ordenarPorNome(lista);
         return lista;
     }
 
@@ -318,24 +324,32 @@ namespace mdb2sql {
         return colunas;
     }
 
-    // The columns of a free SQL, each with its type in the table it comes from; an expression has none.
+    // The columns of a free SQL, each with its type in the table it comes from; an expression has none. The driver only tells
+    // the name of a column in the result: SELECT qtd AS ativo is not the column "ativo" when the driver sees another type in it.
     QList<ColunaEsquema> CatalogoSqlite::colunasDaConsulta(const QSqlRecord& rec) {
-        QHash<QString, QList<ColunaEsquema>> esquemas;
+        struct Origem {
+            QSqlRecord colunas;
+            QList<ColunaEsquema> esquema;
+        };
+        QHash<QString, Origem> origens;
         QList<ColunaEsquema> colunas;
         for (int i = 0; i < rec.count(); ++i) {
-            const QString tabela = rec.field(i).tableName();
-            if (!tabela.isEmpty() && !esquemas.contains(tabela)) {
-                esquemas.insert(tabela, esquemaTabela(tabela).value_or(QList<ColunaEsquema>{}));
+            const QSqlField campo = rec.field(i);
+            const QString tabela = campo.tableName();
+            if (!tabela.isEmpty() && !origens.contains(tabela)) {
+                QSqlQuery q(QSqlDatabase::database(conexao_, false));
+                (void)q.exec(QStringLiteral("SELECT * FROM %1 LIMIT 0").arg(citarIdentificadorSql(tabela)));
+                origens.insert(tabela, {q.record(), esquemaTabela(tabela).value_or(QList<ColunaEsquema>{})});
             }
             ColunaEsquema coluna;
-            coluna.nome = rec.fieldName(i);
-            if (rec.field(i).metaType().id() == QMetaType::Bool) {
+            coluna.nome = campo.name();
+            if (campo.metaType().id() == QMetaType::Bool) {
                 coluna.tipo = QStringLiteral("BOOLEAN"); // the driver knows it also under another name (SELECT ativo AS x)
             }
-            const QList<ColunaEsquema> daTabela = esquemas.value(tabela);
-            const auto achada = std::find_if(daTabela.cbegin(), daTabela.cend(),
-                                             [&coluna](const ColunaEsquema& c) { return c.nome == coluna.nome; });
-            colunas.append(achada != daTabela.cend() ? *achada : coluna);
+            const Origem origem = origens.value(tabela);
+            const int c = origem.colunas.indexOf(campo.name());
+            const bool mesma = c >= 0 && origem.colunas.field(c).metaType() == campo.metaType();
+            colunas.append(mesma ? origem.esquema.value(c, coluna) : coluna);
         }
         return colunas;
     }
@@ -379,7 +393,7 @@ namespace mdb2sql {
         qDados.setForwardOnly(true);
         qDados.prepare(
             QStringLiteral("SELECT *%4 FROM %1%2%3 LIMIT ? OFFSET ?")
-                .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql, clausulas.orderSql,
+                .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql, comDesempate(clausulas.orderSql, numero),
                      numero.isEmpty() ? QString() : QStringLiteral(", ") + numero));
         for (const QVariant& p : clausulas.parametros) {
             qDados.addBindValue(p);
@@ -396,7 +410,7 @@ namespace mdb2sql {
         pagina.totalFiltrado = totalFiltrado;
         pagina.deslocamento = deslocamento;
 
-        QList<ColunaLida> lidas = colunasPorNome(qDados.record(), *esquema, !numero.isEmpty());
+        QList<ColunaLida> lidas = colunasDaTabela(qDados.record(), *esquema);
         CursorSqlite linhas(std::move(qDados), std::move(lidas));
         pagina.colunas = linhas.colunas();
         pagina.ehNumerica = linhas.colunasNumericas();
@@ -451,7 +465,7 @@ namespace mdb2sql {
                 erro_ = textoDoErro(q.lastError());
                 return std::nullopt;
             }
-            QList<ColunaLida> lidas = colunasPorNome(q.record(), esquema, true);
+            QList<ColunaLida> lidas = colunasDaTabela(q.record(), esquema);
             CursorSqlite linhas(std::move(q), std::move(lidas));
             pagina.emplace();
             pagina->tabela = tabela;
@@ -528,7 +542,7 @@ namespace mdb2sql {
         }
         QList<bool> tipoDetectado;
         for (int i = 0; i < rec.count(); ++i) {
-            pagina.colunas.append(rec.fieldName(i));
+            pagina.colunas.append(tipadas.at(i).nome);
             pagina.ehNumerica.append(false);
             tipoDetectado.append(false);
         }
@@ -580,7 +594,7 @@ namespace mdb2sql {
         if (!abrirConsultaComEsquema(consulta, *esquema, query, nullptr)) {
             return nullptr;
         }
-        QList<ColunaLida> lidas = colunasPorNome(query.record(), *esquema);
+        QList<ColunaLida> lidas = colunasDaTabela(query.record(), *esquema);
         return std::make_unique<CursorSqlite>(std::move(query), std::move(lidas));
     }
 
@@ -606,7 +620,7 @@ namespace mdb2sql {
         if (esquemaOut) {
             *esquemaOut = esq;
         }
-        QList<ColunaLida> lidas = colunasPorNome(query.record(), esq);
+        QList<ColunaLida> lidas = colunasDaTabela(query.record(), esq);
         return std::make_unique<CursorSqlite>(std::move(query), std::move(lidas));
     }
 
@@ -639,7 +653,8 @@ namespace mdb2sql {
         outQuery.setForwardOnly(true);
         outQuery.prepare(
             QStringLiteral("SELECT * FROM %1%2%3")
-                .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql, clausulas.orderSql));
+                .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql,
+                     comDesempate(clausulas.orderSql, numeroDaLinha(req.tabela, esquema))));
         for (const QVariant& p : clausulas.parametros) {
             outQuery.addBindValue(p);
         }

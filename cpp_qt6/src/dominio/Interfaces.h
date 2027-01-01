@@ -64,6 +64,7 @@ namespace mdb2sql {
         [[nodiscard]] virtual bool abrir(const QString& caminho) = 0;
         virtual void fechar() = 0;
         virtual void interromper() {}
+        [[nodiscard]] virtual bool interrompivel() const { return false; } // Qt gives no way to stop a query of SQLite
         [[nodiscard]] virtual bool aberto() const = 0;
         [[nodiscard]] virtual const QString& caminho() const = 0;
         [[nodiscard]] virtual const QString& erro() const = 0;

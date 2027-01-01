@@ -71,11 +71,22 @@ namespace mdb2sql {
             return st == DuckDBSuccessC;
         }
 
+        // DuckDB keeps "infinity" in the two ends of the number, and its library throws when asked for their date. Empty: a date.
+        template <typename T>
+        QString infinitoDuck(T valor) {
+            constexpr T kInfinito = (std::numeric_limits<T>::max)();
+            return valor == kInfinito    ? QStringLiteral("infinity")
+                   : valor == -kInfinito ? QStringLiteral("-infinity")
+                                         : QString();
+        }
+
         QString formatarDataDuck(const duckdb_date_struct_c& d) {
-            return QStringLiteral("%1-%2-%3")
-                .arg(d.year, 4, 10, QLatin1Char('0'))
+            const bool antesDeCristo = d.year <= 0; // the year 0 is 1 BC
+            return QStringLiteral("%1-%2-%3%4")
+                .arg(antesDeCristo ? 1 - d.year : d.year, 4, 10, QLatin1Char('0'))
                 .arg(static_cast<int>(d.month), 2, 10, QLatin1Char('0'))
-                .arg(static_cast<int>(d.day), 2, 10, QLatin1Char('0'));
+                .arg(static_cast<int>(d.day), 2, 10, QLatin1Char('0'))
+                .arg(antesDeCristo ? QStringLiteral(" (BC)") : QString());
         }
 
         QString formatarHoraDuck(const duckdb_time_struct_c& t) {
@@ -94,11 +105,18 @@ namespace mdb2sql {
             return base;
         }
 
-        QString formatarTimestampDuck(const duckdb_timestamp_struct_c& ts) {
+        QString formatarTimestampDuck(const DuckDbApi& api, int64_t valor, int64_t microsPorUnidade) {
+            if (const QString infinito = infinitoDuck(valor); !infinito.isEmpty()) {
+                return infinito;
+            }
+            const duckdb_timestamp_struct_c ts = api.from_timestamp({valor * microsPorUnidade});
             return formatarDataDuck(ts.date) + QLatin1Char(' ') + formatarHoraDuck(ts.time);
         }
 
         QString formatarTimestampNsDuck(const DuckDbApi& api, int64_t ns) {
+            if (const QString infinito = infinitoDuck(ns); !infinito.isEmpty()) {
+                return infinito;
+            }
             // Floor division toward -inf so negative pre-1970 timestamps keep positive sub-second ns.
             int64_t micros = ns / 1000LL;
             int64_t remNs = ns % 1000LL;
@@ -261,6 +279,14 @@ namespace mdb2sql {
             return cursor.erro().isEmpty();
         }
 
+        // Twice: the interrupt of a canceled query may fall on the first one, and the next query would find a transaction open.
+        void desfazerTransacao(const DuckDbApi& api, duckdb_connection_c conn) {
+            const QString comando = QStringLiteral("ROLLBACK");
+            if (!executarComandoSimples(api, conn, comando)) {
+                executarComandoSimples(api, conn, comando);
+            }
+        }
+
         QString removerPontoEVirgulaFinalSql(const QString& sql) {
             QString s = sql.trimmed();
             while (s.endsWith(QLatin1Char(';'))) {
@@ -407,26 +433,21 @@ namespace mdb2sql {
                         return DuckDbApi::decodificarBlob(blobs[rowIdx]);
                     }
                     case DUCKDB_TYPE_DATE_C: {
-                        const auto* dates = static_cast<const duckdb_date_c*>(dados);
-                        return formatarDataDuck(api_.from_date(dates[rowIdx]));
+                        const duckdb_date_c dia = static_cast<const duckdb_date_c*>(dados)[rowIdx];
+                        const QString infinito = infinitoDuck(dia.days);
+                        return infinito.isEmpty() ? formatarDataDuck(api_.from_date(dia)) : infinito;
                     }
                     case DUCKDB_TYPE_TIME_C: {
                         const auto* times = static_cast<const duckdb_time_c*>(dados);
                         return formatarHoraDuck(api_.from_time(times[rowIdx]));
                     }
                     case DUCKDB_TYPE_TIMESTAMP_C:
-                    case DUCKDB_TYPE_TIMESTAMP_TZ_C: {
-                        const auto* ts = static_cast<const duckdb_timestamp_c*>(dados);
-                        return formatarTimestampDuck(api_.from_timestamp(ts[rowIdx]));
-                    }
-                    case DUCKDB_TYPE_TIMESTAMP_S_C: {
-                        const int64_t sec = static_cast<const int64_t*>(dados)[rowIdx];
-                        return formatarTimestampDuck(api_.from_timestamp({sec * 1000000LL}));
-                    }
-                    case DUCKDB_TYPE_TIMESTAMP_MS_C: {
-                        const int64_t ms = static_cast<const int64_t*>(dados)[rowIdx];
-                        return formatarTimestampDuck(api_.from_timestamp({ms * 1000LL}));
-                    }
+                    case DUCKDB_TYPE_TIMESTAMP_TZ_C:
+                        return formatarTimestampDuck(api_, static_cast<const int64_t*>(dados)[rowIdx], 1);
+                    case DUCKDB_TYPE_TIMESTAMP_S_C:
+                        return formatarTimestampDuck(api_, static_cast<const int64_t*>(dados)[rowIdx], 1000000);
+                    case DUCKDB_TYPE_TIMESTAMP_MS_C:
+                        return formatarTimestampDuck(api_, static_cast<const int64_t*>(dados)[rowIdx], 1000);
                     case DUCKDB_TYPE_TIMESTAMP_NS_C: {
                         const int64_t ns = static_cast<const int64_t*>(dados)[rowIdx];
                         return formatarTimestampNsDuck(api_, ns);
@@ -508,7 +529,8 @@ namespace mdb2sql {
 
             const duckdb_statement_type_c stType = api.prepared_statement_type(stmt);
             if (stType != DUCKDB_STATEMENT_SELECT_C && stType != DUCKDB_STATEMENT_EXPLAIN_C &&
-                stType != DUCKDB_STATEMENT_PRAGMA_C && stType != DUCKDB_STATEMENT_RELATION_C) {
+                stType != DUCKDB_STATEMENT_PRAGMA_C && stType != DUCKDB_STATEMENT_RELATION_C &&
+                stType != DUCKDB_STATEMENT_MULTI_C) {
                 erroOut = t("error.duck_read_only");
                 api.destroy_prepare(&stmt);
                 return nullptr;
@@ -634,9 +656,12 @@ namespace mdb2sql {
         }
 
         // Rows with the same sort value follow the table order, so the pages never repeat or skip a
-        // row: rowid in a table, the other columns in a view.
+        // row and a file has the order of the grid: rowid in a table, the other columns in a view.
         QString desempateDuckDb(const DuckDbApi& api, duckdb_connection_c conn, const QString& tabela,
                                 const QList<ColunaEsquema>& esquema, const QString& colunaOrdem) {
+            if (colunaOrdem.isEmpty()) {
+                return {};
+            }
             if (executarComandoSimples(
                     api, conn,
                     QStringLiteral("SELECT rowid FROM %1 LIMIT 0").arg(citarIdentificadorSql(tabela)))) {
@@ -645,7 +670,7 @@ namespace mdb2sql {
             QString outras;
             for (const ColunaEsquema& col : esquema) {
                 if (col.nome != colunaOrdem) {
-                    outras += QStringLiteral(", ") + citarIdentificadorSql(col.nome);
+                    outras += QStringLiteral(", %1.%2").arg(citarIdentificadorSql(tabela), citarIdentificadorSql(col.nome));
                 }
             }
             return outras;
@@ -766,8 +791,7 @@ namespace mdb2sql {
         const DuckDbApi& api = DuckDbApi::instancia();
         const QString sql = QStringLiteral(
             "SELECT table_name, table_type FROM information_schema.tables "
-            "WHERE table_schema = current_schema() AND table_type IN ('BASE TABLE', 'VIEW') "
-            "ORDER BY table_name");
+            "WHERE table_schema = current_schema() AND table_type IN ('BASE TABLE', 'VIEW')");
         auto cursor = executarConsultaStreaming(api, conn_, sql, {}, nullptr, erro_);
         if (!cursor) {
             return std::nullopt;
@@ -784,6 +808,7 @@ namespace mdb2sql {
             erro_ = cursor->erro();
             return std::nullopt;
         }
+        ordenarPorNome(lista);
         return lista;
     }
 
@@ -865,9 +890,7 @@ namespace mdb2sql {
             }
         }
         const QList<ColunaEsquema> lidas = temNumero ? comNumeroDaLinha(*esquema) : *esquema;
-        if (!clausulas.orderSql.isEmpty()) {
-            clausulas.orderSql += desempateDuckDb(api, conn_, req.tabela, *esquema, req.colunaOrdem);
-        }
+        clausulas.orderSql += desempateDuckDb(api, conn_, req.tabela, *esquema, req.colunaOrdem);
         const std::optional<qint64> totalFiltrado = contarFiltradas(req.tabela, clausulas);
         if (!totalFiltrado) {
             return std::nullopt;
@@ -976,7 +999,7 @@ namespace mdb2sql {
         auto cursor =
             executarConsultaStreaming(api, conn_, consulta.sql, {}, &consulta.esquema, erro_);
         if (!cursor) {
-            executarComandoSimples(api, conn_, QStringLiteral("ROLLBACK"));
+            desfazerTransacao(api, conn_);
             return std::nullopt;
         }
 
@@ -1000,7 +1023,7 @@ namespace mdb2sql {
         }
         const QString erroCur = cursor->erro();
         cursor.reset();
-        executarComandoSimples(api, conn_, QStringLiteral("ROLLBACK"));
+        desfazerTransacao(api, conn_);
         if (!erroCur.isEmpty()) {
             erro_ = erroCur;
             return std::nullopt;
@@ -1027,8 +1050,10 @@ namespace mdb2sql {
         if (!montarClausulasTabela(consulta, *esquema, true, clausulas, erro_)) {
             return nullptr;
         }
+        const DuckDbApi& api = DuckDbApi::instancia();
+        clausulas.orderSql += desempateDuckDb(api, conn_, consulta.tabela, *esquema, consulta.colunaOrdem);
         return executarConsultaStreaming(
-            DuckDbApi::instancia(), conn_,
+            api, conn_,
             QStringLiteral("SELECT %1 FROM %2%3%4")
                 .arg(montarProjecaoDuckDb(*esquema), citarIdentificadorSql(consulta.tabela),
                      clausulas.whereSql, clausulas.orderSql),

@@ -1,5 +1,6 @@
 // The identity of a row, for the marks of the Data tab: the row number of the engine or, in a view and in a table without
-// it, a number made from the whole row (equal rows are marked together). Shared by the SQLite and DuckDB catalogs.
+// it, a number made from the whole row (equal rows are marked together). Shared by the SQLite and DuckDB catalogs; the
+// Advanced Search uses it for the views.
 #pragma once
 
 #include "dominio/Interfaces.h"

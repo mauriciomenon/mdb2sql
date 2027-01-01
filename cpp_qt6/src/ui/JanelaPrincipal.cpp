@@ -392,7 +392,7 @@ namespace mdb2sql {
         connect(&controlador_, &ControladorBanco::tabelasAchadas, this,
                 &JanelaPrincipal::aoTabelasAchadas);
         connect(&controlador_, &ControladorBanco::tabelaNaoLida, this, [this](const QString& tabela, const QString& erro) {
-            registrar(QStringLiteral("%1: %2").arg(tabela, erro), NivelLog::Aviso); // the list has no rows of it
+            registrar(QStringLiteral("%1: %2").arg(tabela, erro), nivelDaNaoLida(tabela)); // the list, or the file, has no rows of it
         });
         connect(painelTermos_, &PainelPesquisaAvancada::disponibilidadePesquisaAlterada, this,
                 &JanelaPrincipal::atualizarAcoesExportacao);
@@ -716,7 +716,7 @@ namespace mdb2sql {
         if (ehConvertido) {
             registrar(t("log.temporary").arg(caminhoEfetivo), NivelLog::Info);
         } else if (!lidoDe_.isEmpty() && mesmoCaminho(lidoDe_, caminhoEfetivo)) {
-            const bool duckdb = QFileInfo(lidoDe_).suffix().compare(QStringLiteral("duckdb"), Qt::CaseInsensitive) == 0;
+            const bool duckdb = formatoDoArquivo(lidoDe_) == FormatoArquivo::DuckDb;
             registrar(t("log.reused").arg(QFileInfo(caminho_->text()).fileName(),
                                           duckdb ? QStringLiteral("DuckDB") : QStringLiteral("SQLite"), QDir::toNativeSeparators(lidoDe_)),
                       NivelLog::Info);
@@ -803,10 +803,14 @@ namespace mdb2sql {
         painelTermos_->aplicarResultado(resultado, duracaoMs);
         atualizarAcoesExportacao();
         for (qsizetype i = 0; i < resultado.avisos.size(); ++i) {
-            const EntradaCatalogo* tabela = modeloTabelas_->entradaPorNome(resultado.tabelasDosAvisos.value(i));
-            const bool jaSabido = tabela && tabela->estado == EstadoContagem::Erro; // the list already shows it without a count
-            registrar(resultado.avisos.at(i), jaSabido ? NivelLog::Info : NivelLog::Aviso);
+            registrar(resultado.avisos.at(i), nivelDaNaoLida(resultado.tabelasDosAvisos.value(i)));
         }
+    }
+
+    // A table that cannot be read is no news when the list already shows it without a count.
+    NivelLog JanelaPrincipal::nivelDaNaoLida(const QString& nome) const {
+        const EntradaCatalogo* tabela = modeloTabelas_->entradaPorNome(nome);
+        return tabela && tabela->estado == EstadoContagem::Erro ? NivelLog::Info : NivelLog::Aviso;
     }
 
     void JanelaPrincipal::atualizarTituloJanela() {

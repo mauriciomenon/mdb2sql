@@ -11,6 +11,8 @@
 #include "infra/PesquisaTermos.h"
 #include "infra/WorkerBanco.h"
 
+#include "AuxiliarTestes.h"
+
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
@@ -239,6 +241,16 @@ void Fatia3Tests::escritaXlsxMultiplasAbasECancelamento() {
     tok.cancelar();
     QVERIFY(!exportarBancoXlsx(cat, destinoCancelado, tok, {}, &erro));
     QVERIFY(!QFileInfo::exists(destinoCancelado));
+
+    // A file that was there stays, also when the cancel comes after the last row.
+    QFile antigo(destinoCancelado);
+    QVERIFY(antigo.open(QIODevice::WriteOnly) && antigo.write("antigo") == 6);
+    antigo.close();
+    QVERIFY(!exportarBancoXlsx(cat, destinoCancelado, tok, {}, &erro));
+    const TokenCancelamento tarde = TokenCancelamento::criar();
+    testes::CursorCanceladoNoFim cursor(tarde);
+    QVERIFY(!exportarCursorXlsx(QStringLiteral("t"), cursor, destinoCancelado, tarde, &erro));
+    QCOMPARE(testes::lerArquivo(destinoCancelado), QByteArray("antigo"));
 }
 
 void Fatia3Tests::nomesSegurosEPastaCsvAtomica() {

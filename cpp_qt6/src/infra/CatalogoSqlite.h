@@ -36,7 +36,7 @@ namespace mdb2sql {
         [[nodiscard]] const QString& erro() const override;
         [[nodiscard]] QString nomeMotor() const override;
 
-        // Lists tables and views in file order immediately (without blocking on COUNT(*)).
+        // Lists tables and views in alphabetical order immediately (without blocking on COUNT(*)).
         [[nodiscard]] std::optional<QList<EntradaCatalogo>> listarEntradas() override;
 
         // Counts rows of a single table or view. Broken views fail in isolation.

@@ -24,6 +24,7 @@ namespace mdb2sql {
         [[nodiscard]] bool abrir(const QString& caminhoBanco) override;
         void fechar() override;
         void interromper() override;
+        [[nodiscard]] bool interrompivel() const override { return true; }
 
         [[nodiscard]] std::optional<QList<EntradaCatalogo>> listarEntradas() override;
         [[nodiscard]] ResultadoContagem contarTabela(const QString& nomeTab) override;

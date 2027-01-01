@@ -1,6 +1,7 @@
 #include "infra/PesquisaTermos.h"
 
 #include "dominio/Idioma.h"
+#include "infra/LinhasMarcadas.h"
 
 #include <QHash>
 #include <QLocale>
@@ -221,6 +222,19 @@ namespace mdb2sql {
             return comp;
         }
 
+        // The cell without the spaces at its ends, only them: a line break or a tab there is part of the text, as in the
+        // trim() of the other versions.
+        QString semEspacosNasPontas(const QString& celula) {
+            QStringView texto(celula);
+            while (texto.startsWith(QLatin1Char(' '))) {
+                texto = texto.sliced(1);
+            }
+            while (texto.endsWith(QLatin1Char(' '))) {
+                texto.chop(1);
+            }
+            return texto.toString();
+        }
+
         // The first term of the step, in the pasted order, that finds the row; -1: none.
         int primeiroTermoNaLinha(const QVariantList& valores, const QList<bool>& colNumerica,
                                  EtapaCompilada& etapa) {
@@ -238,7 +252,7 @@ namespace mdb2sql {
                 }
                 const QString textoCelula = v.toString();
                 if (!etapa.opcoes.contem) {
-                    const QString normTrim = normalizarTexto(textoCelula.trimmed());
+                    const QString normTrim = normalizarTexto(semEspacosNasPontas(textoCelula));
                     const auto it = etapa.indiceExato.constFind(normTrim);
                     if (it != etapa.indiceExato.cend()) {
                         achou(it.value());
@@ -260,7 +274,7 @@ namespace mdb2sql {
                         const QString& chave = etapa.lista.chavesNormalizadas.at(t);
                         if (chave.isEmpty()) {
                             if (etapa.lista.termosOriginais.at(t).isEmpty() &&
-                                normFull.trimmed().isEmpty()) {
+                                semEspacosNasPontas(normFull).isEmpty()) {
                                 achou(t);
                             }
                             continue;
@@ -428,20 +442,23 @@ namespace mdb2sql {
             return res;
         }
 
+        const auto entradas = catalogo.listarEntradas();
+        if (!entradas) {
+            res.avisos.append(catalogo.erro());
+            res.tabelasDosAvisos.append(QString());
+            res.naoEncontrados = res.termosBuscados;
+            return res;
+        }
         QStringList tabelasAlvo;
+        QSet<QString> visoes;
+        for (const EntradaCatalogo& e : *entradas) {
+            tabelasAlvo.append(e.nome);
+            if (e.visao) {
+                visoes.insert(e.nome);
+            }
+        }
         if (!tabelaRestrita.isEmpty()) {
-            tabelasAlvo.append(tabelaRestrita);
-        } else {
-            const auto entradas = catalogo.listarEntradas();
-            if (!entradas) {
-                res.avisos.append(catalogo.erro());
-                res.tabelasDosAvisos.append(QString());
-                res.naoEncontrados = res.termosBuscados;
-                return res;
-            }
-            for (const EntradaCatalogo& e : *entradas) {
-                tabelasAlvo.append(e.nome);
-            }
+            tabelasAlvo = {tabelaRestrita};
         }
 
         const auto avisar = [&res](const QString& tabela, const QString& erro) {
@@ -487,7 +504,9 @@ namespace mdb2sql {
                 QVariantList valores = lerLinha(*cursor, nCols);
                 if (const int termo = termoDaLinha(valores, colNumerica, compiladas); termo >= 0) {
                     ++hitTabela.linhasEncontradas;
-                    primeiras.guardar(termo, lidas, std::move(valores));
+                    // A view may come in another order the next time: there the mark follows the content, as in the Data tab.
+                    const qint64 chave = visoes.contains(nomeTabela) ? chavePorConteudo(valores) : lidas;
+                    primeiras.guardar(termo, chave, std::move(valores));
                 }
             }
             hitTabela.truncado = hitTabela.linhasEncontradas > limitePorTabela;

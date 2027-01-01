@@ -50,7 +50,8 @@ namespace mdb2sql {
         DUCKDB_STATEMENT_SELECT_C = 1,
         DUCKDB_STATEMENT_EXPLAIN_C = 4,
         DUCKDB_STATEMENT_PRAGMA_C = 17,
-        DUCKDB_STATEMENT_RELATION_C = 22
+        DUCKDB_STATEMENT_RELATION_C = 22,
+        DUCKDB_STATEMENT_MULTI_C = 27 // a PIVOT without the list of its values
     };
 
     struct duckdb_database_c {

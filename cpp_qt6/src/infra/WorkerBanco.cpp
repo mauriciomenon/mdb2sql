@@ -15,6 +15,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMetaObject>
+#include <QScopeGuard>
+#include <QTimer>
 
 #include <chrono>
 #include <limits>
@@ -25,6 +27,7 @@ namespace mdb2sql {
 
         using ParAbaPagina = QPair<QString, mdb2sql::PaginaDados>;
         using ListaAbasPaginas = QList<ParAbaPagina>;
+        constexpr std::chrono::milliseconds kEntreInterrupcoes{50};
 
         void registrarTiposMeta() {
             static const bool registrado = [] {
@@ -94,6 +97,20 @@ namespace mdb2sql {
         if (exportando_.load(std::memory_order_acquire)) {
             interromperMotor();
         }
+    }
+
+    bool WorkerBanco::interromperSql(quint64 geracaoSql) {
+        const QMutexLocker lock(&mutexMotor_);
+        const bool rodando = motor_ && motor_->interrompivel() && sqlEmExecucao_ == geracaoSql;
+        if (rodando) {
+            motor_->interromper();
+        }
+        return rodando;
+    }
+
+    bool WorkerBanco::motorInterrompivel() const {
+        const QMutexLocker lock(&mutexMotor_);
+        return motor_ && motor_->interrompivel();
     }
 
     void WorkerBanco::rodarExportacao(const std::function<void()>& trabalho) {
@@ -374,6 +391,12 @@ namespace mdb2sql {
 
     void WorkerBanco::executarSql(quint64 geracaoBanco, quint64 geracaoSql, const QString& sql,
                                   int limite) {
+        const auto marcar = [this](std::optional<quint64> geracao) {
+            const QMutexLocker lock(&mutexMotor_);
+            sqlEmExecucao_ = geracao;
+        };
+        marcar(geracaoSql); // before the check below: a cancel that comes after it finds the query here
+        const auto fim = qScopeGuard([&marcar] { marcar({}); });
         if (geracaoBanco != geracaoBanco_->load(std::memory_order_acquire) ||
             geracaoSql != geracaoSql_->load(std::memory_order_acquire)) {
             return;
@@ -524,14 +547,11 @@ namespace mdb2sql {
         const auto prog = [this, geracaoBanco](int atual, int total, const QString& item) {
             emit progressoExportacao(geracaoBanco, atual, total, item);
         };
-        const QString ext = QFileInfo(destino).suffix().toLower();
-        if (ext == QLatin1StringView("xlsx")) {
-            return exportarBancoXlsx(*motor_, destino, token, prog, erroOut);
-        }
-        if (ext == QLatin1StringView("duckdb") || ext == QLatin1StringView("ddb")) {
-            return exportarBancoDuckDb(*motor_, destino, token, prog, erroOut);
-        }
-        return exportarBancoSqlite(*motor_, destino, token, prog, erroOut);
+        const FormatoArquivo formato = formatoDoArquivo(destino);
+        const auto gravar = formato == FormatoArquivo::Excel    ? exportarBancoXlsx
+                            : formato == FormatoArquivo::DuckDb ? exportarBancoDuckDb
+                                                                : exportarBancoSqlite;
+        return gravar(*motor_, destino, token, prog, erroOut);
     }
 
     void WorkerBanco::exportarTabelaCsv(quint64 geracaoBanco, const ConsultaPagina& consulta,
@@ -669,9 +689,9 @@ namespace mdb2sql {
         pagina.ehNumerica = {false, false, false, false};
         for (const QString& tabela : tabelas) {
             const auto esquema = motor_->esquemaTabela(tabela);
-            if (!esquema) {
-                emit exportacaoConcluida(geracaoBanco, destino, false, QStringLiteral("%1: %2").arg(tabela, motor_->erro()));
-                return;
+            if (!esquema) { // a view over a table that is gone: the other ones are written
+                emit tabelaNaoLida(geracaoBanco, geracaoBusca_->load(std::memory_order_acquire), tabela, motor_->erro());
+                continue;
             }
             for (const ColunaEsquema& c : *esquema) {
                 pagina.linhas.append({tabela, c.nome, c.tipo, t(c.naoNulo ? "schema.no" : "schema.yes")});
@@ -890,7 +910,7 @@ namespace mdb2sql {
         geracaoTermos_.fetch_add(1, std::memory_order_acq_rel);
         thread_.quit();
         // An interrupt that lands between two queries is lost: repeat it until the thread ends.
-        while (!thread_.wait(QDeadlineTimer(std::chrono::milliseconds(50)))) {
+        while (!thread_.wait(QDeadlineTimer(kEntreInterrupcoes))) {
             if (prazo.hasExpired()) {
                 return false;
             }
@@ -905,7 +925,7 @@ namespace mdb2sql {
         const quint64 gen = geracaoBanco_.fetch_add(1, std::memory_order_acq_rel) + 1;
         geracaoPagina_.fetch_add(1, std::memory_order_acq_rel);
         geracaoEsquema_.fetch_add(1, std::memory_order_acq_rel);
-        geracaoSql_.fetch_add(1, std::memory_order_acq_rel);
+        cancelarSql();
         geracaoTermos_.fetch_add(1, std::memory_order_acq_rel);
         QMetaObject::invokeMethod(
             worker_, [w = worker_, gen, caminho, lerDe] { w->abrirBanco(gen, caminho, lerDe); },
@@ -924,6 +944,7 @@ namespace mdb2sql {
         worker_->interromperMotor();
         const quint64 gen = geracaoBanco_.fetch_add(1, std::memory_order_acq_rel) + 1;
         geracaoPagina_.fetch_add(1, std::memory_order_acq_rel);
+        cancelarSql();
         geracaoTermos_.fetch_add(1, std::memory_order_acq_rel);
         QMetaObject::invokeMethod(
             worker_, [w = worker_, gen] { w->fecharBanco(gen); }, Qt::QueuedConnection);
@@ -954,8 +975,9 @@ namespace mdb2sql {
     }
 
     quint64 ControladorBanco::executarSql(const QString& sql, int limite) {
+        cancelarSql(); // one at a time
         const quint64 genBanco = geracaoBanco_.load(std::memory_order_acquire);
-        const quint64 genSql = geracaoSql_.fetch_add(1, std::memory_order_acq_rel) + 1;
+        const quint64 genSql = geracaoSql_.load(std::memory_order_acquire);
         QMetaObject::invokeMethod(
             worker_,
             [w = worker_, genBanco, genSql, sql, limite] {
@@ -1117,7 +1139,21 @@ namespace mdb2sql {
     }
 
     void ControladorBanco::cancelarSql() {
-        geracaoSql_.fetch_add(1, std::memory_order_acq_rel);
+        pararSql(geracaoSql_.fetch_add(1, std::memory_order_acq_rel));
+    }
+
+    bool ControladorBanco::cancelarSqlSeParar() {
+        const bool para = worker_->motorInterrompivel();
+        if (para) {
+            cancelarSql();
+        }
+        return para;
+    }
+
+    void ControladorBanco::pararSql(quint64 geracaoSql) {
+        if (worker_->interromperSql(geracaoSql)) { // one that lands between two commands of the engine is lost: again until it ends
+            QTimer::singleShot(kEntreInterrupcoes, this, [this, geracaoSql] { pararSql(geracaoSql); });
+        }
     }
 
     quint64 ControladorBanco::geracaoBancoAtual() const {

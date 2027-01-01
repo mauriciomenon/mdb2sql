@@ -103,6 +103,11 @@ namespace mdb2sql {
             return false;
         }
 
+        // How a cell keeps a character that XML does not: _x0001_, with a small "x".
+        QByteArray caractereEmHexXlsx(ushort u) {
+            return "_x" + QByteArray::number(u, 16).toUpper().rightJustified(4, '0') + "_";
+        }
+
         void anexarTextoXmlXlsx(QByteArray& out, const QString& textoOriginal) {
             const QString texto = truncarUtf16Seguro(textoOriginal, kMaxUnidadesCelulaXlsx);
             for (qsizetype i = 0; i < texto.size(); ++i) {
@@ -124,19 +129,14 @@ namespace mdb2sql {
                         }
                     }
                     out.append(hex4 ? "_x005F_" : "_");
-                } else if ((u < 0x20U && u != 0x09U && u != 0x0AU && u != 0x0DU) ||
-                           u == 0xFFFEU || u == 0xFFFFU) {
-                    const QByteArray hex =
-                        QStringLiteral("_x%1_").arg(u, 4, 16, QLatin1Char('0')).toUpper().toUtf8();
-                    out.append(hex);
+                } else if ((u < 0x20U && u != 0x09U && u != 0x0AU) || u == 0xFFFEU || u == 0xFFFFU) {
+                    out.append(caractereEmHexXlsx(u)); // also CR: whoever reads the XML turns a raw one into LF
                 } else if (ch.isHighSurrogate() && i + 1 < texto.size() &&
                            texto.at(i + 1).isLowSurrogate()) {
                     out.append(texto.mid(i, 2).toUtf8());
                     ++i;
                 } else if (ch.isSurrogate()) {
-                    const QByteArray hex =
-                        QStringLiteral("_x%1_").arg(u, 4, 16, QLatin1Char('0')).toUpper().toUtf8();
-                    out.append(hex);
+                    out.append(caractereEmHexXlsx(u));
                 } else {
                     out.append(QString(ch).toUtf8());
                 }
@@ -625,7 +625,7 @@ namespace mdb2sql {
         return true;
     }
 
-    bool EscritorXlsx::finalizar(QString* erroOut) {
+    bool EscritorXlsx::finalizar(const TokenCancelamento& token, QString* erroOut) {
         if (!aberto_) {
             if (erroOut) {
                 *erroOut = t("error.xlsx_closed");
@@ -739,6 +739,13 @@ namespace mdb2sql {
         appendLe32(cd, static_cast<uint32_t>(cdInicio));
         appendLe16(cd, 0);
 
+        if (token.cancelado()) { // also after the last row: the file that was there stays
+            if (erroOut) {
+                *erroOut = t("error.export_cancelled");
+            }
+            cancelar();
+            return false;
+        }
         if (arquivo_.write(cd) != cd.size() || !arquivo_.commit()) {
             if (erroOut) {
                 *erroOut = arquivo_.errorString();
