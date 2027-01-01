@@ -173,8 +173,10 @@ test('buttons in a tab row all have the same height', () => {
   }
   assert.match(app, /\n {2}:is\(input, select, button, textarea\):where\(:not\(\.grid \*, \.menu \*\)\) \{[^}]*line-height: 19px;[^}]*padding: 4px 12px;/);
   assert.match(app, /\n {2}\.limit select \{\s*height: 29px;\s*padding: 0 6px;\s*\}/);
-  // dono 10/12: as setas de pagina na altura da linha de baixo (texto de 20 px + --tight), nao mais na dos botoes das abas
-  assert.match(app, /\n {2}\.pages button \{\s*height: calc\(20px \+ var\(--tight\)\);\s*padding: 0 10px;\s*\}/);
+  // dono 10/12: as setas de pagina na altura da linha de baixo (texto de 20 px + --tight), nao mais na dos botoes das abas; 1.5.11:
+  // o Desmarcar todas da Pesquisa Avancada tambem, e a linha tem essa altura mesmo sem ele
+  assert.match(app, /\n {2}\.table-info \{\s*--info-row: calc\(20px \+ var\(--tight\)\);[^}]*min-height: var\(--info-row\);/);
+  assert.match(app, /\n {2}\.table-info button \{\s*height: var\(--info-row\);\s*padding: 0 10px;\s*\}/);
 });
 
 test('the table name above the grid is never squeezed', () => {
@@ -416,7 +418,11 @@ test('structure caps: source total, test total and the two main files', () => {
   // inteiro, o aviso do texto cortado no Excel e o temporario so do usuario no Linux (+303 fonte, com os avisos de copia dos termos e da barra, 23 no main.rs: o pedido das
   // marcas e o dos formatos), com os testes deles no motor, na tela e nos textos (+381, com estas 3 linhas)
   // 31/12 (1.5.11): a coluna do arquivo com o nome da identidade (+5 fonte; +16), o Excel lido de volta (+12, e esta linha) e a revisao (+4)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24 + 35 + 23 + 85 + 1 + 56 + 33 + 18 + 7 + 282 + 303 + 5, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 + 2 + 1 + 156 + 23 + 2 + 29 + 23 + 1 + 233 + 381 + 33, 'src/main.rs': 23 };
+  // 31/12 (1.5.11): a revisao do Rust: Cancelar que para a consulta da exportacao, relatorio sem view temporaria, SQL e resultado da
+  // pesquisa sem segurar as travas, inf e nan (+84 fonte, 58 no main.rs), com um teste por correcao (+219, com estas 2 linhas)
+  // 31/12 (1.5.11): as diferencas entre as versoes: a tabela exportada na ordem da grade, Limpar e o tempo do SQL no Log, Chave
+  // primaria, Desmarcar todas (+75 fonte, 4 no main.rs), com um teste por item (+198, com estas 2 linhas)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24 + 35 + 23 + 85 + 1 + 56 + 33 + 18 + 7 + 282 + 303 + 5 + 84 + 75, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 + 2 + 1 + 156 + 23 + 2 + 29 + 23 + 1 + 233 + 381 + 33 + 219 + 198, 'src/main.rs': 23 + 58 + 4 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

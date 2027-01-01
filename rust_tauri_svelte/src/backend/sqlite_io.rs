@@ -6,7 +6,8 @@
 // would have to ship inside the exe; rusqlite adds about 1.5 MB. A copied table is a real DuckDB table, so the types
 // (with the text fallback below) and the rowid of the marked rows are the same as when the open copied everything.
 
-use super::db_manager::{ColumnSchema, ident, json_text, literal, short_f64, value_to_json};
+use super::db_manager::{ColumnSchema, ident, json_text, short_f64, value_to_json};
+use super::export::Source;
 use duckdb::types::{ToSqlOutput, Value as DuckValue, ValueRef as DuckRef};
 use rusqlite::types::{Value as LiteValue, ValueRef as LiteRef};
 use rusqlite::{OpenFlags, params_from_iter};
@@ -138,11 +139,12 @@ impl SqliteFile {
         Ok(SqliteFile { lite, tables, copied })
     }
 
-    // NIVEL BASICO: Colunas de uma tabela como estao no arquivo: o tipo declarado e o NOT NULL (no DuckDB ficam os dele)
+    // NIVEL BASICO: Colunas de uma tabela como estao no arquivo: o tipo declarado, o NOT NULL e a chave primaria (no DuckDB
+    // ficam os tipos dele)
     pub(crate) fn schema(&self, table: &str) -> Result<Vec<ColumnSchema>, String> {
         let column = |r: &rusqlite::Row| {
             let null = if r.get(3)? { "NO" } else { "YES" }.to_string();
-            Ok(ColumnSchema { name: r.get(1)?, col_type: r.get(2)?, null })
+            Ok(ColumnSchema { name: r.get(1)?, col_type: r.get(2)?, null, key: r.get(5)? })
         };
         self.lite
             .prepare(&format!("PRAGMA table_info({})", ident(table)))
@@ -207,7 +209,12 @@ fn import_table(duck: &duckdb::Connection, lite: &rusqlite::Connection, table: &
     let mut stmt = lite.prepare(&format!("SELECT {} FROM {}", names.join(", "), ident(table))).map_err(|e| e.to_string())?;
     let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
     let mut appender = duck.appender(table).map_err(|e| e.to_string())?;
+    // o Appender arredonda a fracao numa coluna de inteiros (o SQLite guarda 1.5 numa INTEGER): nao cabe no tipo declarado
+    let whole: Vec<usize> = (0..columns.len()).filter(|&i| types[i].ends_with("INT")).collect();
     while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+        if whole.iter().any(|&i| matches!(row.get_ref_unwrap(i), LiteRef::Real(f) if f.fract() != 0.0)) {
+            return Err("fraction in an integer column".to_string());
+        }
         // a consulta tem exatamente columns.len() colunas: o indice nunca sai do resultado
         let cells = (0..columns.len()).map(|i| Cell(row.get_ref_unwrap(i), as_text));
         appender.append_row(duckdb::appender_params_from_iter(cells)).map_err(|e| e.to_string())?;
@@ -288,11 +295,11 @@ fn duck_to_lite(value: DuckRef) -> LiteValue {
 
 // NIVEL BASICO: Os inteiros da coluna que nao cabem nos 64 bits do SQLite, para a pergunta da tela: quantos, o mais longe
 // do limite e o que seria gravado (como texto: o Number do JavaScript perderia digitos); None quando todos cabem
-fn beyond_i64(duck: &duckdb::Connection, table: &str, column: &str) -> Result<Option<serde_json::Value>, String> {
-    let c = ident(column);
+fn beyond_i64(duck: &duckdb::Connection, source: &Source, column: &str) -> Result<Option<serde_json::Value>, String> {
+    let (c, table) = (ident(column), source.name());
     let sql = format!(
-        "SELECT count({c}) FILTER (WHERE TRY_CAST({c} AS BIGINT) IS NULL), min({c})::VARCHAR, max({c})::VARCHAR FROM {}",
-        ident(table)
+        "SELECT count({c}) FILTER (WHERE TRY_CAST({c} AS BIGINT) IS NULL), min({c})::VARCHAR, max({c})::VARCHAR FROM ({})",
+        source.select()
     );
     let (count, low, high): (i64, Option<String>, Option<String>) =
         duck.query_row(&sql, [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(|e| format!("{table}: {e}"))?;
@@ -305,12 +312,12 @@ fn beyond_i64(duck: &duckdb::Connection, table: &str, column: &str) -> Result<Op
     Ok(Some(serde_json::json!({ "column": format!("{table}.{column}"), "count": count, "value": value, "limit": limit.to_string() })))
 }
 
-// NIVEL BASICO: Grava as tabelas num arquivo SQLite novo (path ainda nao existe). Inteiro que nao cabe no SQLite e sem
+// NIVEL BASICO: Grava as fontes num arquivo SQLite novo (path ainda nao existe), uma tabela cada. Inteiro que nao cabe no SQLite e sem
 // escolha (wide): erro "[[wide.title]]" com a lista das colunas (beyond_i64) em JSON na linha de baixo
 // NIVEL TECNICO: the declared type is lite_type of the DuckDB type; SQLite derives the affinity from it
 pub fn export(
     duck: &duckdb::Connection,
-    tables: &[String],
+    sources: &[Source],
     path: &Path,
     wide: Option<Wide>,
     progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
@@ -319,13 +326,12 @@ pub fn export(
     // uma transacao para o arquivo inteiro: um so commit (cada commit por tabela custava um fsync; 287 tabelas num banco grande)
     let tx = lite.transaction().map_err(|e| e.to_string())?;
     let mut found = Vec::new();
-    for (i, table) in tables.iter().enumerate() {
-        progress(i, tables.len(), table)?;
-        let mut stmt = duck
-            .prepare(&format!("PRAGMA table_info({})", literal(&ident(table))))
-            .map_err(|e| e.to_string())?;
+    for (i, source) in sources.iter().enumerate() {
+        let (table, query) = (source.name(), source.select());
+        progress(i, sources.len(), table)?;
+        let mut stmt = duck.prepare(&format!("DESCRIBE {query}")).map_err(|e| e.to_string())?;
         let columns: Vec<(String, String)> = stmt
-            .query_map([], |r| Ok((r.get(1)?, r.get(2)?)))
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
             .and_then(|rows| rows.collect())
             .map_err(|e| e.to_string())?;
         // tipo declarado e expressao lida do DuckDB, por coluna
@@ -335,7 +341,7 @@ pub fn export(
         // e cada valor vai com a sua natureza (numero como numero), sem CAST; os nomes sao os das outras versoes (lite_type)
         for (name, duck_type) in &columns {
             let wide_integer = EXACT_AS_TEXT.iter().any(|(_, duck)| duck == duck_type);
-            let beyond = if wide_integer { beyond_i64(duck, table, name)? } else { None };
+            let beyond = if wide_integer { beyond_i64(duck, source, name)? } else { None };
             let (declared, read) = match (beyond, wide) {
                 (Some(beyond), None) => {
                     found.push(beyond);
@@ -359,7 +365,7 @@ pub fn export(
                 .prepare(&format!("INSERT INTO {} VALUES ({marks})", ident(table)))
                 .map_err(|e| e.to_string())?;
             let mut select = duck
-                .prepare(&format!("SELECT {} FROM {}", reads.join(", "), ident(table)))
+                .prepare(&format!("SELECT {} FROM ({query})", reads.join(", ")))
                 .map_err(|e| e.to_string())?;
             let mut rows = select.query([]).map_err(|e| e.to_string())?;
             let mut n = 0usize;
@@ -371,13 +377,13 @@ pub fn export(
                 insert.execute(params_from_iter(values)).map_err(|e| format!("{table}: {e}"))?;
                 n += 1;
                 if n.is_multiple_of(10_000) {
-                    progress(i, tables.len(), table)?;
+                    progress(i, sources.len(), table)?;
                 }
             }
         }
     }
     if !found.is_empty() {
-        progress(tables.len(), tables.len(), "")?; // cancelado durante a contagem: cancela, sem perguntar
+        progress(sources.len(), sources.len(), "")?; // cancelado durante a contagem: cancela, sem perguntar
         return Err(format!("[[wide.title]]\n{}", serde_json::Value::from(found)));
     }
     tx.commit().map_err(|e| e.to_string())?;

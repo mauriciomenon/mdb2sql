@@ -15,7 +15,7 @@
     termsKey, termsValues, termsTable, openTermsTable, termsPage, termsWaiting, grid = $bindable(), cell = $bindable(), nullText,
     showStatus, showError, termsExtra, openPrefs, openMenu, toggleMenu, canExport, commands, run, subPath = $bindable(),
     copyTermHits, startExport, copyNotFound, hiding, showHow, hasSteps, steps, target, setTarget, canBack, back, takeStep,
-    marked, toggleMark, onlyMarked, setOnlyMarked,
+    marked, toggleMark, onlyMarked, setOnlyMarked, unmarkAll,
   } = $props();
 
   // a linha de baixo da grade: a espera ou "mostrando X de Y" e ", N marcadas". So as marcadas: a desmarcada fica na grade ate
@@ -204,7 +204,12 @@
             </div>
                 <p class="table-info">
                   <span class="info-text">{info}</span>
-                  {#if marked.length}<OnlyMarked {t} checked={onlyMarked} pick={setOnlyMarked} />{/if}
+                  {#if marked.length}
+                    <span class="mark-tools">
+                      <OnlyMarked {t} checked={onlyMarked} pick={setOnlyMarked} />
+                      <button type="button" class="secondary" onclick={unmarkAll}>{t('terms.unmark')}</button>
+                    </span>
+                  {/if}
                 </p>
           </section>
           <div class="terms-actions">
@@ -312,8 +317,9 @@
   }
 
   /* 1.5.0: a linha com o modo ativo e longa; na janela estreita o texto quebra. 1.5.11: nunca com menos que os 160 px do
-     Python: o par fica ao lado e os 3 botoes descem */
-  .terms-lines {
+     Python: o par fica ao lado e os 3 botoes descem; na linha de baixo da grade descem a caixa e o botao das marcadas */
+  .terms-lines,
+  .info-text {
     flex: 1 1 0;
     min-width: 160px;
   }
@@ -540,6 +546,20 @@
   /* o foco da grade por dentro da moldura (a de fora o overflow cortaria) */
   .terms-found :global(.grid:focus-visible) {
     outline-offset: -2px;
+  }
+
+  /* a linha de baixo da grade com a altura do botao Desmarcar todas (app.css) no lugar que ja era o do texto: nada anda */
+  .table-info {
+    flex-wrap: wrap;
+    row-gap: var(--tight);
+    margin: calc(var(--tight) / -2) 0;
+  }
+
+  .mark-tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-left: auto;
   }
 
   .terms-grid {

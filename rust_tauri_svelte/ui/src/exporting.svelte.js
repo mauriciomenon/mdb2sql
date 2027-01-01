@@ -24,15 +24,20 @@ export function attachExporting(s) {
     return true; // esquema do banco e banco inteiro
   }
 
-  // nome sugerido, o que vai ao backend e a unidade da frase final de cada exportacao
+  // nome sugerido, o que vai ao backend e a unidade da frase final de cada exportacao; a tabela vai na ordem da grade, e o
+  // esquema dela com a Chave primaria quando a aba Schema a mostra
   const EXPORTS = {
-    table: () => ({ name: s.selectedTable, unit: 'Rows', request: { scope: 'table', table: s.selectedTable } }),
+    table: () => ({ name: s.selectedTable, unit: 'Rows', request: { scope: 'table', table: s.selectedTable, ...(s.dataSort && { sort: s.dataSort }) } }),
     marked: () => ({
       name: `${s.selectedTable}_marcadas`,
       unit: 'Rows',
       request: { scope: 'marked', table: s.selectedTable, ids: s.markedRows.map((row) => row[ROW_ID]) },
     }),
-    tableSchema: () => ({ name: `${s.selectedTable}_schema`, unit: 'Rows', request: { scope: 'schema', table: s.selectedTable, labels: s.schemaLabels() } }),
+    tableSchema: () => ({
+      name: `${s.selectedTable}_schema`,
+      unit: 'Rows',
+      request: { scope: 'schema', table: s.selectedTable, labels: [...s.schemaLabels(), ...s.schemaColumns.slice(3).map((c) => c.name)] },
+    }),
     dbSchema: () => ({ name: `${stem(s.openedPath)}_schema`, unit: 'Rows', request: { scope: 'schema', labels: s.schemaLabels() } }),
     tables: () => ({ folder: true, unit: 'Tables', request: { scope: 'tables' } }),
     sql: () => ({ name: 'query', unit: 'Rows', request: { scope: 'sql', sql: s.lastSql } }),
@@ -132,16 +137,16 @@ export function attachExporting(s) {
   }
 
   // NIVEL BASICO: Roda a exportacao (ou o Salvar do banco inteiro: saving) com a barra de progresso e Cancelar; no fim, a
-  // frase com as tabelas ou linhas gravadas (e as abas, se foi Excel); unit null: a copia do SQLite convertido (frase de
-  // salvo). Texto cortado no limite de uma celula do Excel: aviso, com quantos foram no fim da frase. Devolve true se gravou
+  // frase com as tabelas ou linhas gravadas; unit null: a copia do SQLite convertido (frase de salvo). Texto cortado no limite
+  // de uma celula do Excel: aviso, com quantos foram no fim da frase. Devolve true se gravou
   async function runExport(request, unit, saving = false) {
     let finish, wide;
     s.exportEnd = new Promise((resolve) => (finish = resolve));
     await openProgress(request, saving);
     try {
       const done = await invoke('export', { request });
-      const values = { count: s.fmt(done.count), sheets: s.fmt(done.sheets ?? 0), path: request.path };
-      const phrase = unit ? `status.exported${unit}${done.sheets == null ? '' : 'Sheets'}` : 'status.sqliteSaved';
+      const values = { count: s.fmt(done.count), path: request.path };
+      const phrase = unit ? `status.exported${unit}` : 'status.sqliteSaved';
       if (done.cut) s.showWarning(phrase, values, ['export.cut', { count: s.fmt(done.cut) }]);
       else s.showStatus(phrase, values);
       return true;

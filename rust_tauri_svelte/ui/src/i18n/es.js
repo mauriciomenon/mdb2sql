@@ -146,6 +146,7 @@ export default {
   'terms.search': 'Buscar',
   'terms.copyRows': 'Copiar Datos',
   'terms.clear': 'Limpiar',
+  'terms.unmark': 'Desmarcar todas',
   'terms.preferences': 'Preferencias...',
   'terms.prefsTitle': 'Preferencias de esta búsqueda',
   'terms.inputLines': 'Líneas de entrada',
@@ -237,6 +238,7 @@ export default {
   'schema.column': 'Columna',
   'schema.type': 'Tipo',
   'schema.nullable': 'Admite nulo',
+  'schema.key': 'Clave primaria',
   'schema.yes': 'Sí',
   'schema.no': 'No',
 
@@ -261,6 +263,7 @@ export default {
 
   'log.title': 'Log',
   'log.copyAll': 'Copiar todo',
+  'log.sqlDone': 'SQL: {result} en {ms} ms',
   'log.show': 'Mostrar el log',
   'log.hide': 'Contraer el log',
   'log.unread': '{count} {count|error o advertencia sin leer|errores o advertencias sin leer}',
@@ -278,8 +281,6 @@ export default {
   'status.query': 'Resultado SQL: {rows} {rows|fila|filas}',
   'status.exportedTables': '{count} {count|tabla exportada|tablas exportadas} a {path}',
   'status.exportedRows': '{count} {count|fila exportada|filas exportadas} a {path}',
-  'status.exportedTablesSheets': '{count} {count|tabla exportada|tablas exportadas} en {sheets} {sheets|hoja|hojas} a {path}',
-  'status.exportedRowsSheets': '{count} {count|fila exportada|filas exportadas} en {sheets} {sheets|hoja|hojas} a {path}',
   'status.hiddenOne': '1 columna oculta',
   'status.hiddenMany': '{count} columnas ocultas',
   'status.closed': '{name} cerrado',

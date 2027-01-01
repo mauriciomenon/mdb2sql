@@ -85,6 +85,9 @@ export const clipText = (text, windows = /Windows/.test(globalThis.navigator?.us
 // sozinho nao agrupa 4 digitos)
 export const groupDigits = (n, lang) => Number(n).toLocaleString(lang, { useGrouping: 'always' });
 
+// os numeros de sql.summary ("100+" no limite de linhas): do lado do Executar e no Log
+export const sqlCounts = (fmt, { rows, columns, truncated }) => ({ rows: fmt(rows.length) + (truncated ? '+' : ''), columns: columns.length });
+
 // largura comum dos botoes (secao 22): o maior texto nos 3 idiomas + 32 px com a borda, como Python, Go e o mockup v8
 export const sameButtonWidth = (textWidths) => Math.ceil(Math.max(0, ...textWidths)) + 32;
 

@@ -73,6 +73,8 @@ export class AppState {
     this.logOpen = open;
     this.seen = this.log.length;
   }
+  // Limpar do Log: so o texto; a barra de status fica como esta
+  clearLog = () => (this.log = []);
 
   // NIVEL BASICO: Preferencias da Pesquisa Avancada (secao 22): as desta pesquisa (botao Preferencias... da aba, so
   // nesta execucao) e os padroes gravados (Configuracoes > Preferencias..., que tambem passam a valer ja)
@@ -207,7 +209,7 @@ export class AppState {
   // linhas marcadas de cada tabela (Map tabela -> linhas, cada uma com a identidade em ROW_ID), enquanto o arquivo
   // estiver aberto; ficam sempre no topo da grade, qualquer que seja a pesquisa
   marks = $state.raw(new Map());
-  markedRows = $derived(this.marks.get(this.selectedTable) ?? []);
+  markedRows = $derived(this.marks.get(this.columnsOf) ?? []); // as da tabela na tela: outra escolhida ainda pode estar chegando
   onlyMarked = $state(false); // "So as marcadas": a grade mostra so elas
   showOnly = $derived(this.onlyMarked && this.markedRows.length > 0);
   shownRows = $derived(gridRows(this.markedRows, this.rows, this.showOnly));
@@ -277,9 +279,10 @@ export class AppState {
   });
 
   sql = $state('');
-  sqlResult = $state.raw(null); // { columns, rows, truncated }
+  sqlResult = $state.raw(null); // { columns, rows, truncated, ms }
   sqlError = $state(''); // erro do ultimo SQL, na linha do botao Executar; some quando um SQL roda sem erro
   lastSql = ''; // SQL que gerou sqlResult (o que a exportacao repete)
+  sqlRunning = false; // um SQL em andamento: a tabela que abre enquanto isso nao libera a tela (busy)
   // comando recusado pela aba SQL (so leitura): a frase do catalogo, sem o prefixo de erro de consulta
   sqlContext = (err) => (String(err).includes('[[err.sqlReadOnly]]') ? undefined : 'err.sql');
 
@@ -318,14 +321,18 @@ export class AppState {
     const words = searchWords(this.columnSearch);
     return this.dlgColumns.filter((col) => hasAllWords(fold(col.name), words));
   });
-  // Schema: Coluna, Tipo, Aceita nulo (sem a coluna "#"); a nulidade traduzida (Sim/Nao, Yes/No, Si/No)
-  schemaColumns = $derived(['schema.column', 'schema.type', 'schema.nullable'].map((key) => ({ name: this.t(key), type: '' })));
+  // Schema: Coluna, Tipo, Aceita nulo (sem a coluna "#"); a nulidade traduzida (Sim/Nao, Yes/No, Si/No); na tabela com chave
+  // primaria, tambem a posicao da coluna nela (1, 2...)
+  schemaColumns = $derived(
+    [['schema.column'], ['schema.type'], ['schema.nullable'], ...(this.columns.some((c) => c.key) ? [['schema.key', 'INTEGER']] : [])].map(
+      ([key, type = '']) => ({ name: this.t(key), type }),
+    ),
+  );
   schemaRows = $derived(
-    this.columns.map((c) =>
-      Object.fromEntries(
-        [c.name, c.type, this.t(c.null === 'NO' ? 'schema.no' : 'schema.yes')].map((value, k) => [this.schemaColumns[k].name, value])
-      )
-    )
+    this.columns.map((c) => {
+      const values = [c.name, c.type, this.t(c.null === 'NO' ? 'schema.no' : 'schema.yes'), c.key || null];
+      return Object.fromEntries(this.schemaColumns.map(({ name }, k) => [name, values[k]]));
+    }),
   );
   // aviso de X11 em 3 linhas curtas (dialogo e log): situacao, o fato (sem rotulo "Falta:"), comando da distro (sem comando em
   // distro desconhecida)

@@ -125,7 +125,7 @@ export function attachData(s) {
       // so a ultima carga solta: uma antiga que termina depois nao reabilita ◀ ▶ nem tira a espera da nova
       if (req === loadReq) {
         s.waiting = '';
-        s.busy = false;
+        s.busy = s.sqlRunning;
       }
     }
   }
@@ -137,12 +137,13 @@ export function attachData(s) {
   }
 
   // caixa da linha, Espaco na linha da celula escolhida, menu da celula e Editar > Marcar ou desmarcar linha. Sem
-  // rowid (view) a identidade e texto e a marcada entra no fim: a tabela e relida para elas voltarem na ordem dela
+  // rowid (view) a identidade e texto e a marcada entra no fim: a tabela e relida para elas voltarem na ordem dela. A marca e
+  // da tabela das linhas na tela (columnsOf), como no Python: com outra ainda chegando ia para a linha de mesmo numero dela
   function toggleMark(row) {
-    s.setMarks(s.selectedTable, toggleMarked(s.markedRows, row));
-    if (typeof row[ROW_ID] !== 'number') s.openTable(s.selectedTable);
+    s.setMarks(s.columnsOf, toggleMarked(s.markedRows, row));
+    if (typeof row[ROW_ID] !== 'number' && s.columnsOf === s.selectedTable) s.openTable(s.selectedTable);
   }
-  const unmarkAll = () => s.setMarks(s.selectedTable, []);
+  const unmarkAll = () => s.setMarks(s.columnsOf, []);
 
   // lista de tabelas: setas, Home e End trocam a tabela aberta
   async function tableKey(event) {
@@ -204,7 +205,7 @@ export function attachData(s) {
         s.showError(err, 'status.error');
       }
     } finally {
-      s.busy = false;
+      s.busy = s.sqlRunning;
     }
   }
 

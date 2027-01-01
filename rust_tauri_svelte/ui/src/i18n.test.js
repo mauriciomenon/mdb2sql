@@ -38,7 +38,7 @@ test('every key used in the screens exists in the catalog', () => {
   assert.ok('status.converting' in CATALOGS.en);
   for (const format of ['sqlite', 'duckdb', 'xlsx', 'csv']) assert.ok(`save.${format}` in CATALOGS.en && `format.${format}` in CATALOGS.en);
   for (const unit of ['Tables', 'Rows']) {
-    for (const sheets of ['', 'Sheets']) assert.ok(`status.exported${unit}${sheets}` in CATALOGS.en, unit + sheets);
+    for (const sheets of ['', 'Sheets']) assert.ok(`status.exported${unit}${sheets}` in CATALOGS.en === !sheets, unit + sheets); // dono 31/12: sem "em N abas"
   }
   for (const [, key] of backend.matchAll(/\[\[(\w+\.[\w.]+)\]\]/g)) assert.ok(key in CATALOGS.en, `backend: ${key}`);
 });
@@ -270,6 +270,9 @@ test('new texts of Save, exit, marked rows and Terms are the agreed ones', () =>
     ['terms.markedRows', { count: 1 }, 'Só a 1 marcada', 'Only the 1 marked', 'Solo la 1 marcada'],
     ['terms.askCopy', { count: 2 }, 'Copiar todas as linhas encontradas desta tabela ou só as 2 marcadas?', 'Copy all rows found in this table or only the 2 marked?', '¿Copiar todas las filas encontradas de esta tabla o solo las 2 marcadas?'],
     ['terms.askExport', { count: 1 }, 'Exportar todas as linhas encontradas ou só a 1 marcada?', 'Export all rows found or only the 1 marked?', '¿Exportar todas las filas encontradas o solo la 1 marcada?'],
+    ['terms.unmark', {}, 'Desmarcar todas', 'Unmark all', 'Desmarcar todas'],
+    ['schema.key', {}, 'Chave primária', 'Primary key', 'Clave primaria'],
+    ['log.sqlDone', { result: 'R', ms: '1' }, 'SQL: R em 1 ms', 'SQL: R in 1 ms', 'SQL: R en 1 ms'],
     ['export.cut', { count: 1 }, '1 texto cortado em 32.767 caracteres, o limite de uma célula do Excel', '1 text cut at 32,767 characters, the limit of an Excel cell', '1 texto cortado en 32.767 caracteres, el límite de una celda de Excel'],
     ['export.cut', { count: 2 }, '2 textos cortados em 32.767 caracteres, o limite de uma célula do Excel', '2 texts cut at 32,767 characters, the limit of an Excel cell', '2 textos cortados en 32.767 caracteres, el límite de una celda de Excel'],
   ];
@@ -304,7 +307,7 @@ test('counts agree in number', () => {
   assert.equal(en('sql.summary', { rows: '1', columns: 3 }), '1 row, 3 columns');
   assert.equal(en('sql.summary', { rows: '100+', columns: 1 }), '100+ rows, 1 column');
   assert.equal(es('found.summary', { count: 1 }), '1 tabla con filas encontradas');
-  assert.equal(pt('status.exportedRowsSheets', { count: 1, sheets: 1, path: 'x' }), '1 linha exportada em 1 aba para x');
+  assert.equal(pt('status.exportedRows', { count: 1, path: 'x' }), '1 linha exportada para x');
   assert.equal(pt('export.foundRows', { count: '1' }), 'Só a 1 linha encontrada'); // com o artigo, como o Python (TA-A4)
   assert.equal(pt('export.foundRows', { count: '1.234' }), 'Só as 1.234 linhas encontradas');
   assert.equal(es('export.foundRows', { count: 1 }), 'Solo la 1 fila encontrada');

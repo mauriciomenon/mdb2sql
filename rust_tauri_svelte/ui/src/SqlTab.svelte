@@ -3,7 +3,7 @@
   // resultado e o erro sao estado do App (sql ligado ao editor; grid e cell: a grade na tela, para o menu Editar)
   import Grid from './Grid.svelte';
   import Menu from './Menu.svelte';
-  import { SQL_TEMPLATES, statusLine, visibleColumns } from './grid.js';
+  import { SQL_TEMPLATES, sqlCounts, statusLine, visibleColumns } from './grid.js';
 
   // hiding: as ocultas e o menu do cabecalho da grade do resultado (dono 14/12: o menu inteiro em toda grade)
   let {
@@ -34,7 +34,7 @@
             {#if sqlError}
               <span class="sql-error">{statusLine(errorLine(sqlError, sqlContext(sqlError)))}</span>
             {:else if sqlResult}
-              <span>{t('sql.summary', { rows: fmt(sqlResult.rows.length) + (sqlResult.truncated ? '+' : ''), columns: sqlResult.columns.length })}</span>
+              <span>{t('sql.summary', sqlCounts(fmt, sqlResult))}</span>
             {/if}
           </div>
         </div>

@@ -9,6 +9,7 @@
 use super::converted::{self, Converted};
 use super::sqlite_io::{self, SqliteFile};
 use super::access;
+use super::export::all_tables;
 use duckdb::types::ValueRef;
 use duckdb::{Connection, Rows, ffi};
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 // NIVEL BASICO: Struct que representa schema de uma coluna
 // NIVEL TECNICO: Serializable for JSON responses to frontend
@@ -25,6 +27,7 @@ pub struct ColumnSchema {
     #[serde(rename = "type")]
     pub col_type: String,
     pub null: String,
+    pub key: i32, // a posicao da coluna na chave primaria (1, 2...; no DuckDB sempre 1); 0 = fora dela
 }
 
 // NIVEL BASICO: Resultado do SQL livre: colunas, linhas (ate o limite) e se havia mais linhas
@@ -33,6 +36,7 @@ pub struct SqlResult {
     pub columns: Vec<ColumnSchema>,
     pub rows: Vec<serde_json::Value>,
     pub truncated: bool,
+    pub ms: u64, // quanto a consulta levou (a linha do Log)
 }
 
 // NIVEL BASICO: Tabela achada pela pesquisa em todas as tabelas e quantas linhas dela tem o termo
@@ -96,7 +100,8 @@ pub struct Filter {
 // NIVEL BASICO: Monta o WHERE dos filtros (somados com AND) e a lista de parametros
 // NIVEL TECNICO: the column name is always quoted by ident() and the value always goes as a bound
 // parameter, never into the SQL text; NULL becomes IS NULL. DuckDB casts the parameter to the column
-// type, so the text the grid shows for DECIMAL, DATE, TIME and TIMESTAMP compares in the column type.
+// type, so the text the grid shows for DECIMAL, DATE, TIME and TIMESTAMP compares in the column type. A number with
+// decimals goes as text too: as a DOUBLE, 0.1 is not the 0.1 of a FLOAT (the Single of Access).
 // shortcut: TIMESTAMP WITH TIME ZONE is shown in UTC but the bound text is read in the session time
 // zone; append the offset here when a table with that type needs the filter
 pub(crate) fn where_clause(filters: &[Filter]) -> Result<(String, Vec<duckdb::types::Value>), String> {
@@ -116,7 +121,7 @@ pub(crate) fn where_clause(filters: &[Filter]) -> Result<(String, Vec<duckdb::ty
             J::Number(n) => match (n.as_i64(), n.as_u64(), n.as_f64()) {
                 (Some(i), _, _) => P::BigInt(i),
                 (_, Some(u), _) => P::UBigInt(u),
-                (_, _, Some(f)) => P::Double(f),
+                (_, _, Some(_)) => P::Text(n.to_string()),
                 _ => return Err(format!("Cannot filter {} by {n}", filter.column)),
             },
             other => return Err(format!("Cannot filter {} by {other}", filter.column)),
@@ -247,6 +252,11 @@ pub(crate) fn short_f64(f: f32) -> f64 {
     f.to_string().parse().unwrap_or(f.into())
 }
 
+// infinito e NaN nao existem em JSON (viravam NULL): o texto do DuckDB e do Python (inf, -inf, nan)
+fn float_json(f: f64) -> serde_json::Value {
+    if f.is_finite() { serde_json::json!(f) } else { f.to_string().to_lowercase().into() }
+}
+
 pub(crate) fn value_to_json(value: ValueRef) -> serde_json::Value {
     use serde_json::Value as J;
     match value {
@@ -264,8 +274,8 @@ pub(crate) fn value_to_json(value: ValueRef) -> serde_json::Value {
         ValueRef::UBigInt(i) if i > JS_MAX_SAFE_INTEGER => J::String(i.to_string()),
         ValueRef::UBigInt(i) => i.into(),
         ValueRef::UHugeInt(i) => J::String(i.to_string()),
-        ValueRef::Float(f) => serde_json::json!(short_f64(f)),
-        ValueRef::Double(f) => serde_json::json!(f),
+        ValueRef::Float(f) => float_json(short_f64(f)),
+        ValueRef::Double(f) => float_json(f),
         ValueRef::Text(s) => J::String(String::from_utf8_lossy(s).to_string()),
         // texto: JavaScript perderia digitos de inteiros de 128 bits e decimais
         ValueRef::HugeInt(i) => J::String(i.to_string()),
@@ -609,7 +619,7 @@ fn convert_access(
     };
     let scratch = new_duckdb()?;
     let used = access::import(&scratch.conn, path, reader, &mut |d, t, i| step(Step::Read, d, t, i)).map_err(cancelled)?;
-    let tables = list_tables(&scratch.conn)?;
+    let tables = all_tables(&scratch.conn)?;
     let name = Path::new(path).file_stem().map_or("access".into(), |s| s.to_string_lossy().into_owned());
     let file = converted::new_temp_path(&format!("{name}.sqlite"), Path::new(path).parent())?;
     // Wide::Text: o Access nao tem inteiro alem de 64 bits, e a abertura nunca para numa pergunta
@@ -720,6 +730,15 @@ fn marked_condition(id: &str, marked: &[serde_json::Value]) -> String {
     format!(" WHERE {}{}", marked_in(id, marked), if id == "rowid" { " ORDER BY rowid" } else { "" })
 }
 
+// " ORDER BY ..." da ordem do cabecalho da aba Dados, na grade e na exportacao dela: a tabela inteira por aquela coluna, NULL
+// no fim e os empates na ordem da tabela (sem rowid, pela identidade `id`): as paginas nao repetem nem pulam linha
+fn sorted_by(sort: &Sort, id: &str, names: &[String]) -> Result<String, String> {
+    if !names.contains(&sort.column) {
+        return Err(format!("column not found: {}", sort.column));
+    }
+    Ok(format!(" ORDER BY {} {} NULLS LAST, {id}", ident(&sort.column), if sort.desc { "DESC" } else { "ASC" }))
+}
+
 // NIVEL BASICO: Le ate `limit` linhas de uma consulta com a coluna ROW_ID na frente: as linhas sem ela e, na mesma ordem, a
 // identidade de cada uma
 pub(crate) fn keyed_rows(
@@ -778,32 +797,32 @@ pub(crate) fn all_columns(conn: &Connection) -> Result<HashMap<String, Vec<(Stri
 const DUCK_COLUMNS: &str = "(SELECT table_name, column_name, data_type, is_nullable, column_index FROM duckdb_columns() \
      WHERE database_name = current_database() AND schema_name = current_schema())";
 
-// as colunas do arquivo SQLite (SqliteFile::schema) no mesmo formato
-fn file_columns(file: &SqliteFile, only: Option<&str>) -> Result<String, String> {
-    let mut rows = Vec::new();
-    for table in file.tables.iter().filter(|table| only.is_none_or(|name| name == *table)) {
-        for (i, c) in file.schema(table)?.into_iter().enumerate() {
-            rows.push(format!("({}, {}, {}, {}, {i})", literal(table), literal(&c.name), literal(&c.col_type), c.null == "YES"));
-        }
-    }
-    if rows.is_empty() {
-        return Ok(DUCK_COLUMNS.to_string());
-    }
-    Ok(format!("(VALUES {}) AS f(table_name, column_name, data_type, is_nullable, column_index)", rows.join(", ")))
+// as colunas de uma tabela como a tela as mostra, no mesmo formato e com a chave primaria
+fn schema_rows(table: &str, columns: &[ColumnSchema]) -> Vec<String> {
+    let row = |(i, c): (usize, &ColumnSchema)| {
+        format!("({}, {}, {}, {}, {i}, {})", literal(table), literal(&c.name), literal(&c.col_type), c.null == "YES", c.key)
+    };
+    columns.iter().enumerate().map(row).collect()
+}
+
+// as do arquivo SQLite (SqliteFile::schema), tabela por tabela
+fn file_rows(file: &SqliteFile) -> Vec<String> {
+    // a view que nao se le (412) fica fora do esquema do banco, como no Python
+    let readable = file.tables.iter().filter_map(|table| Some((table, file.schema(table).ok()?)));
+    readable.flat_map(|(table, columns)| schema_rows(table, &columns)).collect()
 }
 
 // NIVEL BASICO: Esquema para exportar: da tabela (Coluna, Tipo, Aceita nulo) ou, sem tabela, do banco inteiro (com a
-// coluna Tabela na frente). labels = titulos Tabela, Coluna, Tipo, Aceita nulo e os valores Sim e Nao no idioma da tela
+// coluna Tabela na frente). labels = titulos Tabela, Coluna, Tipo, Aceita nulo, os valores Sim e Nao no idioma da tela e, so
+// quando a tela mostra a coluna, o titulo Chave primaria
 fn schema_select(from: &str, table: Option<&str>, labels: &[String]) -> Result<String, String> {
-    let [in_table, column, kind, nullable, yes, no] = labels else {
+    let [in_table, column, kind, nullable, yes, no, key @ ..] = labels else {
         return Err("Schema export needs 6 labels".to_string());
     };
-    let (first, only) = match table {
-        Some(table) => (String::new(), format!(" WHERE table_name = {}", literal(table))),
-        None => (format!("table_name AS {}, ", ident(in_table)), String::new()),
-    };
+    let first = if table.is_none() { format!("table_name AS {}, ", ident(in_table)) } else { String::new() };
+    let last = key.first().map_or(String::new(), |title| format!(", nullif(pk, 0) AS {}", ident(title)));
     Ok(format!(
-        "SELECT {first}column_name AS {}, data_type AS {}, CASE WHEN is_nullable THEN {} ELSE {} END AS {} FROM {from}{only} \
+        "SELECT {first}column_name AS {}, data_type AS {}, CASE WHEN is_nullable THEN {} ELSE {} END AS {}{last} FROM {from} \
          ORDER BY table_name, column_index",
         ident(column),
         ident(kind),
@@ -963,8 +982,9 @@ impl DBManager {
     }
 
     // NIVEL BASICO: Conexao propria para a exportacao (e a pesquisa de termos) rodar em outra thread sem travar a grade; o
-    // SQLite aberto copia antes a tabela `only` (com None, todas as que faltam). A Pesquisa Avancada passa pela view que nao
-    // se le (skip_unreadable). progress(feitas, faltando, tabela) roda durante essa copia e devolve Err para cancelar
+    // SQLite aberto copia antes a tabela `only` (com None, todas as que faltam). A Pesquisa Avancada e a exportacao do SQL, da
+    // busca e do esquema passam pela view que nao se le (skip_unreadable). progress(feitas, faltando, tabela) roda durante
+    // essa copia e devolve Err para cancelar
     // NIVEL TECNICO: same database instance; USE makes the source tables resolve unqualified
     pub fn export_connection_only(
         &self,
@@ -1036,9 +1056,17 @@ impl DBManager {
         }
     }
 
-    // NIVEL BASICO: O mesmo schema para exportar (schema_select)
+    // NIVEL BASICO: O mesmo schema para exportar (schema_select), de uma tabela ou do banco
     pub fn schema_select(&self, table: Option<&str>, labels: &[String]) -> Result<String, String> {
-        let from = self.with_open(|open| open.sqlite.as_ref().map_or(Ok(DUCK_COLUMNS.to_string()), |file| file_columns(file, table)))?;
+        let rows = match table {
+            Some(table) => schema_rows(table, &self.shown_schema(table)?),
+            None => self.with_open(|open| Ok(open.sqlite.as_ref().map_or(Vec::new(), file_rows)))?,
+        };
+        let from = if rows.is_empty() {
+            DUCK_COLUMNS.to_string()
+        } else {
+            format!("(VALUES {}) AS f(table_name, column_name, data_type, is_nullable, column_index, pk)", rows.join(", "))
+        };
         schema_select(&from, table, labels)
     }
 
@@ -1063,12 +1091,9 @@ impl DBManager {
         self.with_conn(|conn| {
             let id = row_id(conn, &ident(table_name), &names);
             let select = format!("SELECT {id} AS {}, * FROM {}", ident(ROW_ID), ident(table_name));
-            // a ordem da tabela em toda pagina (ORDER BY rowid; sem rowid, a ordem de leitura); com a ordem do cabecalho,
-            // a tabela inteira por aquela coluna, NULL no fim e os empates na ordem da tabela (paginas sem repetir linha)
-            let tie = if id == "rowid" { ", rowid" } else { "" };
+            // a ordem da tabela em toda pagina (ORDER BY rowid; sem rowid, a ordem de leitura) ou a do cabecalho
             let order = match sort {
-                Some(s) if !names.contains(&s.column) => return Err(format!("column not found: {}", s.column)),
-                Some(s) => format!(" ORDER BY {} {} NULLS LAST{tie}", ident(&s.column), if s.desc { "DESC" } else { "ASC" }),
+                Some(s) => sorted_by(s, &id, &names)?,
                 None if id == "rowid" => " ORDER BY rowid".to_string(),
                 None => String::new(),
             };
@@ -1114,30 +1139,31 @@ impl DBManager {
         })
     }
 
-    // NIVEL BASICO: SQL da aba SQL: so comandos de leitura, ate `limit` linhas
+    // NIVEL BASICO: SQL da aba SQL: so comandos de leitura, ate `limit` linhas; numa conexao propria, sem segurar a trava do
+    // banco aberto: abrir uma tabela nao espera um SQL demorado
     pub fn run_sql(&self, sql: &str, limit: usize) -> Result<SqlResult, String> {
         self.check_read_only(sql)?;
-        self.with_open(|open| {
-            rolled_back(&open.engine.conn, |conn| {
-                let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
-                let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
-                let (names, columns) = match rows.as_ref() {
-                    Some(s) => {
-                        let names = unique_names(s.column_names());
-                        let columns = (0..names.len())
-                            .map(|i| ColumnSchema {
-                                name: names[i].clone(),
-                                col_type: format!("{:?}", s.column_type(i)),
-                                null: "YES".to_string(),
-                            })
-                            .collect();
-                        (names, columns)
-                    }
-                    None => (Vec::new(), Vec::new()),
-                };
-                let (rows, truncated) = rows_to_json(&mut rows, &names, limit)?;
-                Ok(SqlResult { columns, rows, truncated })
-            })
+        rolled_back(&self.with_open(clone_connection)?, |conn| {
+            let start = Instant::now(); // so a consulta: a copia das tabelas do SQLite, na primeira vez, ja passou
+            let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
+            let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
+            let (names, columns) = match rows.as_ref() {
+                Some(s) => {
+                    let names = unique_names(s.column_names());
+                    let columns = (0..names.len())
+                        .map(|i| ColumnSchema {
+                            name: names[i].clone(),
+                            col_type: format!("{:?}", s.column_type(i)),
+                            null: "YES".to_string(),
+                            key: 0,
+                        })
+                        .collect();
+                    (names, columns)
+                }
+                None => (Vec::new(), Vec::new()),
+            };
+            let (rows, truncated) = rows_to_json(&mut rows, &names, limit)?;
+            Ok(SqlResult { columns, rows, truncated, ms: start.elapsed().as_millis() as u64 })
         })
     }
 
@@ -1180,6 +1206,12 @@ impl DBManager {
         where_all(filters, &self.columns(table_name)?, search)
     }
 
+    // NIVEL BASICO: A ordem do cabecalho da aba Dados, para exportar a tabela (ou as linhas de rows_where) como a grade a mostra
+    pub fn grid_order(&self, table_name: &str, sort: &Sort) -> Result<String, String> {
+        let names: Vec<String> = self.columns(table_name)?.into_iter().map(|(name, _)| name).collect();
+        self.with_conn(|conn| sorted_by(sort, &row_id(conn, &ident(table_name), &names), &names))
+    }
+
     // NIVEL BASICO: WHERE das linhas marcadas da tabela (as identidades que a tela guarda), para exportar so elas
     pub fn marked_where(&self, table_name: &str, marked: &[serde_json::Value]) -> Result<(String, Vec<duckdb::types::Value>), String> {
         self.validate_table_name(table_name)?;
@@ -1202,7 +1234,7 @@ impl DBManager {
     }
 }
 
-// NIVEL BASICO: Colunas (nome, tipo, aceita nulo) de uma tabela ou view da conexao
+// NIVEL BASICO: Colunas (nome, tipo, aceita nulo, chave primaria) de uma tabela ou view da conexao
 pub(crate) fn table_info(conn: &Connection, table: &str) -> Result<Vec<ColumnSchema>, String> {
     // NIVEL TECNICO: PRAGMA returns: cid, name, type, notnull, dflt_value, pk
     let mut stmt = conn
@@ -1212,10 +1244,12 @@ pub(crate) fn table_info(conn: &Connection, table: &str) -> Result<Vec<ColumnSch
     let schema = stmt
         .query_map([], |row| {
             let not_null: bool = row.get(3)?;
+            let key: bool = row.get(5)?;
             Ok(ColumnSchema {
                 name: row.get(1)?,
                 col_type: row.get(2)?,
                 null: if not_null { "NO" } else { "YES" }.to_string(),
+                key: key.into(),
             })
         })
         .map_err(|e| format!("Failed to query schema: {}", e))?

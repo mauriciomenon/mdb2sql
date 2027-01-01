@@ -146,6 +146,7 @@ export default {
   'terms.search': 'Search',
   'terms.copyRows': 'Copy Data',
   'terms.clear': 'Clear',
+  'terms.unmark': 'Unmark all',
   'terms.preferences': 'Preferences...',
   'terms.prefsTitle': 'Preferences for this search',
   'terms.inputLines': 'Input lines',
@@ -236,6 +237,7 @@ export default {
   'schema.column': 'Column',
   'schema.type': 'Type',
   'schema.nullable': 'Nullable',
+  'schema.key': 'Primary key',
   'schema.yes': 'Yes',
   'schema.no': 'No',
 
@@ -260,6 +262,7 @@ export default {
 
   'log.title': 'Log',
   'log.copyAll': 'Copy all',
+  'log.sqlDone': 'SQL: {result} in {ms} ms',
   'log.show': 'Show the log',
   'log.hide': 'Collapse the log',
   'log.unread': '{count} unread {count|error or warning|errors or warnings}',
@@ -277,8 +280,6 @@ export default {
   'status.query': 'SQL result: {rows} {rows|row|rows}',
   'status.exportedTables': 'Exported {count} {count|table|tables} to {path}',
   'status.exportedRows': 'Exported {count} {count|row|rows} to {path}',
-  'status.exportedTablesSheets': 'Exported {count} {count|table|tables} in {sheets} {sheets|sheet|sheets} to {path}',
-  'status.exportedRowsSheets': 'Exported {count} {count|row|rows} in {sheets} {sheets|sheet|sheets} to {path}',
   'status.hiddenOne': '1 hidden column',
   'status.hiddenMany': '{count} hidden columns',
   'status.closed': 'Closed {name}',

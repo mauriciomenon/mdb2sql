@@ -11,6 +11,7 @@
 // the open file never changes.
 
 use super::db_manager::{ColumnSchema, ROW_ID, all_columns, ident, is_number, keyed_rows, marked_in, row_id};
+use super::export::Source;
 use duckdb::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -113,7 +114,7 @@ struct Mode {
     empty: bool,
 }
 
-// as etapas, na ordem, e o catalogo das tabelas (o relatorio cria views com os mesmos nomes)
+// as etapas, na ordem, e o catalogo das tabelas (as temporarias daqui nunca escondem uma do arquivo)
 fn modes(conn: &Connection) -> Result<(String, Vec<Mode>), String> {
     let catalog = conn.query_row("SELECT current_database(), current_schema()", [], |r| {
         Ok(format!("{}.{}", ident(&r.get::<_, String>(0)?), ident(&r.get::<_, String>(1)?)))
@@ -263,7 +264,7 @@ fn hit_select(conn: &Connection, table: &str, marked: &[Value], keyed: bool) -> 
         "{cte} SELECT {key}base.* EXCLUDE ({RID}) FROM (SELECT rid AS \"mdb2sql hit\", min(ord) AS \"mdb2sql ord\" FROM hit GROUP BY rid) \
          JOIN base ON base.{RID} = \"mdb2sql hit\"{only} ORDER BY \"mdb2sql ord\", \"mdb2sql hit\""
     );
-    Ok((cols.into_iter().map(|(name, col_type)| ColumnSchema { name, col_type, null: "YES".to_string() }).collect(), select))
+    Ok((cols.into_iter().map(|(name, col_type)| ColumnSchema { name, col_type, null: "YES".to_string(), key: 0 }).collect(), select))
 }
 
 // NIVEL BASICO: Linhas achadas de uma tabela (grade da Pesquisa Avancada e Copiar as linhas encontradas): ate `limit`;
@@ -294,20 +295,18 @@ pub fn report_tables(tables: &[String], marks: &Marks) -> Vec<String> {
     tables.iter().filter(|table| marks.is_empty() || marks.contains_key(*table)).cloned().collect()
 }
 
-// NIVEL BASICO: Prepara o relatorio da ultima pesquisa: uma view temporaria por tabela com acerto, com o nome da tabela
-// (aba do Excel, tabela do SQLite/DuckDB ou arquivo CSV), com as linhas achadas (com marcas em `marks`, so as marcadas) e
-// so as colunas originais. Sem aba de resumo (secao 19 d). Devolve os nomes, na ordem das abas
-// NIVEL TECNICO: temporary views come first in name lookup, so the writers of export.rs read them by plain name (the
-// views read the tables by the catalog name)
-pub fn report(conn: &Connection, tables: &[String], marks: &Marks) -> Result<Vec<String>, String> {
-    let names = report_tables(tables, marks);
-    let mut sql = String::new();
-    for table in &names {
-        let marked = marks.get(table).map_or(&[][..], Vec::as_slice);
-        sql += &format!("CREATE OR REPLACE TEMP VIEW {} AS {};", ident(table), hit_select(conn, table, marked, false)?.1);
-    }
-    conn.execute_batch(&sql).map_err(|e| e.to_string())?;
-    Ok(names)
+// NIVEL BASICO: O relatorio da ultima pesquisa: uma fonte por tabela com acerto, na ordem das abas, com o nome da tabela
+// (aba do Excel, tabela do SQLite/DuckDB ou arquivo CSV), as linhas achadas (com marcas em `marks`, so as marcadas) e so as
+// colunas originais. Sem aba de resumo (secao 19 d)
+// NIVEL TECNICO: each one is the query itself, as in Python. It was a temporary view with the name of the table, which
+// hid that table from the views of the file that read it: their rows were lost, in the grid too
+pub fn report(conn: &Connection, tables: &[String], marks: &Marks) -> Result<Vec<Source>, String> {
+    let source = |table: String| {
+        let marked = marks.get(&table).map_or(&[][..], Vec::as_slice);
+        let select = hit_select(conn, &table, marked, false)?.1;
+        Ok(Source::Query(table, select))
+    };
+    report_tables(tables, marks).into_iter().map(source).collect()
 }
 
 // dono 16/12 ~14h58 (a caixa vazia no espacamento padrao): os 4 exemplos da caixa vazia e do "Como a pesquisa compara"

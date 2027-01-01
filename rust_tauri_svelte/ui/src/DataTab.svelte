@@ -131,7 +131,7 @@
         </p>
 
 <style>
-  /* paginas ◀ ▶ fixas na direita; dono 10/12: botoes da altura da linha de baixo, a do texto (20 px) + 2 em cima e embaixo */
+  /* paginas ◀ ▶ fixas na direita (a altura dos botoes: app.css .table-info) */
   .pages {
     display: inline-flex;
     flex-shrink: 0;
@@ -141,11 +141,6 @@
   /* aba Dados: --tight fixos entre a grade e a linha de baixo (main tem gap 8 px); a grade estica ate ela (dono 10/12) */
   .table-info {
     margin-top: calc(var(--tight) - 8px);
-  }
-
-  .pages button {
-    height: calc(20px + var(--tight));
-    padding: 0 10px;
   }
 
   .table-bar .columns-button {

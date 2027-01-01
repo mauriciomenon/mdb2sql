@@ -3,7 +3,7 @@
 // do estado
 import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
-import { pageRows, resolveContext, ROW_ID, rowsArea, rowsToTsv, sqlTemplate, termsOutcome, uniqueTerms, withIds, withMarks, withTemplate } from './grid.js';
+import { pageRows, resolveContext, ROW_ID, rowsArea, rowsToTsv, sqlCounts, sqlTemplate, termsOutcome, uniqueTerms, withIds, withMarks, withTemplate } from './grid.js';
 import { DEFAULT_ROWS, FIT_ROWS } from './menus.js';
 
 export function attachSearch(s) {
@@ -28,7 +28,7 @@ export function attachSearch(s) {
   // nos dois lugares
   async function runSql() {
     if (!s.sql.trim()) return;
-    s.busy = true;
+    s.busy = s.sqlRunning = true;
     try {
       // Ajustar a janela: as linhas que cabem na grade do SQL agora (Exibir > Executar SQL de outra aba: depois de desenhada)
       if (s.limit === FIT_ROWS && !rowsArea('sql')) await tick();
@@ -42,15 +42,16 @@ export function attachSearch(s) {
       // dono 14/12: a barra de status fica no arquivo aberto, como Go e Zig (o erro anterior sai dela); o resultado fica
       // ao lado do Executar e no Log
       s.error = null;
-      // no Log o mesmo texto do lado do Executar, como Python, Go e Zig: "3 rows, 3 columns" ("100+ rows" no limite)
-      s.note('info', { key: 'sql.summary', values: { rows: s.fmt(s.sqlResult.rows.length) + (s.sqlResult.truncated ? '+' : ''), columns: s.sqlResult.columns.length } });
+      // no Log o mesmo texto do lado do Executar e quanto a consulta levou: "SQL: 3 rows, 3 columns in 12 ms"
+      const [counts, { ms }] = [sqlCounts(s.fmt, s.sqlResult), s.sqlResult];
+      s.note('info', { render: () => s.t('log.sqlDone', { result: s.t('sql.summary', counts), ms: s.fmt(ms) }) });
     } catch (err) {
       s.sqlResult = null;
       s.lastSql = '';
       s.sqlError = String(err);
       s.showError(err, s.sqlContext(err)); // erro do motor com o prefixo traduzido
     } finally {
-      s.busy = false;
+      s.busy = s.sqlRunning = false;
     }
   }
 

@@ -674,6 +674,42 @@ test('the line under the Data grid and the status box take the least room; the L
   const drawn = box(toggle.querySelector('svg') ?? toggle);
   expect([toggle.textContent.trim(), drawn.width, drawn.height, getComputedStyle(bar).color]).toEqual(['', 10, 6, 'rgb(93, 103, 120)']); // o apagado #5d6778 (as abas sairam dele, dono 10/12; a linha embaixo da grade e do texto desde 14/12)
 });
+
+// 1.5.11 (dono 31/12): Copiar tudo e Limpar do Log do mesmo tamanho, a 8 px um do outro, na ponta direita; Desmarcar todas da altura
+// da linha de baixo da grade (24 px), que ja a tem sem ele: a grade nao anda quando ele aparece; inteiros nas janelas de 1280 e 720
+test('the Log buttons have one size, and Unmark all fits its line without moving the grid', async () => {
+  const seen = {};
+  const box = (el) => el.getBoundingClientRect();
+  for (const lang of ['en', 'pt-BR', 'es']) {
+    for (const width of [1264, 704]) {
+      await page.viewport(width, 761);
+      const rows = () => ({ columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: 1 }] });
+      await openApp(lang, { search_terms: () => [{ ord: 0, table: 'ALPHA', count: 1 }], terms_rows: rows });
+      pick('menu.view', 'view.log');
+      const [copy, clear, area] = [...document.querySelectorAll('.log-actions button'), document.querySelector('.log textarea')].map(box);
+      press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
+      const terms = document.getElementById('terms-text');
+      terms.value = 'a';
+      terms.dispatchEvent(new Event('input', { bubbles: true }));
+      await frame();
+      press(t('terms.search'), document.querySelector('.terms-bar'));
+      await until(() => document.querySelector('.terms-grid td[data-c]'));
+      const [found, line] = ['.terms-found', '.terms-result .table-info'].map((s) => document.querySelector(s));
+      const before = [box(found).bottom, box(line).height];
+      document.querySelector('.terms-grid .mark input').click();
+      await frame();
+      const [button, tab] = [line.querySelector('button'), document.querySelector('.terms-tab')];
+      seen[`${lang} ${width}`] = [
+        [copy.width === clear.width, copy.height === clear.height, Math.round(clear.left - copy.right), Math.round(area.right - clear.right)],
+        [box(button).height, Math.round(box(line).right - box(button).right), button.scrollWidth <= button.clientWidth, tab.scrollWidth <= tab.clientWidth],
+        width === 704 || [box(found).bottom, box(line).height].every((v, i) => v === before[i]),
+      ];
+      close();
+    }
+  }
+  expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, [[true, true, 8, 0], [24, 0, true, true], true]])));
+});
+
 // dono 14/12: a tabela termina na ultima coluna, no lugar de sempre da grade: a celula vazia depois dela tem o fundo da
 // lista, sem titulo, listra nem linha (a listra fica na linha ate a ultima coluna); so a linha que fecha a ultima coluna
 test('the grid ends at its last column: after it only the list background and the closing line', async () => {

@@ -44,14 +44,14 @@ function freshBackend() {
       { name: 'ID', type: 'INTEGER', null: 'NO' }, { name: 'NAME', type: 'VARCHAR', null: 'YES' },
     ],
     get_table_data: (args) => page(TWO(), [1, 2], args), get_row_count: () => 2, search_all_tables: () => [],
-    run_sql: () => ({ columns: [{ name: 'n', type: 'INTEGER' }], rows: [{ n: 1 }], truncated: false }),
+    run_sql: () => ({ columns: [{ name: 'n', type: 'INTEGER' }], rows: [{ n: 1 }], truncated: false, ms: 12 }),
     search_terms: hold('search_terms'),
     terms_rows: () => ({ columns: [{ name: 'ID', type: 'INTEGER' }, { name: 'NAME', type: 'VARCHAR' }], rows: [{ ID: 1, NAME: 'a' }], total: 1 }),
     cancel_terms: () => null, cancel_export: () => null, open_dir: () => 'C:\\Users\\u\\Downloads',
     'plugin:dialog|open': () => null,
     'plugin:dialog|save': ({ options }) => `C:\\out\\${options.defaultPath.split('\\').pop()}`,
     'plugin:dialog|message': () => 'Yes', 'plugin:opener|open_url': () => null, save_dialog: () => null,
-    export: () => ({ count: 1, sheets: 1 }), export_existing: () => 0, discard_converted: () => null,
+    export: () => ({ count: 1 }), export_existing: () => 0, discard_converted: () => null,
     exit_app: () => null, about: () => ABOUT,
   };
 }
@@ -327,10 +327,11 @@ test('the main window has no repeated button; every tab shows its buttons once',
   for (const label of ['Open...', 'Export...', 'Columns', 'Run', 'Search', 'Preferences...', 'Copy Data', 'Save', 'Clear']) {
     expect([...seen], label).toContain(label);
   }
-  // o Log aberto: Copiar tudo uma vez; a seta do Log e a da barra recolhem o Log (REGRA_VISUAL: as duas)
+  // o Log aberto: Copiar tudo uma vez; o Limpar dele, alem do da Pesquisa Avancada (dono 31/12); a seta do Log e a da barra
+  // recolhem o Log (REGRA_VISUAL: as duas)
   await pick('View', 'Log');
   expect(onScreen().filter((label) => label === 'Copy all')).toHaveLength(1);
-  expect(repeated(onScreen())).toEqual(['Export...', 'Collapse the log']);
+  expect(repeated(onScreen())).toEqual(['Export...', 'Clear', 'Collapse the log']);
 });
 
 // a barra de menus e o botao Exportar... desenham a arvore de menus.js; a lista de exportacao e uma so (EXPORT_MENU):
@@ -904,7 +905,7 @@ test('export and save progress say Export / Save and the file name, as Python; t
   expect(text()).toBe('Saving to copia.xlsx');
   await handlers['export-progress']({ payload: { done: 0, total: 1, item: 'ALPHA' } });
   expect(text()).toBe('Saving to copia.xlsx: ALPHA');
-  held.export[1].resolve({ count: 1, sheets: 1 });
+  held.export[1].resolve({ count: 1 });
   await waitFor(() => expect(progress.open).toBe(false));
 });
 
@@ -1147,11 +1148,35 @@ test('each export suggests its name and sends its request', async () => {
   expect(await run('All-tables search result (Excel)...')).toEqual(['C:\\db\\t_busca.xlsx', { scope: 'found', search: 'x', format: 'xlsx', path: 'C:\\out\\t_busca.xlsx' }]);
 });
 
+// 1.5.11 (dono 31/12): a tabela atual sai na ordem da grade (sem ordem escolhida, o pedido dos testes acima)
+test('exporting the current table sends the order of the grid', async () => {
+  await openApp();
+  await fireEvent.click(dataGrid().querySelectorAll('.sort-head')[1]);
+  await waitFor(() => expect(last('get_table_data').sort).toEqual({ column: 'NAME', desc: false }));
+  await pick('File', 'Export', 'Current table', 'CSV...');
+  await waitFor(() => expect(last('export')?.request).toEqual({ scope: 'table', table: 'ALPHA', sort: { column: 'NAME', desc: false }, format: 'csv', path: 'C:\\out\\ALPHA.csv' }));
+});
+
+// 1.5.11 (dono 31/12): a aba Schema de uma tabela com chave primaria ganha a 4a coluna, e a exportacao dela tambem; a do banco, nao
+test('the Schema of a table with a primary key has one more column, on the screen and in its export', async () => {
+  const [id, name] = backend.get_table_schema();
+  backend.get_table_schema = () => [{ ...id, key: 1 }, { ...name, key: 0 }];
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
+  const cells = (sel) => [...screen.getByRole('region', { name: 'Schema of ALPHA' }).querySelectorAll(sel)].map((el) => el.textContent.trim());
+  expect([cells('th[data-c]'), cells('td[data-c]')]).toEqual([['Column', 'Type', 'Nullable', 'Primary key'], ['ID', 'INTEGER', 'No', '1', 'NAME', 'VARCHAR', 'Yes', '']]);
+  const labelsEn = ['Table', 'Column', 'Type', 'Nullable', 'Yes', 'No'];
+  await pick('File', 'Export', 'Current table schema', 'CSV...');
+  await waitFor(() => expect(last('export')?.request.labels).toEqual([...labelsEn, 'Primary key']));
+  await pick('File', 'Export', 'Database schema', 'CSV...');
+  await waitFor(() => expect(last('export').request.labels).toEqual(labelsEn));
+});
+
 // 1.5.11 (dono 31/12): tabela, marcadas e SQL tambem em SQLite e DuckDB; Banco inteiro no fim da lista: uma copia, com o titulo,
 // o andamento e a frase de exportacao, que nao conta como Salvar (a conversao do Access continua por salvar)
 test('Export to SQLite and DuckDB, and the whole database, is never a Save', async () => {
   backend.load_database = ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA'], { converted: true });
-  backend.export = ({ request }) => ({ count: 2, sheets: request.format === 'xlsx' ? 2 : null, cut: 0 });
+  backend.export = () => ({ count: 2, cut: 0 });
   await openApp();
   const run = async (...path) => {
     const before = count('export');
@@ -1171,7 +1196,7 @@ test('Export to SQLite and DuckDB, and the whole database, is never a Save', asy
   await pick('File', 'Export', 'Whole database', 'Excel (.xlsx)...');
   await waitFor(() => expect(held.export).toHaveLength(1));
   expect(['h2', 'p'].map((el) => dialog('progress').querySelector(el).textContent.trim())).toEqual(['Export', 'Exporting to t.xlsx']);
-  held.export[0].resolve({ count: 2, sheets: 2, cut: 0 });
+  held.export[0].resolve({ count: 2, cut: 0 });
   await waitFor(() => expect(dialog('progress').open).toBe(false));
   expect([count('discard_converted'), calls.filter(([cmd, args]) => cmd === 'save_setting' && args.key === 'mdb2sql.savedSqlite')]).toEqual([0, []]);
   await pick('File', 'Exit');
@@ -1181,15 +1206,15 @@ test('Export to SQLite and DuckDB, and the whole database, is never a Save', asy
 // 1.5.11: texto maior que uma celula do Excel sai cortado: a frase do fim diz quantos e e um aviso, no Exportar e no Salvar
 test('texts cut at the Excel cell limit: a warning at the end of the export and save sentences', async () => {
   let cut = 3;
-  backend.export = () => ({ count: 1, sheets: 1, cut });
+  backend.export = () => ({ count: 1, cut });
   backend.save_dialog = () => ['C:\\out\\t.xlsx', 2];
   await openApp();
   await pick('File', 'Export', 'Current table', 'Excel (.xlsx)...');
-  await waitFor(() => expect(statusText()).toBe('Exported 1 row in 1 sheet to C:\\out\\ALPHA.xlsx (3 texts cut at 32,767 characters, the limit of an Excel cell)'));
+  await waitFor(() => expect(statusText()).toBe('Exported 1 row to C:\\out\\ALPHA.xlsx (3 texts cut at 32,767 characters, the limit of an Excel cell)'));
   expect(document.querySelector('footer').classList.contains('warning')).toBe(true);
   cut = 1;
   await pick('File', 'Save');
-  await waitFor(() => expect(statusText()).toBe('Exported 1 table in 1 sheet to C:\\out\\t.xlsx (1 text cut at 32,767 characters, the limit of an Excel cell)'));
+  await waitFor(() => expect(statusText()).toBe('Exported 1 table to C:\\out\\t.xlsx (1 text cut at 32,767 characters, the limit of an Excel cell)'));
   expect(await logText()).toMatch(/ALPHA\.xlsx \(3 texts cut at 32,767 characters, the limit of an Excel cell\)\n.*t\.xlsx \(1 text cut/);
   expect(statusText()).toMatch(/1 text cut at 32,767 characters, the limit of an Excel cell\)$/); // com o Log aberto, a barra diz o mesmo
 });
@@ -2097,6 +2122,21 @@ test('marking a row without a numeric id reloads the table so the marked rows co
   expect(last('get_table_data').marked).toEqual(['k2']);
 });
 
+// 1.5.11: com outra tabela ainda chegando, a grade e a da tela: a marca feita nela e da tabela dela (ia para a outra, na linha
+// de mesmo numero)
+test('a row marked while another table loads is marked in the table on screen', async () => {
+  backend.get_table_data = (args) => (args.tableName === 'BETA' && !held.beta ? hold('beta')() : page(TWO(), [1, 2], args));
+  await openApp();
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await waitFor(() => expect(held.beta).toHaveLength(1));
+  await fireEvent.click(within(dataGrid('BETA')).getAllByRole('checkbox', { name: 'Mark rows' })[1]);
+  held.beta[0].resolve(page(TWO(), [1, 2]));
+  await waitFor(() => expect(tableInfo()).toBe('BETA: rows 1 to 2 of 2'));
+  await fireEvent.click(screen.getByRole('option', { name: /^ALPHA/ }));
+  await waitFor(() => expect(tableInfo()).toBe('ALPHA: rows 1 to 2 of 2, 1 marked'));
+  expect(last('get_table_data')).toMatchObject({ tableName: 'ALPHA', marked: [2] });
+});
+
 // ---------- paginas, linha de baixo e ordem ----------
 
 // BRIEF secao 13 h: paginas do tamanho de Linhas; ◀ ▶ desabilitadas na ponta; outra pesquisa, filtro, escopo, Linhas,
@@ -2421,6 +2461,20 @@ test('SQL tab: Templates... puts a template in the box without erasing or runnin
   await waitFor(() => expect(editor.value).toBe('SELECT "column", COUNT(*) AS total FROM "BETA" GROUP BY "column" ORDER BY total DESC LIMIT 100;'));
 });
 
+// 1.5.11 (dono 31/12): o Log diz quanto cada SQL levou, com as linhas e colunas do lado do Executar e no idioma da tela
+test('the log says how long each SQL took', async () => {
+  const columns = ['a', 'b'].map((name) => ({ name, type: 'INTEGER' }));
+  backend.run_sql = () => ({ columns, rows: [{ a: 1, b: 2 }, { a: 3, b: 4 }], truncated: true, ms: 1234 });
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+  await waitFor(() => expect(document.querySelector('.sql .table-bar span:last-child')?.textContent).toBe('2+ rows, 2 columns'));
+  expect(await logText()).toMatch(/SQL: 2\+ rows, 2 columns in 1,234 ms$/);
+  await pick('Settings', 'Language', 'Português (Brasil)');
+  expect(await logText()).toMatch(/SQL: 2\+ linhas, 2 colunas em 1\.234 ms$/);
+});
+
 // erro do SQL na linha do Executar (prefixo traduzido, uma linha) e na barra de baixo; a grade do SQL anterior sai;
 // comando recusado: so a frase do catalogo; SQL que roda sem erro, outro arquivo ou fechar tiram o erro dos dois lugares
 test('SQL tab: the error goes on the Run line and the status bar, the old grid leaves, and a good run clears it', async () => {
@@ -2485,6 +2539,23 @@ test('SQL tab: the error goes on the Run line and the status bar, the old grid l
     expect(document.querySelector('footer .badge')).toBeNull();
     expect(statusText()).not.toMatch(/SQL query error/);
   }
+});
+
+// 1.5.11: a tabela clicada abre com o SQL ainda rodando; abrir outro arquivo espera ele acabar (receberia o resultado dele)
+test('a table opens while a SQL runs, and the window stays busy until the SQL ends', async () => {
+  backend.run_sql = hold('run_sql');
+  await openApp();
+  await fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+  await fireEvent.input(screen.getByRole('textbox', { name: 'SQL' }), { target: { value: 'SELECT 1' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+  await waitFor(() => expect(held.run_sql).toHaveLength(1));
+  await fireEvent.click(screen.getByRole('option', { name: /^BETA/ }));
+  await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+  await waitFor(() => expect(tableInfo()).toBe('BETA: rows 1 to 2 of 2'));
+  const open = screen.getByRole('button', { name: 'Open...' });
+  expect(open.disabled).toBe(true);
+  held.run_sql[0].resolve({ columns: [], rows: [], truncated: false });
+  await waitFor(() => expect(open.disabled).toBe(false));
 });
 
 // ---------- Pesquisa Avancada ----------
@@ -2965,6 +3036,23 @@ test('Advanced Search marks: per table, by the box, Space and the cell menu; Onl
   expect(tableInfo()).toBe('ALPHA: rows 1 to 2 of 2'); // as da aba Dados sao outras
 });
 
+// 1.5.11 (dono 31/12): Desmarcar todas a direita de "So as marcadas", so com uma linha marcada na tabela mostrada; faz o mesmo
+// que o item do menu da celula
+test('Advanced Search marks: the Unmark all button, only when the table has a marked row', async () => {
+  await searchMarks();
+  const unmark = () => screen.queryByRole('button', { name: 'Unmark all' });
+  expect(unmark()).toBeNull();
+  for (const box of markBoxes()) await fireEvent.click(box);
+  expect(onlyMarked().closest('label').nextElementSibling).toBe(unmark());
+  await openFound('BETA');
+  expect(unmark()).toBeNull();
+  await openFound('ALPHA');
+  await fireEvent.click(onlyMarked());
+  await waitFor(() => expect(foundLine()).toBe('ALPHA: showing 2 of 2 rows, 2 marked'));
+  await fireEvent.click(unmark());
+  await waitFor(() => expect([markBoxes().map((box) => box.checked), foundLine(), onlyMarked(), unmark()]).toEqual([[false, false], 'ALPHA: showing 2 of 3 rows', null, null]));
+});
+
 test('Advanced Search marks: In results keeps the ones still found, New search starts without any', async () => {
   await searchMarks();
   for (const box of markBoxes()) await fireEvent.click(box);
@@ -3095,6 +3183,27 @@ test('log panel: starts closed, opens and closes by the arrows, View > Log and t
   await fireEvent.click(footer.querySelector('.message'));
   expect(panel()).toBeTruthy();
   expect(calls.filter(([c, a]) => c === 'save_setting' && /log/i.test(a.key))).toEqual([]);
+});
+
+// 1.5.11 (dono 31/12): Limpar, a direita do Copiar tudo, apaga o texto do Log; a barra de status e os nao lidos seguem como estao
+test('Clear in the log empties its text and leaves the status bar alone', async () => {
+  backend.export = () => {
+    throw 'disk on fire';
+  };
+  await openApp();
+  const failed = async () => {
+    await pick('File', 'Export', 'Current table', 'CSV...');
+    await waitFor(() => expect(document.querySelector('footer .badge')?.textContent).toBe('1'));
+    return statusText();
+  };
+  expect(await failed()).toBe('Export failed: disk on fire');
+  expect(await logText()).toMatch(/Export failed: disk on fire$/);
+  const buttons = [...document.querySelectorAll('.log-actions button')];
+  expect(buttons.map((b) => [b.textContent, b.disabled])).toEqual([['Copy all', false], ['Clear', false]]);
+  await fireEvent.click(buttons[1]);
+  expect([await logText(), statusText(), buttons.map((b) => b.disabled)]).toEqual(['', 'Export failed: disk on fire', [true, true]]);
+  await pick('View', 'Log');
+  expect(await failed()).toBe('Export failed: disk on fire');
 });
 
 // padrao item 2 (barra de baixo = Go): seta e mensagem a esquerda; nao lidos, colunas ocultas e o leitor a direita;
@@ -3318,7 +3427,7 @@ test('Save: the folder, the suggested name, the selected type and the format of 
   await waitFor(() => expect(last('export')).toBeTruthy());
   expect(last('save_dialog')).toMatchObject({ path: 'C:\\db\\t (copy).duckdb', selected: 1 });
   expect(last('export').request).toEqual({ scope: 'database', format: 'xlsx', path: 'D:\\x\\copia.xlsx' });
-  expect(statusText()).toBe('Exported 1 table in 1 sheet to D:\\x\\copia.xlsx');
+  expect(statusText()).toBe('Exported 1 table to D:\\x\\copia.xlsx');
   expect(calls).toContainEqual(['save_setting', { key: 'mdb2sql.lastSaveDir', value: 'D:\\x' }]);
   backend.save_dialog = () => null;
   await pick('File', 'Save as...');
@@ -3339,7 +3448,7 @@ test('integers beyond SQLite: Save asks largest value, text or cancel, and saves
   let columns = 1;
   backend.export = ({ request }) => {
     if (!request.wide) throw wideError(columns);
-    return { count: 2, sheets: null };
+    return { count: 2 };
   };
   backend.save_dialog = () => ['C:\\out\\x.sqlite', 0];
   await openApp();

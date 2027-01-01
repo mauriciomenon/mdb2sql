@@ -1,7 +1,7 @@
 <script>
   // NIVEL BASICO: Embaixo: o painel do Log (aberto pelas setas ou Exibir > Log) e a barra de status com a linha
   // mais importante, os nao lidos, as colunas ocultas e o modo de leitura. O log e a barra sao estado do App
-  let { t, logOpen, setLog, copyLog, log, logText, headline, unread, hidden, source, converted, openStatusMenu, opening, openWork, cancelOpen, waiting, busy } = $props();
+  let { t, logOpen, setLog, copyLog, clearLog, log, logText, headline, unread, hidden, source, converted, openStatusMenu, opening, openWork, cancelOpen, waiting, busy } = $props();
   // dono 09/12: SQL e Todas as tabelas tambem mostram a barra depois de 1 s, como nas outras 3
   let late = $state(false);
   $effect(() => {
@@ -24,7 +24,10 @@
       <div class="log-bar">
         <button type="button" class="log-toggle" title={t('log.hide')} aria-label={t('log.hide')} aria-expanded="true" onclick={() => setLog(false)}>{@render chevron(false)}</button>
         <h2 id="log-title">{t('log.title')}</h2>
-        <button type="button" class="secondary" onclick={copyLog} disabled={!log.length}>{t('log.copyAll')}</button>
+        <span class="log-actions">
+          <button type="button" class="secondary" onclick={copyLog} disabled={!log.length}>{t('log.copyAll')}</button>
+          <button type="button" class="secondary" onclick={clearLog} disabled={!log.length}>{t('terms.clear')}</button>
+        </span>
       </div>
       <textarea bind:this={logArea} readonly value={logText} aria-labelledby="log-title" spellcheck="false"></textarea>
     </section>
@@ -78,6 +81,14 @@
   .log-bar button {
     padding: 2px 10px;
     font-weight: 400;
+  }
+
+  /* Copiar tudo e Limpar: a largura do maior, a 8 px um do outro como os botoes das outras barras */
+  .log-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 8px;
   }
 
   /* ~10% da altura, de 3 linhas a 25%; a borda de baixo do campo redimensiona; fonte de codigo no minimo do app */

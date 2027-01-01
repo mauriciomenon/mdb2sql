@@ -112,8 +112,9 @@ the export read the tables still missing first.
   open (closing, opening another and F5 clear them). A row is told apart by DuckDB's `rowid` (tables of the .duckdb and
   those copied from SQLite and Access); in a view, by all its values (identical rows mark together).
   The **Advanced Search** grid has the same boxes, with marks of its own for each table found: the rows stay in their
-  place, **Only marked** reads only the marked ones from the database (up to **Rows**), **New search**
-  clears them, and **In results** (search only in the rows found) and **Back** keep those of the rows still found.
+  place, **Only marked** reads only the marked ones from the database (up to **Rows**), **Unmark all**, beside it, clears
+  those of the table on the screen, **New search** clears them all, and **In results** (search only in the rows found) and
+  **Back** keep those of the rows still found.
 - **Advanced Search** tab: one line above the box: **Exact | Contains** (the mode of this search, the same as in **Preferences...**) and, at the right, "One term per line; Ctrl+Enter new line" and a
   **?** in a circle that opens "How the search compares" (the rules and the examples); the empty box shows the two modes
   side by side, the chosen one on the left, each with its rule and 3 example terms (the third only when it fits whole in the box), with two cells each one finds and
@@ -149,13 +150,14 @@ the export read the tables still missing first.
 - **Filter by this value** (right-click a cell of the Data tab): column = exact value in the database query
   (`WHERE "column" = ?`; an empty NULL cell becomes `IS NULL`). Several filters add up (AND); the active ones show above
   the grid (`Filter: code = 'A-01' x`) with **Clear filters**. Filters and search hold together.
-- **Schema** tab: the columns of the table, their type and whether they accept null (Yes/No in the screen language).
+- **Schema** tab: the columns of the table, their type, whether they accept null (Yes/No in the screen language) and, when
+  the table has a primary key, the place of each column in it (1, 2...; in a .duckdb, always 1).
 - **SQL** tab: DuckDB SQL over the open tables (e.g. `SELECT * FROM "orders" WHERE status = 2`), read-only:
   queries (SELECT, WITH, SHOW, DESCRIBE, SUMMARIZE, read PRAGMAs) and EXPLAIN of a query; the command type comes from
   DuckDB and any other (INSERT, CREATE, ATTACH, COPY, SET...) is refused before it runs. The database, the in-memory
   copy and the files never change. **Run** (under the box) or `Ctrl+Enter`. The grid shows up to the number of **Rows**;
-  the export of the result carries every row. Error: the previous grid leaves and the error shows next to the button
-  and in the status bar; the next SQL without error clears both.
+  the export of the result carries every row, and the Log says how long the query took. Error: the previous grid leaves
+  and the error shows next to the button and in the status bar; the next SQL without error clears both.
 - **Grid**: a click selects the cell; `Ctrl+C` copies the value; right-click (or the menu key) opens **Copy value**,
   **Copy row**, **Copy row with header** (TAB, ready to paste into Excel). NULL shows as an empty cell (or `NULL` with
   **Settings > Show NULL** on; only the screen: copying, searching and exporting do not change) and a whole number
@@ -166,11 +168,12 @@ as...** (`Ctrl+Shift+S`), **Export** (submenu, below; the same list as the **Exp
 and **Exit** (`Ctrl+Q`). The other menus: **Edit** (copy, Log, search, filters, mark), **View** (the tabs,
 Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, Templates..., Search terms, Log),
 **Settings** and **Help**: every button of the screen has its item.
-  - Export (a fixed list; what does not apply is disabled): **Current table**, **Marked rows** and **SQL result** (CSV,
-    Excel, SQLite or DuckDB, the last two with one table: the name of the table, or `query`), **Current table schema**,
-    **Database schema** (CSV or Excel), **All tables to CSV (one file per table)** (a folder; one question only if some
-    file already exists), **All-tables search result (Excel)**, **Advanced Search report** and **Whole database** (Excel,
-    SQLite or DuckDB: a copy; it does not count as Save, so a converted Access is still unsaved).
+  - Export (a fixed list; what does not apply is disabled): **Current table** (in the order of the grid), **Marked rows**
+    and **SQL result** (CSV, Excel, SQLite or DuckDB, the last two with one table: the name of the table, or `query`),
+    **Current table schema** (the columns of the Schema tab) and **Database schema** (table, column, type and nullable) (CSV
+    or Excel), **All tables to CSV (one file per table)** (a folder; one question only if some file already exists),
+    **All-tables search result (Excel)**, **Advanced Search report** and **Whole database** (Excel, SQLite or DuckDB: a
+    copy; it does not count as Save, so a converted Access is still unsaved).
   - Save as SQLite / DuckDB: every table, with the types. In SQLite dates go as ISO text and the type stays declared in
     the column (the file reopens with the same types). A decimal column keeps its declared type (Access Currency is
     `DECIMAL(19,4)`) and its values go as numbers, so in sqlite3 `WHERE price > 20`, `ORDER BY` and `SUM` compare as
@@ -192,7 +195,8 @@ Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, 
     never leaves a half-written file nor touches the previous one).
   - **Writing .mdb/.accdb: no.** There is no reliable library to write Access.
 
-**View > Log menu**: a panel with the messages of the session (time and text), selectable (`Ctrl+C`) and **Copy all**.
+**View > Log menu**: a panel with the messages of the session (time and text), selectable (`Ctrl+C`), **Copy all** and
+**Clear** (only the text of the panel).
 The text of the status bar can be copied too: right-click > **Copy** (the menu opens above the click, inside the
 window).
 

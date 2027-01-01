@@ -25,8 +25,12 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 // NIVEL BASICO: Resultado da ultima pesquisa de termos: a conexao com as tabelas temporarias dos acertos e as tabelas
 // com acerto, na ordem da lista; marks = as marcas de antes que continuam nele (terms_marks)
+// NIVEL TECNICO: a clone shares the connection: who reads the result waits only for the other readers of it, and never
+// holds the lock of AppState while a query runs. stop interrupts that query
+#[derive(Clone)]
 struct TermsRun {
-    conn: duckdb::Connection,
+    conn: Arc<Mutex<duckdb::Connection>>,
+    stop: Arc<duckdb::InterruptHandle>,
     tables: Vec<String>,
     marks: Marks,
 }
@@ -41,6 +45,8 @@ struct AppState {
     // as configuracoes gravadas (backend::settings), lidas ao abrir; save_setting muda e grava
     settings: Mutex<backend::settings::Settings>,
     cancel_export: AtomicBool,
+    // para a consulta que a exportacao esta rodando (stop_export)
+    export_interrupt: Mutex<Option<Arc<duckdb::InterruptHandle>>>,
     exporting: AtomicBool, // exportacao em andamento: fechar a janela pergunta antes
     converted: Mutex<Option<Converted>>,
     exiting: AtomicBool,
@@ -63,6 +69,7 @@ impl AppState {
             switching: Mutex::new(()),
             settings: Mutex::new(settings),
             cancel_export: AtomicBool::new(false),
+            export_interrupt: Mutex::new(None),
             exporting: AtomicBool::new(false),
             converted: Mutex::new(None),
             exiting: AtomicBool::new(false),
@@ -91,11 +98,42 @@ impl AppState {
         run
     }
 
-    // outro banco (ou nenhum): a pesquisa de termos em andamento para e o resultado guardado some
+    // outro banco (ou nenhum) ou sair: a pesquisa de termos em andamento para e o resultado guardado some; a grade ou a copia
+    // que ainda o le para tambem, e ninguem espera por ela
     fn drop_terms(&self) {
         self.stop_terms();
-        lock(&self.terms).take();
+        if let Some(run) = lock(&self.terms).take() {
+            run.stop.interrupt();
+        }
     }
+
+    fn terms_result(&self) -> Result<TermsRun, String> {
+        lock(&self.terms).clone().ok_or_else(|| "[[err.searchCancelled]]".to_string())
+    }
+
+    // Cancelar da exportacao: para a consulta que esta rodando; o progresso seguinte ve o pedido, tambem o ultimo, antes de
+    // trocar o arquivo
+    // shortcut: an interrupt that lands between two queries is lost and the next one runs to its end (the old file still
+    // stays); repeat it, as Python does, if someone waits for it
+    fn stop_export(&self) {
+        self.cancel_export.store(true, Ordering::SeqCst);
+        if let Some(handle) = lock(&self.export_interrupt).as_ref() {
+            handle.interrupt();
+        }
+    }
+
+    // daqui em diante o Cancelar para tambem as consultas desta conexao; o que chegou antes ja vale
+    fn exports_on(&self, conn: &duckdb::Connection) -> Result<(), String> {
+        *lock(&self.export_interrupt) = Some(conn.interrupt_handle());
+        if self.cancel_export.load(Ordering::SeqCst) { Err(EXPORT_CANCELLED.to_string()) } else { Ok(()) }
+    }
+}
+
+const EXPORT_CANCELLED: &str = "[[err.exportCancelled]]";
+
+// a consulta parada no meio (stop_export, drop_terms): o erro do motor vira a frase do catalogo
+fn interrupted(error: String, phrase: &str) -> String {
+    if error.contains("INTERRUPT Error") { phrase.to_string() } else { error }
 }
 
 // NIVEL BASICO: O trabalho de um comando (DuckDB, arquivos, caixa de salvar) roda numa thread de bloqueio, nunca nas
@@ -347,7 +385,7 @@ fn check_target(state: &AppState, target: &Path) -> Result<(), String> {
 
 // NIVEL BASICO: Pedido de exportacao da interface. scope: "database" (Arquivo > Salvar e Exportar > Banco inteiro: sqlite,
 // duckdb ou xlsx), "converted" (Arquivo > Salvar do Access convertido em SQLite: a copia do temporario),
-// "table" (tabela atual; com filtros ou pesquisa, so as linhas que a grade achou), "marked" (linhas marcadas: ids),
+// "table" (tabela atual; com filtros ou pesquisa, so as linhas que a grade achou; sort = a ordem dela), "marked" (marcadas: ids),
 // "schema" (da tabela, ou do banco sem tabela; labels = titulos), "sql" (resultado do SQL), "found" (resultado da
 // busca em todas as tabelas, xlsx), "tables" (todas as tabelas em CSV; path = pasta) e "terms" (relatorio da pesquisa de
 // termos: xlsx, sqlite, duckdb ou csv numa pasta; marks = so as marcadas). Tabela, marcadas e SQL: csv, xlsx, sqlite, duckdb
@@ -362,6 +400,7 @@ pub(crate) struct ExportRequest {
     pub(crate) filters: Vec<Filter>,
     #[serde(default)]
     pub(crate) search: String,
+    pub(crate) sort: Option<db_manager::Sort>,
     #[serde(default)]
     pub(crate) ids: Vec<serde_json::Value>,
     #[serde(default)]
@@ -383,30 +422,31 @@ impl Drop for Exporting<'_> {
 
 // NIVEL BASICO: Exporta (ou salva o banco) conforme o pedido
 // NIVEL TECNICO: runs on its own DuckDB connection, so the grid keeps working; progress goes as
-// "export-progress" events and cancel_export stops it at the next table or every 10.000 rows
+// "export-progress" events and cancel_export stops it: the query that is running, or the next table or 10.000 rows
 #[tauri::command]
 async fn export(app: AppHandle, request: ExportRequest) -> Result<Summary, String> {
     blocking(app, move |state, app| export_request(state, app, &request)).await
 }
 
 fn arm_export(state: &AppState) -> Exporting<'_> {
+    lock(&state.export_interrupt).take(); // a da exportacao de antes
     state.cancel_export.store(false, Ordering::SeqCst);
     state.exporting.store(true, Ordering::SeqCst);
     Exporting(&state.exporting)
 }
 
 // "exportando" e o Cancelar zerado ANTES da copia do SQLite que export_connection faz (segundos): o progresso e o
-// Cancelar valem ja nela (`only` copia so a tabela pedida; None copia todas as que faltam)
+// Cancelar valem ja nela (`only` copia so a tabela pedida; None copia todas as que faltam; skip_unreadable: passa pela view
+// que nao se le)
 fn start_export<'a>(
     state: &'a AppState,
     only: Option<&str>,
+    skip_unreadable: bool,
     progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
 ) -> Result<(duckdb::Connection, Exporting<'a>), String> {
     let exporting = arm_export(state);
-    let conn = state.db_manager.export_connection_only(only, false, progress)?;
-    if state.cancel_export.load(Ordering::SeqCst) {
-        return Err("[[err.exportCancelled]]".to_string());
-    }
+    let conn = state.db_manager.export_connection_only(only, skip_unreadable, progress)?;
+    state.exports_on(&conn)?;
     Ok((conn, exporting))
 }
 
@@ -414,7 +454,7 @@ fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) ->
     let cancelled = || state.cancel_export.load(Ordering::SeqCst);
     let mut progress = |done: usize, total: usize, item: &str| -> Result<(), String> {
         if cancelled() {
-            return Err("[[err.exportCancelled]]".to_string());
+            return Err(EXPORT_CANCELLED.to_string());
         }
         // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
         let _ = app.emit("export-progress", Progress { done, total, item });
@@ -424,6 +464,14 @@ fn export_request(state: &AppState, app: &AppHandle, request: &ExportRequest) ->
 }
 
 fn export_work(
+    state: &AppState,
+    request: &ExportRequest,
+    progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
+) -> Result<Summary, String> {
+    write_export(state, request, progress).map_err(|e| interrupted(e, EXPORT_CANCELLED))
+}
+
+fn write_export(
     state: &AppState,
     request: &ExportRequest,
     progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>,
@@ -441,12 +489,13 @@ fn export_work(
         }
         "terms" => {
             let _exporting = arm_export(state);
-            let slot = lock(&state.terms);
-            let run = slot.as_ref().ok_or("[[err.searchCancelled]]")?;
-            let names = terms::report(&run.conn, &run.tables, &request.marks)?;
+            let run = state.terms_result()?;
+            let conn = lock(&run.conn);
+            state.exports_on(&conn)?;
+            let sources = terms::report(&conn, &run.tables, &request.marks)?;
             return match format {
-                "csv" => export::export_folder(&run.conn, &names, target, progress),
-                _ => export::write_tables(&run.conn, &names, format, request.wide, target, progress),
+                "csv" => export::export_folder(&conn, &sources, target, progress),
+                _ => export::write_tables(&conn, &sources, format, request.wide, target, progress),
             };
         }
         _ => {}
@@ -458,7 +507,9 @@ fn export_work(
         "database" | "sql" | "found" | "tables" => None,
         other => return Err(format!("Unknown export scope: {other}")),
     };
-    let (conn, _exporting) = start_export(state, only.as_deref(), progress)?;
+    // a view que nao se le (412) so para a exportacao que a le: a do SQL, a da busca e a do esquema passam por ela
+    let skip_unreadable = matches!(request.scope.as_str(), "sql" | "found" | "schema");
+    let (conn, _exporting) = start_export(state, only.as_deref(), skip_unreadable, progress)?;
     // SQLite e DuckDB: um arquivo com uma tabela so
     let one_table = matches!(format, "sqlite" | "duckdb");
     let write = |source: &Source, progress: export::Progress| match one_table {
@@ -469,10 +520,13 @@ fn export_work(
         "database" => export::export_database(&conn, format, request.wide, target, progress),
         "table" => {
             let table = table()?;
-            let source = if request.filters.is_empty() && request.search.trim().is_empty() {
+            let source = if request.filters.is_empty() && request.search.trim().is_empty() && request.sort.is_none() {
                 Source::Table(table)
             } else {
-                let (filter, params) = state.db_manager.rows_where(&table, &request.filters, &request.search)?;
+                let (mut filter, params) = state.db_manager.rows_where(&table, &request.filters, &request.search)?;
+                if let Some(sort) = &request.sort {
+                    filter += &state.db_manager.grid_order(&table, sort)?;
+                }
                 Source::Rows(table, filter, params)
             };
             write(&source, progress)
@@ -501,24 +555,29 @@ fn export_work(
             let sources = {
                 let manager = &state.db_manager;
                 let found = manager.search_tables(&request.search, &cancelled);
-                let found = found.map_err(|e| if cancelled() { "[[err.exportCancelled]]".to_string() } else { e })?;
+                let found = found.map_err(|e| if cancelled() { EXPORT_CANCELLED.to_string() } else { e })?;
                 let rows = |f: Found| manager.rows_where(&f.table, &[], &request.search).map(|(filter, params)| Source::Rows(f.table, filter, params));
                 found.into_iter().map(rows).collect::<Result<Vec<_>, _>>()?
             };
             export::export_workbook(&conn, &sources, target, progress)
         }
-        "tables" => export::export_folder(&conn, &db_manager::list_tables(&conn)?, target, progress),
+        "tables" => export::export_folder(&conn, &export::all_tables(&conn)?, target, progress),
         other => Err(format!("Unknown export scope: {other}")),
     }
 }
 
 // NIVEL BASICO: Arquivo > Salvar do Access convertido em SQLite: copia o temporario pela gravacao segura (via_partial:
-// nada pela metade no destino)
+// nada pela metade no destino). So os bytes: fs::copy levava para o arquivo do usuario a permissao do temporario no Linux
+// (0600: mais ninguem lia o arquivo salvo)
 fn save_converted(state: &AppState, target: &Path, progress: &mut dyn FnMut(usize, usize, &str) -> Result<(), String>) -> Result<Summary, String> {
     // o caminho sai do lock antes de copiar: o X da janela (on_window_event) le o mesmo lock na thread da interface
     let source = lock(&state.converted).as_ref().ok_or("[[err.noConverted]]")?.path().to_path_buf();
     progress(0, 1, "")?; // "Salvando em <arquivo>" ja diz qual; a chamada so confere o Cancelar
-    export::via_partial(target, |partial| std::fs::copy(&source, partial).map(|_| ()).map_err(|e| e.to_string())).map(|_| Summary { count: 1, ..Default::default() })
+    let copy = |partial: &Path| {
+        let mut from = std::io::BufReader::with_capacity(1 << 20, std::fs::File::open(&source)?); // blocos de 1 MiB
+        std::io::copy(&mut from, &mut std::fs::File::create(partial)?)
+    };
+    export::via_partial(target, progress, |partial, _| copy(partial).map_err(|e| e.to_string())).map(|_| Summary { count: 1, ..Default::default() })
 }
 
 // NIVEL BASICO: Exportacao para pasta ("tables" e o relatorio de termos em CSV): quantos dos arquivos que ela grava ja
@@ -528,7 +587,7 @@ async fn export_existing(app: AppHandle, request: ExportRequest) -> Result<usize
     blocking(app, move |state, _| {
         let names = match request.scope.as_str() {
             // relatorio: um arquivo por tabela com acerto (ou com marca), com o nome dela
-            "terms" => terms::report_tables(&lock(&state.terms).as_ref().ok_or("[[err.searchCancelled]]")?.tables, &request.marks),
+            "terms" => terms::report_tables(&state.terms_result()?.tables, &request.marks),
             _ => state.db_manager.list_tables()?,
         };
         Ok(export::csv_files(Path::new(&request.path), &names).iter().filter(|file| file.exists()).count())
@@ -538,7 +597,7 @@ async fn export_existing(app: AppHandle, request: ExportRequest) -> Result<usize
 
 #[tauri::command]
 fn cancel_export(state: State<'_, AppState>) {
-    state.cancel_export.store(true, Ordering::SeqCst);
+    state.stop_export();
 }
 
 // NIVEL BASICO: Pesquisa de termos (aba Termos): cada termo x tabela com acerto e quantas linhas. table = so esta
@@ -593,7 +652,8 @@ fn terms_request(state: &AppState, steps: &[SearchStep], table: Option<String>, 
     if stopped() {
         return Err(cancelled());
     }
-    *slot = Some(TermsRun { conn, tables, marks });
+    let stop = conn.interrupt_handle();
+    *slot = Some(TermsRun { conn: Arc::new(Mutex::new(conn)), stop, tables, marks });
     Ok(hits)
 }
 
@@ -613,12 +673,14 @@ fn cancel_terms(state: State<'_, AppState>) {
 // ate `limit` linhas (0 = todas, para copiar); marked = so as marcadas
 #[tauri::command]
 async fn terms_rows(app: AppHandle, table: String, limit: usize, marked: Option<Vec<serde_json::Value>>) -> Result<TermRows, String> {
-    blocking(app, move |state, _| {
-        let slot = lock(&state.terms);
-        let run = slot.as_ref().ok_or("[[err.searchCancelled]]")?;
-        terms::rows(&run.conn, &table, if limit == 0 { usize::MAX } else { limit }, &marked.unwrap_or_default())
-    })
-    .await
+    blocking(app, move |state, _| found_rows(state, &table, limit, &marked.unwrap_or_default())).await
+}
+
+// as linhas sem a janela (os testes a executam); sair, fechar ou abrir outro banco (drop_terms) para no meio
+fn found_rows(state: &AppState, table: &str, limit: usize, marked: &[serde_json::Value]) -> Result<TermRows, String> {
+    let run = state.terms_result()?;
+    let conn = lock(&run.conn);
+    terms::rows(&conn, table, if limit == 0 { usize::MAX } else { limit }, marked).map_err(|e| interrupted(e, "[[err.searchCancelled]]"))
 }
 
 // Barra de titulo da janela; a versao vem do Cargo.toml (fonte unica). tauri.conf.json repete o texto para a janela

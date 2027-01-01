@@ -19,6 +19,10 @@ mod tests {
         |_, _, _| Ok(())
     }
 
+    fn sources(tables: &[&str]) -> Vec<Source> {
+        tables.iter().map(|table| Source::Table(table.to_string())).collect()
+    }
+
     // uma pesquisa de termos de uma etapa, valor inteiro
     fn one_step(term: &str) -> Vec<crate::backend::terms::SearchStep> {
         vec![crate::backend::terms::SearchStep { terms: vec![term.to_string()], ignore: Default::default(), whole: true }]
@@ -99,7 +103,7 @@ mod tests {
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let conn = manager.export_connection(&mut ok_progress()).unwrap();
         let file = dir.path().join("points.xlsx");
-        export::write_tables(&conn, &["points".to_string()], "xlsx", None, &file, &mut ok_progress()).unwrap();
+        export::write_tables(&conn, &sources(&["points"]), "xlsx", None, &file, &mut ok_progress()).unwrap();
         let (rows, widths) = xlsx_sheet(&file, 1);
         let header: Vec<&str> = rows[0].iter().map(|c| c.2.as_str()).collect();
         assert_eq!(header, ["id", "name", "ts", "d", "t", "n", "u", "ok", "x"]);
@@ -260,7 +264,7 @@ mod tests {
         assert_eq!(sql, " WHERE \"si\"\"gla\" = ? AND \"gone\" IS NULL AND \"id\" = ? AND \"x\" = ? AND \"ok\" = ?");
         assert_eq!(
             params,
-            vec![P::Text("O'Brien \"x\"; DROP TABLE t --".into()), P::BigInt(5), P::Double(0.5), P::Boolean(true)]
+            vec![P::Text("O'Brien \"x\"; DROP TABLE t --".into()), P::BigInt(5), P::Text("0.5".into()), P::Boolean(true)]
         );
         assert!(where_clause(&[filter("id", json!([1]))]).is_err());
     }
@@ -299,12 +303,15 @@ mod tests {
         }
     }
 
-    // o valor volta como a grade mostrou (texto para data, hora, decimal) e compara no tipo da coluna
+    // o valor volta como a grade mostrou (texto para data, hora, decimal) e compara no tipo da coluna; 1.5.11: tambem num
+    // FLOAT (Single do Access), em que 0.1 como DOUBLE nao achava a linha
     #[test]
     fn filter_by_the_value_the_grid_shows_matches_every_type() {
         let dir = tempdir().unwrap();
+        let path = sample_duckdb(dir.path());
+        duckdb::Connection::open(&path).unwrap().execute_batch("ALTER TABLE points ADD COLUMN f FLOAT; UPDATE points SET f = 0.1 WHERE id = 1").unwrap();
         let manager = DBManager::new();
-        manager.connect(sample_duckdb(dir.path()).to_str().unwrap(), &mut no_progress()).unwrap();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let first = manager.query_table("points", 1, &[], "").unwrap().remove(0);
         for (column, value) in first.as_object().unwrap() {
             let filters = [filter(column, value.clone())];
@@ -469,6 +476,18 @@ mod tests {
         let found = crate::backend::terms::search(&conn, &["1".to_string()], Default::default(), true, &tables, &mut ok_progress()).unwrap();
         assert_eq!(found.iter().map(|hit| hit.table.as_str()).collect::<Vec<_>>(), ["boa"]);
         assert!(manager.export_connection(&mut ok_progress()).unwrap_err().contains("apagada"));
+        // 1.5.11: nem para a exportacao do SQL, da busca e do esquema do banco, que nao a leem (davam o erro dela)
+        let state = crate::AppState::new(Default::default(), None);
+        state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        for mut request in [
+            json!({ "scope": "sql", "sql": "SELECT * FROM boa", "format": "csv" }),
+            json!({ "scope": "found", "search": "1", "format": "xlsx" }),
+            json!({ "scope": "schema", "labels": ["Table", "Column", "Type", "Nullable", "Yes", "No"], "format": "csv" }),
+        ] {
+            request["path"] = json!(dir.path().join("out"));
+            let done = crate::export_work(&state, &serde_json::from_value(request.clone()).unwrap(), &mut ok_progress());
+            assert_eq!(done.map(|done| done.count), Ok(1), "{request}");
+        }
     }
 
     // onda 2 (2.1): a coluna Linhas e contada depois da abertura, fora do lock: o SQLite no proprio arquivo (sem copiar
@@ -623,6 +642,19 @@ mod tests {
         assert_eq!((rows[0]["a"].clone(), rows[1]["a"].clone()), ("1".into(), "abc".into()));
     }
 
+    // 1.5.11: fracao numa coluna INTEGER (o SQLite deixa): a copia arredondava sem aviso (1.5 virava 2); a tabela entra inteira
+    // como texto, e o inteiro grande ao lado continua exato
+    #[test]
+    fn sqlite_fractions_in_an_integer_column_are_never_rounded() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("fraction.sqlite");
+        let ddl = "CREATE TABLE t (id INTEGER, n INTEGER); INSERT INTO t VALUES (9007199254740993, 2), (1, 1.5);";
+        rusqlite::Connection::open(&path).unwrap().execute_batch(ddl).unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        assert_eq!(manager.query_table("t", 10, &[], "").unwrap(), [json!({ "id": "9007199254740993", "n": "2" }), json!({ "id": "1", "n": "1.5" })]);
+    }
+
     // 1.5.1 (REVISAO1 L): DECIMAL/BOOLEAN do SQLite so com o tipo declarado se todo valor guardado cabe nele (o SQLite
     // nao confere): 1.239 nao vira 1.24, 2 e -1 nao viram true, 1e6 em DECIMAL(5,2) nao derruba a tabela
     #[test]
@@ -645,7 +677,7 @@ mod tests {
         let shown = [&rows[0]["a"], &rows[0]["b"], &rows[0]["c"], &rows[0]["f"], &rows[0]["g"], &rows[1]["g"]];
         assert_eq!(shown, [&json!("1.50"), &json!(1.239), &json!(1000000.0), &json!(true), &json!(2), &json!(-1)]);
         let conn = manager.export_connection(&mut ok_progress()).unwrap();
-        export::export_folder(&conn, &["t".to_string()], dir.path(), &mut ok_progress()).unwrap();
+        export::export_folder(&conn, &sources(&["t"]), dir.path(), &mut ok_progress()).unwrap();
         let csv = std::fs::read_to_string(dir.path().join("t.csv")).unwrap();
         assert_eq!(csv, "\u{FEFF}id,a,b,c,f,g\r\n1,1.50,1.239,1000000.0,true,2\r\n2,,2.0,3.0,false,-1\r\n");
         let (lite, duck) = (dir.path().join("saved.sqlite"), dir.path().join("saved.duckdb"));
@@ -697,7 +729,7 @@ mod tests {
         let rows = manager.query_table("m", 10, &[], "").unwrap();
         assert_eq!((rows[0]["a"].as_f64(), rows[0]["b"].as_f64()), (Some(90782541791057.33), Some(999999999999999.9)));
         let conn = manager.export_connection(&mut ok_progress()).unwrap();
-        export::export_folder(&conn, &["m", "big"].map(String::from), dir.path(), &mut ok_progress()).unwrap();
+        export::export_folder(&conn, &sources(&["m", "big"]), dir.path(), &mut ok_progress()).unwrap();
         let csv = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
         assert_eq!(csv("m.csv"), "\u{FEFF}id,a,b,c\r\n1,90782541791057.33,999999999999999.9,1.25\r\n2,,,2.50\r\n");
         assert_eq!(csv("big.csv"), "\u{FEFF}id,i\r\n1,9007199254740993\r\n");
@@ -743,7 +775,7 @@ mod tests {
         let manager = DBManager::new();
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let types: Vec<String> = manager.get_table_schema("w").unwrap().into_iter().map(|c| c.col_type).collect();
-        export::export_folder(&manager.export_connection(&mut ok_progress()).unwrap(), &["w".to_string()], dir.path(), &mut ok_progress()).unwrap();
+        export::export_folder(&manager.export_connection(&mut ok_progress()).unwrap(), &sources(&["w"]), dir.path(), &mut ok_progress()).unwrap();
         let csv = std::fs::read_to_string(dir.path().join("w.csv")).unwrap();
         assert_eq!((types, csv.as_str()), (vec!["BIGINT".to_string(), "DECIMAL(38,2)".into(), "DECIMAL(5,5)".into()], "\u{FEFF}id,a,b\r\n1,1.50,0.50000\r\n"));
     }
@@ -874,7 +906,7 @@ mod tests {
         let text = std::fs::read_to_string(&found_csv).unwrap();
         assert_eq!(text.split("\r\n").filter(|l| !l.is_empty()).count(), 2, "header and the one row found: {text}");
         let found_xlsx = dir.path().join("found.xlsx");
-        assert_eq!(export::export_source(&conn, &found, "xlsx", &found_xlsx, &mut ok_progress()).unwrap(), Summary { count: 1, sheets: Some(1), ..Default::default() });
+        assert_eq!(export::export_source(&conn, &found, "xlsx", &found_xlsx, &mut ok_progress()).unwrap(), Summary { count: 1, ..Default::default() });
         let (cond, params) = manager.rows_where("points", &[filter("id", json!(2))], "").unwrap();
         let by_value = Source::Rows("points".into(), cond, params);
         assert_eq!(export::export_source(&conn, &by_value, "csv", &found_csv, &mut ok_progress()).unwrap(), Summary { count: 1, ..Default::default() });
@@ -883,9 +915,9 @@ mod tests {
 
         let sql = Source::Sql("SELECT k FROM \"Other table\" WHERE k > 2;".into());
         let xlsx = dir.path().join("result.xlsx");
-        assert_eq!(export::export_source(&conn, &sql, "xlsx", &xlsx, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(1), ..Default::default() });
+        assert_eq!(export::export_source(&conn, &sql, "xlsx", &xlsx, &mut ok_progress()).unwrap(), Summary { count: 2, ..Default::default() });
         let all = dir.path().join("all.xlsx");
-        assert_eq!(export::export_database(&conn, "xlsx", None, &all, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(2), ..Default::default() });
+        assert_eq!(export::export_database(&conn, "xlsx", None, &all, &mut ok_progress()).unwrap(), Summary { count: 2, ..Default::default() });
         assert!(xlsx.metadata().unwrap().len() > 0 && all.metadata().unwrap().len() > 0);
     }
 
@@ -992,8 +1024,8 @@ mod tests {
         conn.execute_batch("CREATE TABLE a (txt VARCHAR, l VARCHAR[]); INSERT INTO a VALUES (repeat('x', 40000), [repeat('y', 40000)]), (repeat('x', 32767), NULL); CREATE TABLE b AS SELECT txt FROM a").unwrap();
         let out = dir.path().join("cut.xlsx");
         let table = Source::Table("a".into());
-        assert_eq!(export::export_source(&conn, &table, "xlsx", &out, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(1), cut: 2 });
-        assert_eq!(export::export_database(&conn, "xlsx", None, &out, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(2), cut: 3 });
+        assert_eq!(export::export_source(&conn, &table, "xlsx", &out, &mut ok_progress()).unwrap(), Summary { count: 2, cut: 2 });
+        assert_eq!(export::export_database(&conn, "xlsx", None, &out, &mut ok_progress()).unwrap(), Summary { count: 2, cut: 3 });
         #[cfg(windows)]
         assert_eq!(xlsx_sheet(&out, 2).0[1][0].2.len(), 32_767);
         assert_eq!(export::export_source(&conn, &table, "csv", &out, &mut ok_progress()).unwrap().cut, 0);
@@ -1009,7 +1041,7 @@ mod tests {
         let out = dir.path().join("out.csv");
         std::fs::write(&out, "old").unwrap();
         let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&out).unwrap();
-        let err = export::via_partial(&out, |partial| std::fs::write(partial, "new").map_err(|e| e.to_string())).unwrap_err();
+        let err = export::via_partial(&out, &mut ok_progress(), |partial, _| std::fs::write(partial, "new").map_err(|e| e.to_string())).unwrap_err();
         let (first, rest) = err.split_once('\n').unwrap_or((&err, ""));
         assert_eq!(first, "[[err.cannotWrite]]", "{err}");
         assert!(rest.starts_with(&out.display().to_string()) && rest.contains("os error"), "{err}");
@@ -1465,7 +1497,7 @@ mod tests {
         let tables = manager.list_tables().unwrap();
         let list = started.elapsed().as_secs_f64();
         // onda 4: terms_whole | terms_contains com MDB2SQL_BENCH_TERMS = arquivo dos termos: a pesquisa em todas as
-        // tabelas, a grade da 1a tabela achada e o relatorio (as views de todas as achadas lidas inteiras)
+        // tabelas, a grade da 1a tabela achada e o relatorio (as linhas de todas as achadas lidas inteiras)
         if let Some(mode) = case.strip_prefix("terms_") {
             use crate::backend::terms;
             let pasted = std::fs::read_to_string(std::env::var("MDB2SQL_BENCH_TERMS").unwrap()).unwrap();
@@ -1480,7 +1512,7 @@ mod tests {
             let grid = found.first().map_or(0, |table| terms::rows(&conn, table, 1000, &[]).unwrap().rows.len());
             let first = t.elapsed().as_secs_f64();
             let t = std::time::Instant::now();
-            let rows: i64 = terms::report(&conn, &found, &Default::default()).unwrap().iter().map(|v| conn.query_row(&format!("SELECT count(*) FROM \"{v}\""), [], |r| r.get::<_, i64>(0)).unwrap()).sum();
+            let rows: i64 = terms::report(&conn, &found, &Default::default()).unwrap().iter().map(|v| conn.query_row(&format!("SELECT count(*) FROM ({})", v.select()), [], |r| r.get::<_, i64>(0)).unwrap()).sum();
             let report = t.elapsed().as_secs_f64();
             println!("BENCH {case} busca={search:.2} grade1={first:.2} relatorio={report:.2} acertos={} tabelas={} linhas_grade={grid} linhas_relatorio={rows}", hits.len(), found.len());
             return;
@@ -1588,7 +1620,7 @@ mod tests {
         let state = AppState::new(Default::default(), None);
         state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         std::thread::scope(|scope| {
-            let export = scope.spawn(|| start_export(&state, None, &mut ok_progress()).map(|_| ()));
+            let export = scope.spawn(|| start_export(&state, None, false, &mut ok_progress()).map(|_| ()));
             while !state.exporting.load(Ordering::SeqCst) && !export.is_finished() {
                 std::thread::yield_now();
             }
@@ -1596,6 +1628,50 @@ mod tests {
             assert_eq!(export.join().unwrap(), Err("[[err.exportCancelled]]".to_string()));
         });
         assert!(!state.exporting.load(Ordering::SeqCst));
+    }
+
+    // 1.5.11: o Cancelar que chega nas ultimas linhas ainda vale, em todo formato: o arquivo que ja estava no destino fica
+    #[test]
+    fn a_cancel_at_the_end_of_an_export_keeps_the_old_file() {
+        let dir = tempdir().unwrap();
+        let out = dir.path().join("t.csv");
+        let conn = duckdb::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE t AS SELECT 1 AS n").unwrap();
+        for format in ["csv", "xlsx", "sqlite", "duckdb", "folder"] {
+            std::fs::write(&out, "old").unwrap();
+            let (table, mut calls) = (sources(&["t"]), 0);
+            let progress = &mut |_: usize, _: usize, _: &str| {
+                calls += 1;
+                if calls > 1 { Err("Export cancelled".to_string()) } else { Ok(()) }
+            };
+            let done = match format {
+                "folder" => export::export_folder(&conn, &table, dir.path(), progress),
+                "csv" | "xlsx" => export::export_source(&conn, &table[0], format, &out, progress),
+                _ => export::write_tables(&conn, &table, format, None, &out, progress),
+            };
+            assert_eq!((done, std::fs::read_to_string(&out).unwrap().as_str()), (Err("Export cancelled".to_string()), "old"), "{format}");
+        }
+    }
+
+    // 1.5.11: o Cancelar para a consulta que a exportacao esta rodando, e nao so entre uma tabela e outra (a desta view leva
+    // mais de um minuto)
+    #[test]
+    fn cancel_stops_the_query_an_export_is_running() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("slow.duckdb");
+        duckdb::Connection::open(&path).unwrap().execute_batch("CREATE VIEW slow AS SELECT sum(hash(i) % 7) AS n FROM range(4000000000) t(i)").unwrap();
+        let state = crate::AppState::new(Default::default(), None);
+        state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let request = serde_json::from_value(json!({ "scope": "table", "table": "slow", "format": "duckdb", "path": dir.path().join("out.duckdb") })).unwrap();
+        std::thread::scope(|scope| {
+            let export = scope.spawn(|| crate::export_work(&state, &request, &mut ok_progress()));
+            while state.export_interrupt.lock().unwrap().is_none() && !export.is_finished() {
+                std::thread::yield_now();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300)); // a consulta ja roda
+            state.stop_export();
+            assert_eq!(export.join().unwrap(), Err("[[err.exportCancelled]]".to_string()));
+        });
     }
 
     // 1.4.2: a copia das tabelas que faltam (load(None)) manda progresso e confere o Cancelar entre uma tabela e outra
@@ -1694,7 +1770,16 @@ mod tests {
             })
         };
         assert_eq!(copy(&target, &mut steps), Ok(Summary { count: 1, ..Default::default() }));
-        assert_eq!(steps, [(0, 1, String::new())]); // "Salvando em <arquivo>" ja diz qual (decisao 10)
+        // "Salvando em <arquivo>" ja diz qual (decisao 10); a ultima chamada e a do Cancelar antes de trocar o arquivo
+        assert_eq!(steps, [(0, 1, String::new()), (1, 1, String::new())]);
+        #[cfg(unix)] // 1.5.11: o arquivo salvo tem a permissao de um arquivo novo, nao a do temporario (0600)
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode();
+            let fresh = dir.path().join("fresh");
+            File::create(&fresh).unwrap();
+            assert_eq!(mode(&target), mode(&fresh));
+        }
         assert!(target.is_file() && temp.is_file());
         assert!(copy(&dir.path().join("missing folder").join("x.sqlite"), &mut steps).is_err());
         assert!(temp.is_file(), "a failed save keeps the temporary");
@@ -2091,6 +2176,31 @@ mod tests {
         assert_eq!(stored, 0.1);
     }
 
+    // 1.5.11: infinito e NaN com o texto do DuckDB e do Python (viravam NULL na grade e vazio nos arquivos); o filtro por essa
+    // celula acha a linha
+    #[test]
+    fn infinity_and_nan_show_as_text_and_filter() {
+        let dir = tempdir().unwrap();
+        let (src, out) = (dir.path().join("inf.duckdb"), dir.path().join("inf.csv"));
+        duckdb::Connection::open(&src).unwrap().execute_batch("CREATE TABLE t AS SELECT x::DOUBLE AS d, x::FLOAT AS f FROM (SELECT unnest(['inf', '-inf', 'nan']) AS x)").unwrap();
+        let manager = DBManager::new();
+        manager.connect(src.to_str().unwrap(), &mut no_progress()).unwrap();
+        let texts = ["inf", "-inf", "nan"];
+        assert_eq!(manager.query_table("t", 10, &[], "").unwrap(), texts.map(|x| json!({ "d": x, "f": x })));
+        for (column, text) in ["d", "f"].into_iter().flat_map(|column| texts.map(|text| (column, text))) {
+            assert_eq!(manager.get_row_count("t", &[filter(column, json!(text))], "").unwrap(), 1, "{column} {text}");
+        }
+        let conn = manager.export_connection(&mut ok_progress()).unwrap();
+        export::export_source(&conn, &Source::Table("t".into()), "csv", &out, &mut ok_progress()).unwrap();
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "\u{FEFF}d,f\r\ninf,inf\r\n-inf,-inf\r\nnan,nan\r\n");
+        #[cfg(windows)]
+        {
+            let out = dir.path().join("inf.xlsx");
+            export::export_source(&conn, &Source::Table("t".into()), "xlsx", &out, &mut ok_progress()).unwrap();
+            assert_eq!(xlsx_sheet(&out, 1).0[1..].iter().map(|row| row[0].2.as_str()).collect::<Vec<_>>(), texts);
+        }
+    }
+
     // ENUM, lista, struct, mapa e intervalo com o texto do proprio DuckDB, e o binario como no Go (legivel, ou hexadecimal):
     // saia a forma interna da biblioteca ("Blob([1, 2])") na grade, no CSV, no Excel e no SQLite
     #[test]
@@ -2128,7 +2238,7 @@ mod tests {
         assert_eq!(mode(&file), 0o600);
         let conn = duckdb::Connection::open_in_memory().unwrap();
         conn.execute_batch("CREATE TABLE t AS SELECT 1 AS n").unwrap();
-        crate::backend::sqlite_io::export(&conn, &["t".to_string()], &file, None, &mut ok_progress()).unwrap();
+        crate::backend::sqlite_io::export(&conn, &sources(&["t"]), &file, None, &mut ok_progress()).unwrap();
         assert!(file.metadata().unwrap().len() > 0);
         assert_eq!(mode(&file), 0o600);
     }
@@ -2400,10 +2510,11 @@ mod tests {
         let conn = manager.export_connection(&mut ok_progress()).unwrap();
         terms::search(&conn, &terms, Default::default(), true, &tables, &mut ok_progress()).unwrap();
         let with_hits = ["a_pts".to_string(), "b_other".to_string()];
-        let names = terms::report(&conn, &with_hits, &Default::default()).unwrap();
+        let report = terms::report(&conn, &with_hits, &Default::default()).unwrap();
+        let names: Vec<&str> = report.iter().map(Source::name).collect();
         assert_eq!(names, with_hits);
         let out = dir.path().join("rel.sqlite");
-        export::write_tables(&conn, &names, "sqlite", None, &out, &mut ok_progress()).unwrap();
+        export::write_tables(&conn, &report, "sqlite", None, &out, &mut ok_progress()).unwrap();
         let rel = rusqlite::Connection::open(&out).unwrap();
         let cols: Vec<(String, String)> = rel
             .prepare("SELECT name, type FROM pragma_table_info('a_pts')")
@@ -2421,7 +2532,7 @@ mod tests {
         drop(rel);
         for format in ["duckdb", "xlsx"] {
             let file = dir.path().join(format!("rel.{format}"));
-            let done = export::write_tables(&conn, &names, format, None, &file, &mut ok_progress()).unwrap();
+            let done = export::write_tables(&conn, &report, format, None, &file, &mut ok_progress()).unwrap();
             assert_eq!(done.count, 2);
             assert!(file.is_file());
         }
@@ -2436,11 +2547,11 @@ mod tests {
         }
         let folder = dir.path().join("csv");
         std::fs::create_dir(&folder).unwrap();
-        export::export_folder(&conn, &names, &folder, &mut ok_progress()).unwrap();
+        export::export_folder(&conn, &report, &folder, &mut ok_progress()).unwrap();
         let a_csv = std::fs::read_to_string(folder.join("a_pts.csv")).unwrap();
         assert_eq!(a_csv, "\u{FEFF}rtu,pnt,name\r\n50,300,GENERADOR X\r\n50,238,Generador X\r\n50,242,  generador y  \r\n");
         assert_eq!(export::csv_files(&folder, &with_hits).iter().filter(|f| f.exists()).count(), 2);
-        // a tabela de verdade nao mudou (as views do relatorio sao temporarias da conexao da pesquisa)
+        // a tabela de verdade nao mudou
         assert_eq!(manager.get_row_count("a_pts", &[], "").unwrap(), 4);
         assert_eq!(manager.get_table_schema("a_pts").unwrap().len(), 3);
     }
@@ -2496,6 +2607,24 @@ mod tests {
             manager.close();
             let found = scanning.join().unwrap();
             assert_eq!(found.err().as_deref(), Some("[[err.searchCancelled]]"), "closed while scanning: the scan stops");
+        });
+    }
+
+    // 1.5.11: um SQL demorado (segundos) tambem roda sem a trava: a tabela clicada enquanto isso abre
+    #[test]
+    fn a_long_sql_does_not_hold_the_open_database() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("sql.duckdb");
+        let ddl = "CREATE VIEW slow AS SELECT count(*) AS n FROM range(400000000) t(i) WHERE hash(i) % 7 = 0; CREATE TABLE b AS SELECT 'x' AS v;";
+        duckdb::Connection::open(&path).unwrap().execute_batch(ddl).unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        std::thread::scope(|scope| {
+            let sql = scope.spawn(|| manager.run_sql("SELECT * FROM slow", 10).map(|result| result.rows.len()));
+            std::thread::sleep(std::time::Duration::from_millis(300)); // o SQL ja roda
+            assert_eq!(manager.get_row_count("b", &[], "").unwrap(), 1);
+            assert!(!sql.is_finished(), "the table waited for the SQL");
+            assert_eq!(sql.join().unwrap(), Ok(1));
         });
     }
 
@@ -2613,7 +2742,7 @@ mod tests {
         let grid = || {
             let slot = state.terms.lock().unwrap();
             let run = slot.as_ref().unwrap();
-            let found = |table: &String| (table.clone(), terms::rows(&run.conn, table, usize::MAX, &[]).unwrap().rows.iter().map(|r| r["pnt"].as_i64().unwrap()).collect::<Vec<_>>());
+            let found = |table: &String| (table.clone(), terms::rows(&run.conn.lock().unwrap(), table, usize::MAX, &[]).unwrap().rows.iter().map(|r| r["pnt"].as_i64().unwrap()).collect::<Vec<_>>());
             run.tables.iter().map(found).collect::<Vec<_>>()
         };
         let hits = |list: &[(usize, &str, i64)]| list.iter().map(|&(ord, table, count)| TermHit { ord, table: table.to_string(), count }).collect::<Vec<_>>();
@@ -2661,7 +2790,7 @@ mod tests {
             crate::terms_request(&state, &steps, None, marks, shown).map(|_| ())
         };
         let kept = || state.terms.lock().unwrap().as_ref().unwrap().marks.clone();
-        let grid = |table: &str, limit: usize, marked: &[serde_json::Value]| terms::rows(&state.terms.lock().unwrap().as_ref().unwrap().conn, table, limit, marked).unwrap();
+        let grid = |table: &str, limit: usize, marked: &[serde_json::Value]| crate::found_rows(&state, table, limit, marked).unwrap();
 
         search(&["U9A"], &Marks::new(), &mut |_, _, _| {}).unwrap();
         assert!(kept().is_empty());
@@ -2679,7 +2808,8 @@ mod tests {
         assert_eq!(kept(), marks);
 
         // o pedido como a tela o manda: "Todas as encontradas" e "So as N marcadas"
-        let some = json!({ "pts": [pts[3], pts[1]], "v": [view[1]] });
+        // a marca da view e de outra linha que as da tabela que ela le: com a mesma, o relatorio que perdia a da view passava
+        let some = json!({ "pts": [pts[3], pts[1]], "v": [view[2]] });
         let export = |format: &str, file: &str, marks: Option<&serde_json::Value>| {
             let mut request = json!({ "scope": "terms", "format": format, "path": dir.path().join(file) });
             if let Some(marks) = marks {
@@ -2700,7 +2830,48 @@ mod tests {
         std::fs::create_dir(dir.path().join("csv")).unwrap();
         assert_eq!(export("csv", "csv", Some(&some)), 2);
         assert_eq!(std::fs::read_to_string(dir.path().join("csv/pts.csv")).unwrap(), "\u{FEFF}pnt,sub\r\n2,U9A\r\n4,U9A gen\r\n");
+        assert_eq!(std::fs::read_to_string(dir.path().join("csv/v.csv")).unwrap(), "\u{FEFF}rid,ord\r\n3,U9A gen\r\n");
         assert!(!dir.path().join("csv/z.csv").exists());
+    }
+
+    // 1.5.11: a view do arquivo que le uma tabela do relatorio le a tabela inteira, no arquivo e depois na grade: a view
+    // temporaria que o relatorio criava, com o nome da tabela, a escondia (aqui, 4 linhas viravam 2)
+    #[test]
+    fn a_view_in_the_report_reads_the_whole_table_under_it() {
+        let dir = tempdir().unwrap();
+        let (path, out) = (dir.path().join("under.duckdb"), dir.path().join("report.duckdb"));
+        let ddl = "CREATE TABLE t AS SELECT unnest(['U9A', 'U9A', 'U9A gen', 'x']) AS sub; CREATE VIEW total AS SELECT 'U9A' AS sub, count(*) AS n FROM t;";
+        duckdb::Connection::open(&path).unwrap().execute_batch(ddl).unwrap();
+        let state = crate::AppState::new(Default::default(), None);
+        state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        crate::terms_request(&state, &one_step("U9A"), None, &Default::default(), &mut |_, _, _| {}).unwrap();
+        let request = serde_json::from_value(json!({ "scope": "terms", "format": "duckdb", "path": out })).unwrap();
+        assert_eq!(crate::export_work(&state, &request, &mut ok_progress()).unwrap().count, 2);
+        let saved: i64 = duckdb::Connection::open(&out).unwrap().query_row("SELECT n FROM total", [], |r| r.get(0)).unwrap();
+        assert_eq!((saved, crate::found_rows(&state, "total", 0, &[]).unwrap().rows), (4, vec![json!({ "sub": "U9A", "n": 4 })]));
+    }
+
+    // 1.5.11: a grade ou o Copiar que ainda le o resultado nao segura a trava dele (outra pesquisa o troca), e sair, fechar ou
+    // abrir outro arquivo para a consulta em vez de esperar (a janela congelava)
+    #[test]
+    fn leaving_stops_the_rows_of_the_advanced_search_being_read() {
+        use std::sync::{Arc, Mutex};
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("slow_rows.duckdb");
+        duckdb::Connection::open(&path).unwrap().execute_batch("CREATE VIEW slow AS SELECT 'x' AS v, sum(hash(i) % 7) AS n FROM range(4000000000) t(i)").unwrap();
+        let state = crate::AppState::new(Default::default(), None);
+        state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        // o resultado posto a mao: a pesquisa levaria o mesmo tempo que ler as linhas
+        let conn = state.db_manager.export_connection(&mut ok_progress()).unwrap();
+        crate::backend::terms::add_step(&conn, &["x".to_string()], Default::default(), true).unwrap();
+        *state.terms.lock().unwrap() = Some(crate::TermsRun { stop: conn.interrupt_handle(), conn: Arc::new(Mutex::new(conn)), tables: vec!["slow".into()], marks: Default::default() });
+        std::thread::scope(|scope| {
+            let reading = scope.spawn(|| crate::found_rows(&state, "slow", 0, &[]).map(|found| found.rows.len()));
+            std::thread::sleep(std::time::Duration::from_millis(300)); // a consulta ja roda
+            assert!(state.terms.try_lock().is_ok(), "the reading holds the result");
+            state.drop_terms();
+            assert_eq!(reading.join().unwrap(), Err("[[err.searchCancelled]]".to_string()));
+        });
     }
 
     // secao 22: com as Preferencias mantendo a linha em branco, o termo vazio acha as celulas vazias (sem espacos nas
@@ -2846,6 +3017,99 @@ mod tests {
         assert!(manager.table_page("s", 3, 0, &[], "", &[], Some(&Sort { column: "nope".into(), desc: false })).is_err());
     }
 
+    // 1.5.11: sem rowid (view) o empate e pela identidade da linha: as paginas repetiam linhas e pulavam outras
+    #[test]
+    fn sorted_pages_of_a_view_show_every_row_once() {
+        use crate::backend::db_manager::Sort;
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("view_pages.duckdb");
+        duckdb::Connection::open(&path).unwrap().execute_batch("CREATE TABLE t AS SELECT range AS id, range % 3 AS g FROM range(1000); CREATE VIEW v AS SELECT * FROM t;").unwrap();
+        let manager = DBManager::new();
+        manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let by_group = Sort { column: "g".into(), desc: false };
+        let page = |offset: i64| manager.table_page("v", 100, offset, &[], "", &[], Some(&by_group)).unwrap().ids;
+        let ids: std::collections::HashSet<serde_json::Value> = (0..10).flat_map(|n| page(n * 100)).collect();
+        assert_eq!(ids.len(), 1000);
+    }
+
+    // 1.5.11 (dono 31/12): Exportar > Tabela atual sai na ordem da grade (coluna, direcao, NULL no fim, empates na ordem da
+    // tabela), inteira ou so as encontradas, nos 4 formatos e tambem de uma view; sem ordem escolhida, a da tabela
+    #[test]
+    fn the_current_table_is_exported_in_the_order_of_the_grid() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("open.duckdb");
+        let sql = "CREATE TABLE s (i INTEGER, n VARCHAR); INSERT INTO s VALUES (1, 'b'), (2, NULL), (3, 'a'), (4, 'b'), (5, 'c'); CREATE VIEW v AS SELECT * FROM s";
+        duckdb::Connection::open(&path).unwrap().execute_batch(sql).unwrap();
+        let state = crate::AppState::new(Default::default(), None);
+        state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        for format in ["csv", "sqlite", "duckdb", "xlsx"] {
+            let out = dir.path().join(format!("out.{format}"));
+            // os `i` do arquivo gravado, na ordem dele
+            let exported = |table: &str, sort: serde_json::Value, search: &str| -> String {
+                let request = json!({ "scope": "table", "table": table, "sort": sort, "search": search, "format": format, "path": out });
+                crate::export_work(&state, &serde_json::from_value(request).unwrap(), &mut ok_progress()).unwrap();
+                let ids: Vec<String> = match format {
+                    "csv" => std::fs::read_to_string(&out).unwrap().lines().skip(1).map(|line| line.split(',').next().unwrap().to_string()).collect(),
+                    #[cfg(windows)]
+                    "xlsx" => xlsx_sheet(&out, 1).0[1..].iter().map(|row| row[0].2.clone()).collect(),
+                    _ => {
+                        let back = DBManager::new();
+                        back.connect(out.to_str().unwrap(), &mut no_progress()).unwrap();
+                        back.query_table(table, 10, &[], "").unwrap().iter().map(|row| row["i"].to_string()).collect()
+                    }
+                };
+                ids.join(" ")
+            };
+            if format == "xlsx" && !cfg!(windows) {
+                continue; // o leitor da planilha usa o tar do Windows
+            }
+            let by = |column: &str, desc: bool| json!({ "column": column, "desc": desc });
+            assert_eq!(exported("s", json!(null), ""), "1 2 3 4 5", "{format}");
+            assert_eq!(exported("s", by("n", false), ""), "3 1 4 5 2", "{format}");
+            assert_eq!(exported("s", by("n", true), ""), "5 1 4 3 2", "{format}");
+            assert_eq!(exported("s", by("i", true), "b"), "4 1", "{format}");
+            let sort = serde_json::from_value(by("n", true)).unwrap();
+            let grid = state.db_manager.table_page("v", 10, 0, &[], "", &[], Some(&sort)).unwrap().rows;
+            assert_eq!(exported("v", by("n", true), ""), grid.iter().map(|row| row["i"].to_string()).collect::<Vec<_>>().join(" "), "{format}");
+        }
+    }
+
+    // 1.5.11 (dono 31/12): o Log diz quanto cada SQL levou, medido em volta da consulta
+    #[test]
+    fn the_sql_result_says_how_long_the_query_took() {
+        let dir = tempdir().unwrap();
+        let manager = DBManager::new();
+        manager.connect(sample_duckdb(dir.path()).to_str().unwrap(), &mut no_progress()).unwrap();
+        let start = std::time::Instant::now();
+        let ms = manager.run_sql("SELECT sum(sqrt(range)) FROM range(20000000)", 10).unwrap().ms;
+        assert!(ms > 0 && u128::from(ms) <= start.elapsed().as_millis(), "{ms}");
+    }
+
+    // 1.5.11 (dono 31/12): a chave primaria na aba Schema e em Exportar > Schema da tabela atual: a posicao da coluna nela no
+    // SQLite, 1 no DuckDB; 0 (vazio no arquivo) nas outras e na tabela sem chave
+    #[test]
+    fn the_schema_shows_the_primary_key() {
+        let dir = tempdir().unwrap();
+        let ddl = "CREATE TABLE t (a INTEGER, b VARCHAR(9), c INTEGER, PRIMARY KEY (c, a)); CREATE TABLE u (a INTEGER); CREATE VIEW v AS SELECT * FROM t;";
+        let (lite, duck) = (dir.path().join("k.sqlite"), dir.path().join("k.duckdb"));
+        rusqlite::Connection::open(&lite).unwrap().execute_batch(ddl).unwrap();
+        duckdb::Connection::open(&duck).unwrap().execute_batch(ddl).unwrap();
+        for (path, keys, text) in [
+            (lite, [2, 0, 1], "a,INTEGER,Yes,2\r\nb,VARCHAR(9),Yes,\r\nc,INTEGER,Yes,1\r\n"),
+            (duck, [1, 0, 1], "a,INTEGER,No,1\r\nb,VARCHAR,Yes,\r\nc,INTEGER,No,1\r\n"),
+        ] {
+            let state = crate::AppState::new(Default::default(), None);
+            state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+            let shown = |table: &str| state.db_manager.shown_schema(table).unwrap().iter().map(|c| c.key).collect::<Vec<_>>();
+            assert_eq!((shown("t"), shown("u"), shown("v")), (keys.to_vec(), vec![0], vec![0; 3]), "{path:?}");
+            let out = dir.path().join("k.csv");
+            let labels = ["Table", "Column", "Type", "Nullable", "Yes", "No", "Primary key"];
+            let request = json!({ "scope": "schema", "table": "t", "labels": labels, "format": "csv", "path": out });
+            crate::export_work(&state, &serde_json::from_value(request).unwrap(), &mut ok_progress()).unwrap();
+            assert_eq!(std::fs::read_to_string(&out).unwrap(), format!("\u{FEFF}Column,Type,Nullable,Primary key\r\n{text}"), "{path:?}");
+        }
+    }
+
     // Exportar > Esquema da tabela atual / do banco: Coluna, Tipo, Aceita nulo traduzidos (e Tabela na frente no do banco);
     // Todas as tabelas em CSV: um arquivo por tabela na pasta
     #[test]
@@ -2869,7 +3133,7 @@ mod tests {
         assert!(manager.schema_select(None, &labels[..5]).is_err());
         let folder = dir.path().join("all");
         std::fs::create_dir(&folder).unwrap();
-        let tables = manager.list_tables().unwrap();
+        let tables = export::all_tables(&conn).unwrap();
         assert_eq!(export::export_folder(&conn, &tables, &folder, &mut ok_progress()).unwrap().count, 2);
         assert_eq!(std::fs::read_to_string(folder.join("Other table.csv")).unwrap(), "\u{FEFF}k\r\n0\r\n1\r\n2\r\n3\r\n4\r\n");
         assert!(folder.join("points.csv").is_file());
@@ -2913,7 +3177,7 @@ mod tests {
         let conn = duckdb::Connection::open_in_memory().unwrap();
         conn.execute_batch(r#"CREATE TABLE "a/b" AS SELECT 1 AS n; CREATE TABLE "a:b" AS SELECT 2 AS n; CREATE TABLE "X" AS SELECT 3 AS n"#).unwrap();
         let dir = tempdir().unwrap();
-        let tables = ["a/b", "a:b", "X", "x"].map(String::from);
+        let tables = sources(&["a/b", "a:b", "X", "x"]);
         assert_eq!(export::export_folder(&conn, &tables, dir.path(), &mut ok_progress()).unwrap().count, 4);
         let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
         let rows = |n: u8| format!("\u{FEFF}n\r\n{n}\r\n");
@@ -2939,7 +3203,7 @@ mod tests {
             std::fs::write(dir.path().join(name), "old").unwrap();
         }
         let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(dir.path().join("b.csv")).unwrap();
-        let err = export::export_folder(&conn, &["a".to_string(), "b".to_string()], dir.path(), &mut ok_progress()).unwrap_err();
+        let err = export::export_folder(&conn, &sources(&["a", "b"]), dir.path(), &mut ok_progress()).unwrap_err();
         drop(held);
         assert!(err.starts_with("[[err.cannotWrite]]\n"), "{err}");
         let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).unwrap();
@@ -2966,7 +3230,7 @@ mod tests {
             }
             Ok(())
         };
-        let err = export::export_folder(&conn, &["a", "b", "c"].map(String::from), dir.path(), swap).unwrap_err();
+        let err = export::export_folder(&conn, &sources(&["a", "b", "c"]), dir.path(), swap).unwrap_err();
         let read = |file: PathBuf| std::fs::read_to_string(file).unwrap();
         assert_eq!((read(dir.path().join("c.csv")), read(tmp.join("a.csv.old"))), ("old".to_string(), "old".to_string()));
         assert_eq!(err.lines().nth(1), Some(format!("[[err.oldFilesKept]] {}", tmp.display()).as_str()), "{err}");
