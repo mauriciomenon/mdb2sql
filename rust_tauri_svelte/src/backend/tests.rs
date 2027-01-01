@@ -19,6 +19,11 @@ mod tests {
         |_, _, _| Ok(())
     }
 
+    // uma pesquisa de termos de uma etapa, valor inteiro
+    fn one_step(term: &str) -> Vec<crate::backend::terms::SearchStep> {
+        vec![crate::backend::terms::SearchStep { terms: vec![term.to_string()], ignore: Default::default(), whole: true }]
+    }
+
     // as conversoes do Access dos testes, uma por vez: o CSV do mdb-export de uma nao aparece na conferencia de outra
     static ACCESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -329,7 +334,7 @@ mod tests {
         for (format, label) in [("sqlite", "SQLite"), ("duckdb", "DuckDB")] {
             let out = dir.path().join(format!("out.{format}"));
             let summary = export::export_database(&conn, format, None, &out, &mut ok_progress()).unwrap();
-            assert_eq!(summary, Summary { count: 2, sheets: None });
+            assert_eq!(summary, Summary { count: 2, ..Default::default() });
             assert!(!dir.path().join(format!("out.{format}.partial")).exists());
 
             let reopened = DBManager::new();
@@ -829,9 +834,9 @@ mod tests {
         let mut wb = rust_xlsxwriter::Workbook::new();
         let mut namer = SheetNamer::default();
         let mut tick = || Ok(());
-        let sheets = export::write_sheets(&mut wb, &mut namer, &conn, "big", "SELECT * FROM big", &[], 2, &mut tick).unwrap();
+        let sheets = export::write_sheets(&mut wb, &mut namer, &conn, "big", "SELECT * FROM big", &[], 2, &mut tick).unwrap().0;
         assert_eq!(sheets, [("big".to_string(), 2), ("big (2)".to_string(), 2), ("big (3)".to_string(), 1)]);
-        let sheets = export::write_sheets(&mut wb, &mut namer, &conn, "empty", "SELECT * FROM empty", &[], 2, &mut tick).unwrap();
+        let sheets = export::write_sheets(&mut wb, &mut namer, &conn, "empty", "SELECT * FROM empty", &[], 2, &mut tick).unwrap().0;
         assert_eq!(sheets, [("empty".to_string(), 0)]);
         assert_eq!(EXCEL_MAX_DATA_ROWS, 1_048_575);
         let dir = tempdir().unwrap();
@@ -848,7 +853,7 @@ mod tests {
 
         let csv = dir.path().join("points.csv");
         let table = Source::Table("points".into());
-        assert_eq!(export::export_source(&conn, &table, "csv", &csv, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: None });
+        assert_eq!(export::export_source(&conn, &table, "csv", &csv, &mut ok_progress()).unwrap(), Summary { count: 2, ..Default::default() });
         let text = std::fs::read_to_string(&csv).unwrap();
         let mut lines = text.split("\r\n");
         assert_eq!(lines.next().unwrap(), "\u{FEFF}id,name,ts,d,t,n,u,ok,x");
@@ -861,23 +866,105 @@ mod tests {
         assert_eq!(manager.get_row_count("points", &[], "B").unwrap(), 1);
         let found = Source::Rows("points".into(), cond, params);
         let found_csv = dir.path().join("found.csv");
-        assert_eq!(export::export_source(&conn, &found, "csv", &found_csv, &mut ok_progress()).unwrap(), Summary { count: 1, sheets: None });
+        assert_eq!(export::export_source(&conn, &found, "csv", &found_csv, &mut ok_progress()).unwrap(), Summary { count: 1, ..Default::default() });
         let text = std::fs::read_to_string(&found_csv).unwrap();
         assert_eq!(text.split("\r\n").filter(|l| !l.is_empty()).count(), 2, "header and the one row found: {text}");
         let found_xlsx = dir.path().join("found.xlsx");
-        assert_eq!(export::export_source(&conn, &found, "xlsx", &found_xlsx, &mut ok_progress()).unwrap(), Summary { count: 1, sheets: Some(1) });
+        assert_eq!(export::export_source(&conn, &found, "xlsx", &found_xlsx, &mut ok_progress()).unwrap(), Summary { count: 1, sheets: Some(1), ..Default::default() });
         let (cond, params) = manager.rows_where("points", &[filter("id", json!(2))], "").unwrap();
         let by_value = Source::Rows("points".into(), cond, params);
-        assert_eq!(export::export_source(&conn, &by_value, "csv", &found_csv, &mut ok_progress()).unwrap(), Summary { count: 1, sheets: None });
+        assert_eq!(export::export_source(&conn, &by_value, "csv", &found_csv, &mut ok_progress()).unwrap(), Summary { count: 1, ..Default::default() });
         assert!(std::fs::read_to_string(&found_csv).unwrap().contains("\r\n2,,,,,,,,\r\n"));
         assert!(manager.rows_where("missing", &[], "x").is_err());
 
         let sql = Source::Sql("SELECT k FROM \"Other table\" WHERE k > 2;".into());
         let xlsx = dir.path().join("result.xlsx");
-        assert_eq!(export::export_source(&conn, &sql, "xlsx", &xlsx, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(1) });
+        assert_eq!(export::export_source(&conn, &sql, "xlsx", &xlsx, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(1), ..Default::default() });
         let all = dir.path().join("all.xlsx");
-        assert_eq!(export::export_database(&conn, "xlsx", None, &all, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(2) });
+        assert_eq!(export::export_database(&conn, "xlsx", None, &all, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(2), ..Default::default() });
         assert!(xlsx.metadata().unwrap().len() > 0 && all.metadata().unwrap().len() > 0);
+    }
+
+    // 1.5.11: Exportar em SQLite e DuckDB: a tabela atual, as linhas achadas e marcadas dela e o resultado do SQL num arquivo com
+    // uma tabela so, com o total de linhas; o Banco inteiro nos 3 formatos, com o total de tabelas. Colunas repetidas do SQL com
+    // os nomes da grade, e do SQL com varios comandos o ultimo; o que nao e uma consulta e recusado sem deixar arquivo
+    #[test]
+    fn one_table_and_whole_database_exports_write_sqlite_and_duckdb() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("open.duckdb");
+        duckdb::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE \"T 1\" (id INTEGER, name VARCHAR, n DECIMAL(9,2)); INSERT INTO \"T 1\" VALUES (1, 'a', 1.5), (2, 'b', 2.25), (3, 'b', NULL);
+                 CREATE VIEW v AS SELECT id, name FROM \"T 1\"; CREATE TABLE query (k VARCHAR, x INTEGER); INSERT INTO query VALUES ('p', 1), ('q', 2);",
+            )
+            .unwrap();
+        let state = crate::AppState::new(Default::default(), None);
+        state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let mark = state.db_manager.table_page("v", 10, 0, &[], "", &[], None).unwrap().ids[2].clone();
+        // o arquivo lido de volta: cada tabela e as linhas dela, com os nomes das colunas
+        let read = |format: &str, file: &Path| -> Vec<(String, serde_json::Value)> {
+            let back = DBManager::new();
+            back.connect(file.to_str().unwrap(), &mut no_progress()).unwrap_or_else(|e| panic!("{format}: {e}"));
+            let rows = |table: &String| json!(back.table_page(table, 10, 0, &[], "", &[], None).unwrap().rows);
+            back.list_tables().unwrap().iter().map(|table| (table.clone(), rows(table))).collect()
+        };
+        for format in ["sqlite", "duckdb", "xlsx"] {
+            let out = dir.path().join(format!("out.{format}"));
+            let export = |request: serde_json::Value| {
+                let mut request = request;
+                (request["format"], request["path"]) = (json!(format), json!(out));
+                crate::export_work(&state, &serde_json::from_value(request).unwrap(), &mut ok_progress())
+            };
+            assert_eq!(export(json!({ "scope": "database" })).unwrap().count, 3, "tables");
+            if format == "xlsx" {
+                continue;
+            }
+            assert_eq!(read(format, &out).iter().map(|t| t.0.as_str()).collect::<Vec<_>>(), ["T 1", "query", "v"]);
+            let one = |table: &str, rows: serde_json::Value| vec![(table.to_string(), rows)];
+            let b2 = json!({ "id": 2, "name": "b", "n": "2.25" });
+            let cases = [
+                (json!({ "scope": "table", "table": "T 1" }), 3, one("T 1", json!([{ "id": 1, "name": "a", "n": "1.50" }, b2, { "id": 3, "name": "b", "n": null }]))),
+                (json!({ "scope": "table", "table": "T 1", "search": "2.25" }), 1, one("T 1", json!([b2]))),
+                (json!({ "scope": "marked", "table": "T 1", "ids": [1] }), 1, one("T 1", json!([b2]))),
+                (json!({ "scope": "marked", "table": "v", "ids": [mark] }), 1, one("v", json!([{"id":3,"name":"b"}]))),
+                (json!({ "scope": "sql", "sql": "SELECT 1 AS a, 2 AS a, 3 AS A;" }), 1, one("query", json!([{"a":1,"a_2":2,"A_3":3}]))),
+                (json!({ "scope": "sql", "sql": "FROM query ORDER BY k DESC -- all" }), 2, one("query", json!([{"k":"q","x":2},{"k":"p","x":1}]))),
+                (json!({ "scope": "sql", "sql": "PIVOT query ON k USING max(x)" }), 1, one("query", json!([{ "p": 1, "q": 2 }]))),
+                (json!({ "scope": "sql", "sql": "SELECT 1 AS x; SELECT ';' AS a, 2 AS n; -- fim; a" }), 1, one("query", json!([{ "a": ";", "n": 2 }]))),
+            ];
+            for (request, count, tables) in cases {
+                assert_eq!(export(request.clone()).unwrap_or_else(|e| panic!("{format} {request}: {e}")), Summary { count, ..Default::default() }, "{format} {request}");
+                assert_eq!(read(format, &out), tables, "{format} {request}");
+            }
+            std::fs::remove_file(&out).unwrap();
+            for sql in ["EXPLAIN SELECT 1", "DROP TABLE query"] {
+                assert!(export(json!({ "scope": "sql", "sql": sql })).is_err(), "{format} {sql}");
+                assert!(!out.exists(), "{format} {sql}");
+            }
+            let open = serde_json::from_value(json!({ "scope": "table", "table": "T 1", "format": format, "path": path })).unwrap();
+            assert_eq!(crate::export_work(&state, &open, &mut ok_progress()).unwrap_err(), "[[err.sameFile]]");
+        }
+        // a grade da aba SQL da os mesmos nomes (antes, a coluna repetida mostrava o valor da ultima)
+        let grid = state.db_manager.run_sql("SELECT 1 AS a, 2 AS a, 3 AS A", 10).unwrap();
+        assert_eq!(grid.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["a", "a_2", "A_3"]);
+        assert_eq!(grid.rows, [json!({ "a": 1, "a_2": 2, "A_3": 3 })]);
+    }
+
+    // 1.5.11: o texto que passa do limite de uma celula do Excel (32.767) e cortado, e a gravacao diz quantos foram; o que cabe
+    // inteiro nao conta
+    #[test]
+    fn texts_cut_at_the_excel_cell_limit_are_counted() {
+        let dir = tempdir().unwrap();
+        let conn = duckdb::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE a (txt VARCHAR, l VARCHAR[]); INSERT INTO a VALUES (repeat('x', 40000), [repeat('y', 40000)]), (repeat('x', 32767), NULL); CREATE TABLE b AS SELECT txt FROM a").unwrap();
+        let out = dir.path().join("cut.xlsx");
+        let table = Source::Table("a".into());
+        assert_eq!(export::export_source(&conn, &table, "xlsx", &out, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(1), cut: 2 });
+        assert_eq!(export::export_database(&conn, "xlsx", None, &out, &mut ok_progress()).unwrap(), Summary { count: 2, sheets: Some(2), cut: 3 });
+        #[cfg(windows)]
+        assert_eq!(xlsx_sheet(&out, 2).0[1][0].2.len(), 32_767);
+        assert_eq!(export::export_source(&conn, &table, "csv", &out, &mut ok_progress()).unwrap().cut, 0);
     }
 
     // padrao dos dialogos 01/12 (decisao 8): destino preso por outro programa (o Excel com o arquivo aberto) e a frase do
@@ -1358,10 +1445,10 @@ mod tests {
             let mut found: Vec<String> = hits.iter().map(|h| h.table.clone()).collect();
             found.dedup();
             let t = std::time::Instant::now();
-            let grid = found.first().map_or(0, |table| terms::rows(&conn, table, 1000).unwrap().rows.len());
+            let grid = found.first().map_or(0, |table| terms::rows(&conn, table, 1000, &[]).unwrap().rows.len());
             let first = t.elapsed().as_secs_f64();
             let t = std::time::Instant::now();
-            let rows: i64 = terms::report(&conn, &found).unwrap().iter().map(|v| conn.query_row(&format!("SELECT count(*) FROM \"{v}\""), [], |r| r.get::<_, i64>(0)).unwrap()).sum();
+            let rows: i64 = terms::report(&conn, &found, &Default::default()).unwrap().iter().map(|v| conn.query_row(&format!("SELECT count(*) FROM \"{v}\""), [], |r| r.get::<_, i64>(0)).unwrap()).sum();
             let report = t.elapsed().as_secs_f64();
             println!("BENCH {case} busca={search:.2} grade1={first:.2} relatorio={report:.2} acertos={} tabelas={} linhas_grade={grid} linhas_relatorio={rows}", hits.len(), found.len());
             return;
@@ -1511,11 +1598,11 @@ mod tests {
         state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let mut steps = Vec::new();
         let mut shown = |done: usize, total: usize, item: &str| steps.push((done, total, item.to_string()));
-        crate::terms_request(&state, &[], &["1".to_string()], Default::default(), true, Some("b".to_string()), &mut shown).unwrap();
+        crate::terms_request(&state, &one_step("1"), Some("b".to_string()), &Default::default(), &mut shown).unwrap();
         assert_eq!(steps, [(0, 1, "b".to_string()), (0, 1, "b".to_string())]);
         // em todas as tabelas, copia so "a" (que faltava) e pesquisa as duas
         steps.clear();
-        crate::terms_request(&state, &[], &["1".to_string()], Default::default(), true, None, &mut |done, total, item| steps.push((done, total, item.to_string()))).unwrap();
+        crate::terms_request(&state, &one_step("1"), None, &Default::default(), &mut |done, total, item| steps.push((done, total, item.to_string()))).unwrap();
         assert_eq!(steps, [(0, 1, "a".to_string()), (0, 2, "a".to_string()), (1, 2, "b".to_string())]);
     }
 
@@ -1540,7 +1627,7 @@ mod tests {
         let mut marked = req("marked", "b_marked.csv", Some("b"));
         marked.ids = vec![serde_json::json!(0)];
         crate::export_work(&state, &marked, &mut ok_progress()).unwrap();
-        crate::terms_request(&state, &[], &["1".to_string()], Default::default(), true, Some("b".to_string()), &mut |_, _, _| {}).unwrap();
+        crate::terms_request(&state, &one_step("1"), Some("b".to_string()), &Default::default(), &mut |_, _, _| {}).unwrap();
         let terms_dir = dir.path().join("terms_out");
         std::fs::create_dir(&terms_dir).unwrap();
         crate::export_work(&state, &req("terms", "terms_out", None), &mut ok_progress()).unwrap();
@@ -1574,7 +1661,7 @@ mod tests {
                 Ok(())
             })
         };
-        assert_eq!(copy(&target, &mut steps), Ok(Summary { count: 1, sheets: None }));
+        assert_eq!(copy(&target, &mut steps), Ok(Summary { count: 1, ..Default::default() }));
         assert_eq!(steps, [(0, 1, String::new())]); // "Salvando em <arquivo>" ja diz qual (decisao 10)
         assert!(target.is_file() && temp.is_file());
         assert!(copy(&dir.path().join("missing folder").join("x.sqlite"), &mut steps).is_err());
@@ -1926,7 +2013,7 @@ mod tests {
         assert_eq!(read(values), ["100 9007199254740993 integer 18446744073709551615 text", "20 1 integer 7 text", "3 null null", exact[0], exact[1]]);
 
         // o relatorio da Pesquisa Avancada pergunta do mesmo jeito
-        crate::terms_request(&state, &[], &["100".to_string()], Default::default(), true, None, &mut |_, _, _| {}).unwrap();
+        crate::terms_request(&state, &one_step("100"), None, &Default::default(), &mut |_, _, _| {}).unwrap();
         assert!(save("terms", None).unwrap_err().contains("\"a.u\""));
         save("terms", Some("limit")).unwrap();
         assert_eq!(read("SELECT concat_ws(' ', h, u) FROM a"), ["100 9223372036854775807"]);
@@ -1995,6 +2082,23 @@ mod tests {
         let conn = manager.export_connection(&mut ok_progress()).unwrap();
         export::export_source(&conn, &Source::Query("b".into(), "SELECT * FROM b".into()), "csv", &out, &mut ok_progress()).unwrap();
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "\u{FEFF}raw,readable\r\n01AB,PT-1\r\n");
+    }
+
+    // 1.5.11: no Linux o temporario (o banco do Access convertido, em /tmp) e so do usuario, tambem depois de o SQLite gravar
+    // nele: com a permissao padrao qualquer usuario da maquina lia o banco
+    #[cfg(unix)]
+    #[test]
+    fn temporary_files_are_readable_only_by_the_user() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempdir().unwrap();
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let file = converted::new_temp_in(&[dir.path().to_path_buf()], "x.sqlite").unwrap();
+        assert_eq!(mode(&file), 0o600);
+        let conn = duckdb::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE t AS SELECT 1 AS n").unwrap();
+        crate::backend::sqlite_io::export(&conn, &["t".to_string()], &file, None, &mut ok_progress()).unwrap();
+        assert!(file.metadata().unwrap().len() > 0);
+        assert_eq!(mode(&file), 0o600);
     }
 
     // item 29: o SQLite convertido vai para a primeira pasta em que der para criar arquivo: a temporaria do usuario, a
@@ -2236,14 +2340,14 @@ mod tests {
         // secao 19 d: cada linha conta uma vez, no primeiro termo que a achou; "238" so achou a linha de "generador x" (0)
         // e "2024-01-02" a de "GENERADOR Y" (0): os dois foram encontrados
         assert_eq!(whole, [hit(1, "a_pts", 2), hit(2, "a_pts", 1), hit(3, "a_pts", 0), hit(2, "b_other", 1), hit(4, "b_other", 0)]);
-        let rows = terms::rows(&conn, "a_pts", usize::MAX).unwrap();
+        let rows = terms::rows(&conn, "a_pts", usize::MAX, &[]).unwrap();
         // so as colunas da tabela, com os titulos e os tipos dela (sem coluna Termo)
         let names: Vec<(&str, &str)> = rows.columns.iter().map(|c| (c.name.as_str(), c.col_type.as_str())).collect();
         assert_eq!(names, [("rtu", "INTEGER"), ("pnt", "INTEGER"), ("name", "VARCHAR")]);
         // ordem: o primeiro termo que achou a linha (na ordem colada), depois a ordem da tabela; cada linha uma vez
         let found: Vec<i64> = rows.rows.iter().map(|r| r["pnt"].as_i64().unwrap()).collect();
         assert_eq!(found, [300, 238, 242]);
-        assert_eq!(terms::rows(&conn, "a_pts", 2).unwrap().rows.len(), 2, "the grid limit");
+        assert_eq!(terms::rows(&conn, "a_pts", 2, &[]).unwrap().rows.len(), 2, "the grid limit");
 
         // Contem: "Y" acha as linhas de GENERADOR Y, ja contadas pelo termo dele (0)
         let conn = manager.export_connection(&mut ok_progress()).unwrap();
@@ -2264,7 +2368,7 @@ mod tests {
         let conn = manager.export_connection(&mut ok_progress()).unwrap();
         terms::search(&conn, &terms, Default::default(), true, &tables, &mut ok_progress()).unwrap();
         let with_hits = ["a_pts".to_string(), "b_other".to_string()];
-        let names = terms::report(&conn, &with_hits).unwrap();
+        let names = terms::report(&conn, &with_hits, &Default::default()).unwrap();
         assert_eq!(names, with_hits);
         let out = dir.path().join("rel.sqlite");
         export::write_tables(&conn, &names, "sqlite", None, &out, &mut ok_progress()).unwrap();
@@ -2326,7 +2430,7 @@ mod tests {
             let per_table: i64 =
                 conn.query_row("SELECT count(*) FROM duckdb_tables() WHERE temporary AND table_name LIKE 'mdb2sql hit%'", [], |r| r.get(0)).unwrap();
             assert_eq!(per_table, 0, "whole {whole}: a temporary table per searched table");
-            assert_eq!(terms::rows(&conn, "points", usize::MAX).unwrap().rows.len(), 1, "the grid still reads the hit row");
+            assert_eq!(terms::rows(&conn, "points", usize::MAX, &[]).unwrap().rows.len(), 1, "the grid still reads the hit row");
         }
     }
 
@@ -2449,7 +2553,7 @@ mod tests {
         manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let conn = manager.export_connection(&mut ok_progress()).unwrap();
         terms::search(&conn, &["A".to_string()], Default::default(), true, &["t".to_string()], &mut ok_progress()).unwrap();
-        let rows = terms::rows(&conn, "t", usize::MAX).unwrap();
+        let rows = terms::rows(&conn, "t", usize::MAX, &[]).unwrap();
         let names: Vec<&str> = rows.columns.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["Termo", "Termo_", "v"]);
         assert_eq!(rows.rows, [json!({ "Termo": "a", "Termo_": "b", "v": 1 })]);
@@ -2472,12 +2576,12 @@ mod tests {
         let state = crate::AppState::new(Default::default(), None);
         state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
         let step = |terms: [&str; 2], whole: bool| SearchStep { terms: terms.map(String::from).to_vec(), ignore: Default::default(), whole };
-        let last = ["50".to_string(), "MISSING_3".to_string()];
-        let search = |before: &[SearchStep], shown: &mut dyn FnMut(usize, usize, &str)| crate::terms_request(&state, before, &last, Default::default(), true, None, shown);
+        let last = [step(["50", "MISSING_3"], true)];
+        let search = |before: &[SearchStep], shown: &mut dyn FnMut(usize, usize, &str)| crate::terms_request(&state, &[before, &last].concat(), None, &Default::default(), shown);
         let grid = || {
             let slot = state.terms.lock().unwrap();
             let run = slot.as_ref().unwrap();
-            let found = |table: &String| (table.clone(), terms::rows(&run.conn, table, usize::MAX).unwrap().rows.iter().map(|r| r["pnt"].as_i64().unwrap()).collect::<Vec<_>>());
+            let found = |table: &String| (table.clone(), terms::rows(&run.conn, table, usize::MAX, &[]).unwrap().rows.iter().map(|r| r["pnt"].as_i64().unwrap()).collect::<Vec<_>>());
             run.tables.iter().map(found).collect::<Vec<_>>()
         };
         let hits = |list: &[(usize, &str, i64)]| list.iter().map(|&(ord, table, count)| TermHit { ord, table: table.to_string(), count }).collect::<Vec<_>>();
@@ -2499,6 +2603,74 @@ mod tests {
         assert!(state.terms.lock().unwrap().is_none());
     }
 
+    // 1.5.11: marcas da Pesquisa Avancada: a identidade da linha e a da aba Dados (rowid; numa view, os valores dela), a grade
+    // so das marcadas traz as que ficaram alem do limite, outra etapa guarda as das linhas que continuam no resultado
+    // (cancelada, as de antes), pesquisa sem marcas nao guarda nenhuma e o relatorio leva so as marcadas, das tabelas que
+    // tem alguma
+    #[test]
+    fn marks_of_the_found_rows_follow_the_steps_the_grid_and_the_report() {
+        use crate::backend::terms::{self, Marks};
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("marks.duckdb");
+        duckdb::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE pts (pnt INTEGER, sub VARCHAR); INSERT INTO pts VALUES (1, 'x'), (2, 'U9A'), (3, 'U9A gen'), (4, 'U9A gen');
+                 CREATE VIEW v AS SELECT pnt AS rid, sub AS ord FROM pts; CREATE TABLE z (sub VARCHAR); INSERT INTO z VALUES ('U9A');",
+            )
+            .unwrap();
+        let state = crate::AppState::new(Default::default(), None);
+        state.db_manager.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let data_ids = |table: &str| state.db_manager.table_page(table, 100, 0, &[], "", &[], None).unwrap().ids;
+        let (pts, view) = (data_ids("pts"), data_ids("v"));
+        let contains = |term: &str| terms::SearchStep { whole: false, ..one_step(term).remove(0) };
+        let search = |terms: &[&str], marks: &Marks, shown: &mut dyn FnMut(usize, usize, &str)| {
+            let steps: Vec<_> = terms.iter().map(|term| contains(term)).collect();
+            crate::terms_request(&state, &steps, None, marks, shown).map(|_| ())
+        };
+        let kept = || state.terms.lock().unwrap().as_ref().unwrap().marks.clone();
+        let grid = |table: &str, limit: usize, marked: &[serde_json::Value]| terms::rows(&state.terms.lock().unwrap().as_ref().unwrap().conn, table, limit, marked).unwrap();
+
+        search(&["U9A"], &Marks::new(), &mut |_, _, _| {}).unwrap();
+        assert!(kept().is_empty());
+        assert_eq!((grid("pts", 9, &[]).ids, grid("v", 9, &[]).ids), (pts[1..].to_vec(), view[1..].to_vec()), "the ids of the Data tab");
+        let one = grid("pts", 1, &pts[3..]);
+        assert_eq!((one.rows, one.ids), (vec![json!({ "pnt": 4, "sub": "U9A gen" })], pts[3..].to_vec()), "marked beyond the limit");
+        assert_eq!(grid("v", 9, &view[2..3]).rows, [json!({ "rid": 3, "ord": "U9A gen" })]);
+
+        let marks = Marks::from([("pts".to_string(), vec![pts[3].clone(), pts[1].clone()]), ("v".to_string(), vec![view[1].clone()]), ("z".to_string(), data_ids("z"))]);
+        search(&["U9A", "gen"], &marks, &mut |_, _, _| {}).unwrap();
+        assert_eq!(kept(), Marks::from([("pts".to_string(), vec![pts[3].clone()])]));
+        assert!(search(&["U9A"], &marks, &mut |_, _, _| _ = state.stop_terms()).is_err());
+        assert_eq!(kept().len(), 1, "a cancelled search keeps the last result");
+        search(&["U9A"], &marks, &mut |_, _, _| {}).unwrap();
+        assert_eq!(kept(), marks);
+
+        // o pedido como a tela o manda: "Todas as encontradas" e "So as N marcadas"
+        let some = json!({ "pts": [pts[3], pts[1]], "v": [view[1]] });
+        let export = |format: &str, file: &str, marks: Option<&serde_json::Value>| {
+            let mut request = json!({ "scope": "terms", "format": format, "path": dir.path().join(file) });
+            if let Some(marks) = marks {
+                request["marks"] = marks.clone();
+            }
+            crate::export_work(&state, &serde_json::from_value(request).unwrap(), &mut ok_progress()).unwrap().count
+        };
+        let read = |file: &str| {
+            let lite = rusqlite::Connection::open(dir.path().join(file)).unwrap();
+            let count = |table: &String| lite.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get::<_, i64>(0)).unwrap();
+            let names: Vec<String> = lite.prepare("SELECT name FROM sqlite_master ORDER BY name").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+            names.iter().map(|table| (table.clone(), count(table))).collect::<Vec<_>>()
+        };
+        let sizes = |list: &[(&str, i64)]| list.iter().map(|(table, n)| (table.to_string(), *n)).collect::<Vec<_>>();
+        assert_eq!((export("sqlite", "all.sqlite", None), read("all.sqlite")), (3, sizes(&[("pts", 3), ("v", 3), ("z", 1)])));
+        assert_eq!((export("sqlite", "some.sqlite", Some(&some)), read("some.sqlite")), (2, sizes(&[("pts", 2), ("v", 1)])));
+        assert_eq!((export("xlsx", "some.xlsx", Some(&some)), export("duckdb", "some.duckdb", Some(&some))), (2, 2));
+        std::fs::create_dir(dir.path().join("csv")).unwrap();
+        assert_eq!(export("csv", "csv", Some(&some)), 2);
+        assert_eq!(std::fs::read_to_string(dir.path().join("csv/pts.csv")).unwrap(), "\u{FEFF}pnt,sub\r\n2,U9A\r\n4,U9A gen\r\n");
+        assert!(!dir.path().join("csv/z.csv").exists());
+    }
+
     // secao 22: com as Preferencias mantendo a linha em branco, o termo vazio acha as celulas vazias (sem espacos nas
     // pontas), nunca todas as linhas, nos 2 modos; "-" e um termo comum (Contem tambem acha "CGS-1")
     #[test]
@@ -2515,7 +2687,7 @@ mod tests {
         for (whole, want) in [(true, vec![1, 2, 3]), (false, vec![1, 2, 3, 4])] {
             let conn = manager.export_connection(&mut ok_progress()).unwrap(); // uma conexao por pesquisa, como o app
             terms::search(&conn, &[String::new(), "-".to_string()], Default::default(), whole, &["b".to_string()], &mut ok_progress()).unwrap();
-            let mut ids: Vec<i64> = terms::rows(&conn, "b", usize::MAX).unwrap().rows.iter().map(|r| r["id"].as_i64().unwrap()).collect();
+            let mut ids: Vec<i64> = terms::rows(&conn, "b", usize::MAX, &[]).unwrap().rows.iter().map(|r| r["id"].as_i64().unwrap()).collect();
             ids.sort();
             assert_eq!(ids, want, "whole {whole}");
         }
@@ -2863,7 +3035,7 @@ mod tests {
                 with_hits.dedup();
                 let missing: Vec<&String> = terms.iter().enumerate().filter(|(i, _)| !hits.iter().any(|h| h.ord == *i)).map(|(_, t)| t).collect();
                 eprintln!("DB3 terms whole={whole}: {} terms, all tables in {time:?}; tables {with_hits:?}; not found {missing:?}", terms.len());
-                let sostat = terms::rows(&conn, "RANGER_SOSTAT", usize::MAX).unwrap();
+                let sostat = terms::rows(&conn, "RANGER_SOSTAT", usize::MAX, &[]).unwrap();
                 // RTUNO e PNTNO sao texto num banco e numero em outro: compara o texto da grade
                 let text = |v: &serde_json::Value| crate::backend::db_manager::json_text(v);
                 let points: Vec<(String, String, String)> = sostat.rows.iter().map(|r| (text(&r["RTUNO"]), text(&r["PNTNO"]), text(&r["SUBNAM"]))).collect();
@@ -2878,7 +3050,7 @@ mod tests {
                     // no Access convertido RTUNO e PNTNO sao celulas numericas
                     #[cfg(windows)]
                     {
-                        let names = terms::report(&conn, &with_hits).unwrap();
+                        let names = terms::report(&conn, &with_hits, &Default::default()).unwrap();
                         let file = std::env::temp_dir().join(format!("mdb2sql-db3-{}.xlsx", std::process::id()));
                         export::write_tables(&conn, &names, "xlsx", None, &file, &mut ok_progress()).unwrap();
                         let sheet = with_hits.iter().position(|t| t == "RANGER_SOSTAT").unwrap() + 1;

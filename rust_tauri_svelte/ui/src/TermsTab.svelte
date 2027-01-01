@@ -5,8 +5,9 @@
   import Grid from './Grid.svelte';
   import { termsShare as share } from './state.svelte.js';
   import Menu from './Menu.svelte';
+  import OnlyMarked from './OnlyMarked.svelte';
   import { EXPORT_MENU, MATCHES, TARGETS } from './menus.js';
-  import { cellsText, TERM_EXAMPLES, visibleColumns } from './grid.js';
+  import { cellsText, ROW_ID, TERM_EXAMPLES, visibleColumns } from './grid.js';
 
   // hiding: as ocultas e o menu do cabecalho da grade (dono 14/12: o menu inteiro em toda grade)
   let {
@@ -14,7 +15,18 @@
     termsKey, termsValues, termsTable, openTermsTable, termsPage, termsWaiting, grid = $bindable(), cell = $bindable(), nullText,
     showStatus, showError, termsExtra, openPrefs, openMenu, toggleMenu, canExport, commands, run, subPath = $bindable(),
     copyTermHits, startExport, copyNotFound, hiding, showHow, hasSteps, steps, target, setTarget, canBack, back, takeStep,
+    marked, toggleMark, onlyMarked, setOnlyMarked,
   } = $props();
+
+  // a linha de baixo da grade: a espera ou "mostrando X de Y" e ", N marcadas". So as marcadas: a desmarcada fica na grade ate
+  // a proxima consulta, entao o total nunca e menor que as linhas na tela. Sem resultado, a altura fica
+  const info = $derived.by(() => {
+    if (termsResult && termsWaiting) return t('data.loading', { table: termsWaiting });
+    if (!termsResult || !termsPage) return '\u00a0';
+    const { table, rows, only } = termsPage;
+    const total = only ? Math.max(marked.length, rows.length) : (termsResult.tables.find((f) => f.table === table)?.count ?? 0);
+    return t('data.showing', { table, shown: fmt(rows.length), total: fmt(total) }) + (marked.length ? t('marks.count', { count: fmt(marked.length) }) : '');
+  });
 
   // as faixas das etapas (1.5.11), como no Python: "1. termo1, termo2 (+3 termos) · Contém"; a dica com a etapa inteira
   const LABEL_TERMS = 2;
@@ -182,6 +194,7 @@
                         {nullText}
                         onstatus={showStatus}
                         onerror={showError}
+                        marks={{ has: (row) => marked.includes(row[ROW_ID]), toggle: toggleMark }}
                         extra={termsExtra}
                       />
                 {:else}
@@ -190,9 +203,8 @@
               </div>
             </div>
                 <p class="table-info">
-                  {#if termsResult && (termsPage || termsWaiting)}
-                  {termsWaiting ? t('data.loading', { table: termsWaiting }) : t('data.showing', { table: termsPage.table, shown: fmt(termsPage.rows.length), total: fmt(termsResult.tables.find((f) => f.table === termsPage.table)?.count ?? 0) })}
-                  {:else}{'\u00a0'}{/if}
+                  <span class="info-text">{info}</span>
+                  {#if marked.length}<OnlyMarked {t} checked={onlyMarked} pick={setOnlyMarked} />{/if}
                 </p>
           </section>
           <div class="terms-actions">

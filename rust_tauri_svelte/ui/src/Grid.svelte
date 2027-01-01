@@ -11,8 +11,8 @@
   // colunas), hidden (Set das ocultas) } e, so na aba Data, filter(nome, valor), clearFilters() e filtered (o menu da celula)
   // t: traducao do idioma escolhido (i18n.js); nullText: texto da celula NULL na grade (Settings > Exibir NULL)
   // selected ({ row, col }, celula escolhida): quem usa a grade le para os itens do menu Editar
-  // marks (so a aba Dados): { has(linha), toggle(linha) } das linhas marcadas
-  // extra: itens a mais no fim do menu da celula: { label, off, run(linha) } ou { label, off, items: [{ label, run }] }
+  // marks (aba Dados e Pesquisa Avancada): { has(linha), toggle(linha) } das linhas marcadas
+  // extra: itens a mais no fim do menu da celula: { label, off, run(linha) }, { label, off, items: [{ label, run }] } ou '-'
   let {
     columns,
     rows,
@@ -229,7 +229,9 @@
         <tr data-r={r}>
           <td class="n" aria-hidden="true">{first + r}</td>
           {#if marks}
-            <td class="mark"><input type="checkbox" aria-label={t('marks.tip')} checked={marks.has(row)} onchange={() => marks.toggle(row)} /></td>
+            <!-- a linha marcada sobe na aba Dados e esta caixa passa a mostrar outra: o clique e desfeito nela, e a marca a
+                 redesenha (ficava marcada na linha errada) -->
+            <td class="mark"><input type="checkbox" aria-label={t('marks.tip')} checked={marks.has(row)} onchange={({ currentTarget: box }) => ((box.checked = !box.checked), marks.toggle(row))} /></td>
           {/if}
           {#each columns as col, c (c)}
             {@const value = row[col.name]}
@@ -287,11 +289,13 @@
     </button>
     <button type="button" role="menuitem" onclick={() => copy('row')}>{t('grid.copyRow')}</button>
     <button type="button" role="menuitem" onclick={() => copy('row-header')}>{t('grid.copyRowHeader')}</button>
-    <!-- itens de quem usa a grade (aba Dados: linhas marcadas; aba Termos: copiar os acertos e o relatorio); item com
+    <!-- itens de quem usa a grade (aba Dados: linhas marcadas; aba Termos: copiar os acertos, marcar e o relatorio); item com
          `items` abre um submenu ao lado -->
     {#if extra.length}<div class="separator" role="separator"></div>{/if}
     {#each extra as entry, i}
-      {#if entry.items}
+      {#if entry === '-'}
+        <div class="separator" role="separator"></div>
+      {:else if entry.items}
         <div class="sub-root" role="none" onmouseenter={() => (openSub = i)} onmouseleave={() => (openSub = -1)}>
           <button
             type="button"

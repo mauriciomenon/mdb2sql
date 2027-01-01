@@ -60,10 +60,11 @@ export class AppState {
     this.note('error', this.error);
   };
   // aviso (exportacao ou pesquisa cancelada): amarelo na barra, nao erro vermelho (padrao dos dialogos: TA-A12, decisao 9)
-  showWarning = (key, values = {}) => {
+  // more: [chave, valores] do aviso entre parenteses no fim de uma frase que nao e so aviso (textos cortados no Excel)
+  showWarning = (key, values = {}, more = undefined) => {
     this.error = null;
-    this.status = [key, values];
-    this.note('warning', { key, values });
+    this.status = [key, values, more];
+    this.note('warning', { key, values, more });
   };
 
   // abre/recolhe o painel de log (seta no log e na barra de status, Exibir > Log), so ate fechar o programa
@@ -237,17 +238,22 @@ export class AppState {
   canBackTerms = $derived(!this.busy && this.shownSteps.length > 0);
   termsResult = $state.raw(null); // { terms, only, modes, tables: [{ table, count }], notFound, found, rows }
   termsTable = $state(''); // tabela escolhida na lista das que tem acerto
-  termsPage = $state.raw(null); // { columns, rows, table, run, key } dela (ate o limite de linhas; key: a grade)
+  termsPage = $state.raw(null); // { columns, rows, table, run, key, only } dela (ate o limite de linhas; key: a grade; only: so as marcadas)
+  // linhas marcadas da Pesquisa Avancada (1.5.11): Map tabela -> identidades (ROW_ID), a parte das da aba Dados
+  termsMarks = $state.raw(new Map());
+  termsMarked = $derived(this.termsMarks.get(this.termsPage?.table) ?? []);
+  termsOnlyMarked = $state(false); // "So as marcadas": a consulta traz so elas
   termsWaiting = $state(''); // a tabela escolhida cujas linhas passaram de 1 s: "Carregando {tabela}" e a barra
   canRunTerms = $derived(!this.busy && !!this.openedPath && this.termList.terms.length > 0 && (this.termsScope === 'all' || !!this.selectedTable));
 
-  // status = [chave, valores] da ultima acao; error = { err, context } ou { key, values } do ultimo erro (null depois de uma acao ok).
+  // status = [chave, valores, aviso no fim (showWarning)] da ultima acao; error = { err, context } ou { key, values } do ultimo erro (null depois de uma acao ok).
   // Tudo guardado como chave: troca de idioma traduz de novo a barra de status e o log
   status = $state.raw(['status.noDatabase', {}]);
   error = $state.raw(null);
   errorLine = (err, context) => (context ? `${this.t(context)}: ` : '') + describe(this.t, err);
   // barra de status: erro do motor em uma linha (statusLine); o texto inteiro fica no log
-  statusText = $derived(this.t(...this.status));
+  phrase = (key, values, more) => this.t(key, values) + (more ? ` (${this.t(...more)})` : '');
+  statusText = $derived(this.phrase(...this.status));
   errorText = $derived(this.error ? this.entryText(this.error) : '');
   // menu de clique direito: { x, y } da barra de status (Copiar) ou { x, y, table } da lista de tabelas (favoritar)
   contextMenu = $state.raw(null);
@@ -255,7 +261,7 @@ export class AppState {
   log = $state.raw([]);
   logOpen = $state(false); // o Log sempre comeca fechado (secao 18 d), nada gravado
   seen = $state(0); // entradas do log ja vistas (painel aberto)
-  entryText = (e) => (e.render ? e.render() : e.err !== undefined ? this.errorLine(e.err, e.context) : this.t(e.key, e.values));
+  entryText = (e) => (e.render ? e.render() : e.err !== undefined ? this.errorLine(e.err, e.context) : this.phrase(e.key, e.values, e.more));
   logText = $derived(this.log.map((e) => `${e.time}  ${this.entryText(e)}`).join('\n'));
   // log recolhido: erros e avisos nao vistos nem resolvidos; a barra de status mostra o ultimo erro > ultimo aviso > ultima
   // acao

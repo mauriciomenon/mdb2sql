@@ -60,7 +60,9 @@ const backend = {};
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(async (cmd, args) => {
     calls.push([cmd, args]);
-    return backend[cmd] ? backend[cmd](args) : null;
+    const answer = backend[cmd] ? await backend[cmd](args) : null;
+    if (cmd === 'terms_rows') answer.ids ??= answer.rows.map((_, i) => i + 1); // a identidade das linhas, quando o teste nao a diz
+    return answer;
   }),
 }));
 vi.mock('@tauri-apps/api/event', () => ({
@@ -1145,6 +1147,53 @@ test('each export suggests its name and sends its request', async () => {
   expect(await run('All-tables search result (Excel)...')).toEqual(['C:\\db\\t_busca.xlsx', { scope: 'found', search: 'x', format: 'xlsx', path: 'C:\\out\\t_busca.xlsx' }]);
 });
 
+// 1.5.11 (dono 31/12): tabela, marcadas e SQL tambem em SQLite e DuckDB; Banco inteiro no fim da lista: uma copia, com o titulo,
+// o andamento e a frase de exportacao, que nao conta como Salvar (a conversao do Access continua por salvar)
+test('Export to SQLite and DuckDB, and the whole database, is never a Save', async () => {
+  backend.load_database = ({ dbPath }) => opened(dbPath, ['ALPHA', 'BETA'], { converted: true });
+  backend.export = ({ request }) => ({ count: 2, sheets: request.format === 'xlsx' ? 2 : null, cut: 0 });
+  await openApp();
+  const run = async (...path) => {
+    const before = count('export');
+    await pick('File', 'Export', ...path);
+    await waitFor(() => expect([count('export'), dialog('progress').open]).toEqual([before + 1, false]));
+    const { title, defaultPath } = last('plugin:dialog|save').options;
+    return [title, defaultPath, last('export').request, statusText()];
+  };
+  expect(await run('Current table', 'SQLite (.sqlite)...')).toEqual([
+    'Current table', 'C:\\db\\ALPHA.sqlite', { scope: 'table', table: 'ALPHA', format: 'sqlite', path: 'C:\\out\\ALPHA.sqlite' }, 'Exported 2 rows to C:\\out\\ALPHA.sqlite',
+  ]);
+  expect(await run('Whole database', 'SQLite (.sqlite)...')).toEqual([
+    'Whole database', 'C:\\db\\t.sqlite', { scope: 'database', format: 'sqlite', path: 'C:\\out\\t.sqlite' }, 'Exported 2 tables to C:\\out\\t.sqlite',
+  ]);
+  expect((await run('Whole database', 'DuckDB (.duckdb)...')).slice(1, 3)).toEqual(['C:\\db\\t (copy).duckdb', { scope: 'database', format: 'duckdb', path: 'C:\\out\\t (copy).duckdb' }]); // o aberto e t.duckdb
+  backend.export = hold('export');
+  await pick('File', 'Export', 'Whole database', 'Excel (.xlsx)...');
+  await waitFor(() => expect(held.export).toHaveLength(1));
+  expect(['h2', 'p'].map((el) => dialog('progress').querySelector(el).textContent.trim())).toEqual(['Export', 'Exporting to t.xlsx']);
+  held.export[0].resolve({ count: 2, sheets: 2, cut: 0 });
+  await waitFor(() => expect(dialog('progress').open).toBe(false));
+  expect([count('discard_converted'), calls.filter(([cmd, args]) => cmd === 'save_setting' && args.key === 'mdb2sql.savedSqlite')]).toEqual([0, []]);
+  await pick('File', 'Exit');
+  await waitFor(() => expect(dialog('ask').open).toBe(true)); // a pergunta do convertido nao salvo continua
+});
+
+// 1.5.11: texto maior que uma celula do Excel sai cortado: a frase do fim diz quantos e e um aviso, no Exportar e no Salvar
+test('texts cut at the Excel cell limit: a warning at the end of the export and save sentences', async () => {
+  let cut = 3;
+  backend.export = () => ({ count: 1, sheets: 1, cut });
+  backend.save_dialog = () => ['C:\\out\\t.xlsx', 2];
+  await openApp();
+  await pick('File', 'Export', 'Current table', 'Excel (.xlsx)...');
+  await waitFor(() => expect(statusText()).toBe('Exported 1 row in 1 sheet to C:\\out\\ALPHA.xlsx (3 texts cut at 32,767 characters, the limit of an Excel cell)'));
+  expect(document.querySelector('footer').classList.contains('warning')).toBe(true);
+  cut = 1;
+  await pick('File', 'Save');
+  await waitFor(() => expect(statusText()).toBe('Exported 1 table in 1 sheet to C:\\out\\t.xlsx (1 text cut at 32,767 characters, the limit of an Excel cell)'));
+  expect(await logText()).toMatch(/ALPHA\.xlsx \(3 texts cut at 32,767 characters, the limit of an Excel cell\)\n.*t\.xlsx \(1 text cut/);
+  expect(statusText()).toMatch(/1 text cut at 32,767 characters, the limit of an Excel cell\)$/); // com o Log aberto, a barra diz o mesmo
+});
+
 // PR 32: Ctrl+Enter na pesquisa da tabela e no filtro da lista nao pesquisa nem filtra; dono 10/12: nem roda o
 // SQL (o Ctrl+Enter so vale na caixa do SQL)
 test('Ctrl+Enter in the table search or the table filter does nothing', async () => {
@@ -1952,7 +2001,7 @@ test('the cell menu lists each action once: value filters only in Data, then cop
   const sub = screen.getByRole('menuitem', { name: /^Export marked rows/ });
   expect(sub.disabled).toBe(false);
   await fireEvent.click(sub);
-  expect(labels(screen.getByRole('menu', { name: 'Export marked rows' }))).toEqual(['CSV...', 'Excel (.xlsx)...']);
+  expect(labels(screen.getByRole('menu', { name: 'Export marked rows' }))).toEqual(['CSV...', 'Excel (.xlsx)...', 'SQLite (.sqlite)...', 'DuckDB (.duckdb)...']);
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Excel (.xlsx)...' }));
   await waitFor(() => expect(last('export')?.request).toMatchObject({ scope: 'marked', ids: [2], format: 'xlsx' }));
   await fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
@@ -1975,7 +2024,7 @@ test('the Advanced Search cell menu copies the rows found and exports the report
   await fireEvent.contextMenu(grid.querySelector('th[data-c]')), await fireEvent.click(screen.getByRole('menuitem', { name: 'Hide this column' }));
   expect([first, termHeads()]).toEqual(['ID', rest]);
   await fireEvent.contextMenu(cell(grid, 'a'));
-  expect(labels(screen.getByRole('menu', { name: 'Cell' }))).toEqual(['Copy value', 'Copy row', 'Copy row with header', 'Copy the rows found in this table', 'Advanced Search report']);
+  expect(labels(screen.getByRole('menu', { name: 'Cell' }))).toEqual(['Copy value', 'Copy row', 'Copy row with header', 'Copy the rows found in this table', 'Mark or unmark row', 'Unmark all rows', 'Advanced Search report']);
   await fireEvent.click(screen.getByRole('menuitem', { name: /^Advanced Search report/ }));
   expect(labels(screen.getByRole('menu', { name: 'Advanced Search report' }))).toEqual(['Excel (.xlsx)...', 'CSV...', 'SQLite (.sqlite)...', 'DuckDB (.duckdb)...']);
   await key('Escape');
@@ -1983,7 +2032,7 @@ test('the Advanced Search cell menu copies the rows found and exports the report
   await fireEvent.click(screen.getByRole('menuitem', { name: 'Copy the rows found in this table' }));
   await waitFor(() => expect(last('terms_rows')).toEqual({ table: 'ALPHA', limit: 0 }));
   await waitFor(() => expect(clipboard).toEqual(['ID\tNAME\r\n1\ta']));
-  expect(statusText()).toBe('1 row copied');
+  expect(statusText()).toBe('Copied 1 row');
 });
 
 // ---------- linhas marcadas ----------
@@ -2003,6 +2052,7 @@ test('Data grid: mark column, marked rows on top, the count and the only-marked 
   await closeMenus();
   await fireEvent.click(boxes()[1]);
   expect(rowsShown()).toEqual(['b', 'a']);
+  expect(boxes().map((box) => box.checked)).toEqual([true, false]); // a caixa clicada ficou no lugar e mostra outra linha
   expect(tableInfo()).toBe('ALPHA: rows 1 to 2 of 2, 1 marked');
   const only = screen.getByRole('checkbox', { name: 'Only marked' });
   await fireEvent.click(only);
@@ -2733,7 +2783,7 @@ test('Advanced Search: the first table comes chosen, Rows reloads it, a late pag
   const grid = await screen.findByRole('region', { name: 'Rows of ALPHA' });
   held.terms_rows[0].resolve({ columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: 99 }], total: 1 });
   await settle();
-  expect([...grid.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['1', '1']); // numero da linha e o ID
+  expect([...grid.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['1', '', '1']); // numero da linha, a caixa de marcar (1.5.11) e o ID
   vi.useFakeTimers(); // BETA presa de novo: a grade de ALPHA fica; "Loading BETA" e a barra so depois de 1 s
   await fireEvent.click(within(found()).getByRole('button', { name: 'BETA (1)' }));
   const info = async (ms) => (await vi.advanceTimersByTimeAsync(ms), [grid.isConnected, screen.queryByRole('progressbar')?.getAttribute('aria-label'), document.querySelector('.terms-result .table-info').textContent.trim()]);
@@ -2853,6 +2903,136 @@ test('Advanced Search in steps: F5 and another file give the pasted list back an
   await searchTerms('a');
   await fireEvent.click(part('In results', 'radio')), await fireEvent.click(screen.getByRole('button', { name: 'Remove step 1' }));
   expect(onTab()).toEqual({ box: '', ...reset });
+});
+
+// 1.5.11 (dono 31/12): marcas das linhas achadas, com a coluna da aba Dados e a parte dela. O motor falso: ALPHA tem 3
+// linhas achadas e a consulta sem marcas traz 2 (o limite); com `marked`, so elas
+const foundGrid = (table = 'ALPHA') => screen.getByRole('region', { name: `Rows of ${table}` });
+const markBoxes = (table) => within(foundGrid(table)).getAllByRole('checkbox', { name: 'Mark rows' });
+const foundLine = () => document.querySelector('.terms-result .info-text').textContent;
+const onlyMarked = () => screen.queryByRole('checkbox', { name: 'Only marked' });
+const openFound = async (table) => (await fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${table} \\(`) })), await waitFor(() => foundGrid(table)));
+async function searchMarks() {
+  const rows = { ALPHA: [11, 12, 13], BETA: [21] };
+  backend.search_terms = () => [{ ord: 0, table: 'ALPHA', count: 3 }, { ord: 0, table: 'BETA', count: 1 }];
+  backend.terms_rows = ({ table, limit, marked }) => {
+    const ids = marked ?? rows[table].slice(0, limit ? 2 : 3);
+    return { columns: [{ name: 'ID', type: 'INTEGER' }], rows: ids.map((ID) => ({ ID })), ids };
+  };
+  await openApp();
+  await termsTab();
+  await searchTerms('a');
+}
+
+test('Advanced Search marks: per table, by the box, Space and the cell menu; Only marked asks the engine for them', async () => {
+  await searchMarks();
+  const shown = (table) => [markBoxes(table).map((box) => box.checked), foundLine(), onlyMarked()?.checked];
+  expect(shown()).toEqual([[false, false], 'ALPHA: showing 2 of 3 rows', undefined]);
+  await fireEvent.click(cell(foundGrid(), '11'));
+  await fireEvent.keyDown(foundGrid(), { key: ' ' });
+  await fireEvent.contextMenu(cell(foundGrid(), '12'));
+  const menu = screen.getByRole('menu', { name: 'Cell' }); // a ordem do Python: copiar, marcar, relatorio
+  expect([...menu.children].map((node) => (node.classList.contains('separator') ? '-' : labelOf(node.querySelector('button') ?? node))).slice(3)).toEqual(['-', 'Copy the rows found in this table', '-', 'Mark or unmark row', 'Unmark all rows', '-', 'Advanced Search report']);
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Mark or unmark row' }));
+  expect(shown()).toEqual([[true, true], 'ALPHA: showing 2 of 3 rows, 2 marked', false]);
+  await openFound('BETA');
+  expect(shown('BETA')).toEqual([[false], 'BETA: showing 1 of 1 row', undefined]);
+  await openFound('ALPHA');
+  expect(shown()).toEqual([[true, true], 'ALPHA: showing 2 of 3 rows, 2 marked', false]);
+  // So as marcadas: outra consulta, so delas; a desmarcada fica na grade ate a proxima
+  await fireEvent.click(onlyMarked());
+  await waitFor(() => expect(last('terms_rows')).toEqual({ table: 'ALPHA', limit: 100, marked: [11, 12] }));
+  await waitFor(() => expect(shown()).toEqual([[true, true], 'ALPHA: showing 2 of 2 rows, 2 marked', true]));
+  const loads = count('terms_rows');
+  await fireEvent.click(markBoxes()[0]);
+  expect([...shown(), count('terms_rows')]).toEqual([[false, true], 'ALPHA: showing 2 of 2 rows, 1 marked', true, loads]);
+  await openFound('BETA'); // sem marcas: a caixa desliga
+  expect([last('terms_rows'), onlyMarked()]).toEqual([{ table: 'BETA', limit: 100 }, null]);
+  await openFound('ALPHA');
+  await fireEvent.click(onlyMarked());
+  await waitFor(() => expect(markBoxes()).toHaveLength(1));
+  await fireEvent.contextMenu(cell(foundGrid(), '12'));
+  await fireEvent.click(screen.getByRole('menuitem', { name: 'Unmark all rows' })); // a ultima desliga e a tabela volta inteira
+  await waitFor(() => expect(shown()).toEqual([[false, false], 'ALPHA: showing 2 of 3 rows', undefined]));
+  expect(last('terms_rows')).toEqual({ table: 'ALPHA', limit: 100 });
+  // a consulta das marcadas que falha: a grade e a caixa ficam como estavam
+  await fireEvent.click(markBoxes()[0]);
+  backend.terms_rows = () => Promise.reject('disk on fire');
+  await fireEvent.click(onlyMarked());
+  await waitFor(() => expect(statusText()).toMatch(/disk on fire/));
+  expect(shown()).toEqual([[true, false], 'ALPHA: showing 2 of 3 rows, 1 marked', false]);
+  await fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+  expect(tableInfo()).toBe('ALPHA: rows 1 to 2 of 2'); // as da aba Dados sao outras
+});
+
+test('Advanced Search marks: In results keeps the ones still found, New search starts without any', async () => {
+  await searchMarks();
+  for (const box of markBoxes()) await fireEvent.click(box);
+  await openFound('BETA');
+  await fireEvent.click(markBoxes('BETA')[0]);
+  backend.terms_marks = () => ({ ALPHA: [12] }); // o motor diz quais continuam no resultado
+  const checked = () => markBoxes().map((box) => box.checked);
+  await fireEvent.click(part('In results', 'radio'));
+  await searchTerms('b');
+  expect(last('search_terms').marks).toEqual({ ALPHA: [11, 12], BETA: [21] });
+  await waitFor(() => expect(checked()).toEqual([false, true]));
+  await openFound('BETA');
+  expect(markBoxes('BETA')[0].checked).toBe(false);
+  await openFound('ALPHA');
+  await fireEvent.click(onlyMarked());
+  await waitFor(() => expect(checked()).toEqual([true]));
+  const found = backend.search_terms;
+  backend.search_terms = () => Promise.reject('[[err.searchCancelled]]');
+  await searchTerms('c'); // mais uma etapa, cancelada: ficam o resultado e as marcas
+  expect([checked(), onlyMarked().checked]).toEqual([[true], true]);
+  await fireEvent.click(part('New search', 'radio'));
+  await searchTerms('d'); // Nova pesquisa cancelada: o resultado fica, sem as marcas
+  await waitFor(() => expect([checked(), foundLine(), onlyMarked()]).toEqual([[false, false], 'ALPHA: showing 2 of 3 rows', null]));
+  backend.search_terms = found;
+  await fireEvent.click(markBoxes()[0]);
+  await searchTerms('e');
+  expect([last('search_terms').marks, count('terms_marks')]).toEqual([undefined, 1]);
+  await waitFor(() => expect(checked()).toEqual([false, false]));
+  await fireEvent.click(markBoxes()[0]);
+  await fireEvent.click(part('Clear'));
+  await searchTerms('f');
+  expect(checked()).toEqual([false, false]);
+});
+
+test('Advanced Search with marks: Copy Data and the report ask all the rows found or only the marked ones', async () => {
+  await searchMarks();
+  for (const box of markBoxes()) await fireEvent.click(box);
+  await openFound('BETA');
+  await fireEvent.click(markBoxes('BETA')[0]);
+  await openFound('ALPHA');
+  const asked = async (press, choice) => {
+    await press();
+    await waitFor(() => expect(dialog('ask').open).toBe(true));
+    const text = [dialog('ask').querySelector('h2'), dialog('ask').querySelector('p'), ...askButtons()].map((node) => node.textContent);
+    expect([askButtons()[0].classList.contains('default'), dialog('ask').querySelector('.dialog-x').getAttribute('aria-label')]).toEqual([true, 'Cancel']);
+    await fireEvent.click(askButtons()[choice]);
+    await settle();
+    return text;
+  };
+  const copy = () => fireEvent.click(screen.getByRole('button', { name: 'Copy Data' }));
+  const loads = count('terms_rows');
+  expect(await asked(copy, 2)).toEqual(['Copy', 'Copy all rows found in this table or only the 2 marked?', 'All found', 'Only the 2 marked', 'Cancel']);
+  expect([count('terms_rows') - loads, clipboard]).toEqual([0, []]);
+  await asked(copy, 1);
+  expect([last('terms_rows'), clipboard.pop()]).toEqual([{ table: 'ALPHA', limit: 0, marked: [11, 12] }, 'ID\r\n11\r\n12']);
+  await asked(copy, 0);
+  expect([last('terms_rows'), clipboard.pop()]).toEqual([{ table: 'ALPHA', limit: 0 }, 'ID\r\n11\r\n12\r\n13']);
+  const save = () => fireEvent.click(document.querySelector('.terms-actions > button:last-child'));
+  expect(await asked(save, 2)).toEqual(['Export', 'Export all rows found or only the 3 marked?', 'All found', 'Only the 3 marked', 'Cancel']);
+  expect(count('export')).toBe(0);
+  await asked(save, 1);
+  await waitFor(() => expect(last('export')?.request).toMatchObject({ scope: 'terms', format: 'xlsx', marks: { ALPHA: [11, 12], BETA: [21] } }));
+  await asked(() => pick('File', 'Export', 'Advanced Search report', 'SQLite (.sqlite)...'), 0);
+  await waitFor(() => expect(last('export').request).toEqual({ scope: 'terms', labels: [], format: 'sqlite', path: 'C:\\out\\t - Advanced Search.sqlite' }));
+  // so as marcadas em CSV: a pergunta dos arquivos que ja existem conta so os das tabelas com marca
+  backend['plugin:dialog|open'] = () => 'C:\\out';
+  await asked(() => pick('File', 'Export', 'Advanced Search report', 'CSV...'), 1);
+  await waitFor(() => expect(last('export_existing').request.marks).toEqual({ ALPHA: [11, 12], BETA: [21] }));
 });
 
 test('Advanced Search in steps: the tip lists up to 30 terms; another language redoes strips, tips and summary', async () => {

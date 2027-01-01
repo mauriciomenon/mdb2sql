@@ -218,6 +218,13 @@ input[type='checkbox']:checked::after {
   font-size: inherit;
 }
 
+/* o texto da linha de baixo da grade: a esquerda, nunca cortado (longo, quebra); a caixa "So as marcadas" a direita */
+.info-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere; /* nome sem espaco quebra em qualquer letra, como no Python (09/12) */
+}
+
 /* linha tenue entre as areas: 1 px, 10% da cor do texto sobre o fundo, 4 px a mais de cada lado */
 hr.faint {
   width: 100%;

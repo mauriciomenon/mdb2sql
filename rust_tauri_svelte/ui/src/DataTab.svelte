@@ -3,6 +3,7 @@
   // achadas em Todas as tabelas) e a linha de baixo com as paginas e "So as marcadas". Tudo estado e acao do App
   import Choice from './Choice.svelte';
   import Grid from './Grid.svelte';
+  import OnlyMarked from './OnlyMarked.svelte';
   import RowLimit from './RowLimit.svelte';
   import { filterLabel } from './grid.js';
   import { SCOPES } from './menus.js';
@@ -120,7 +121,7 @@
         <p class="table-info">
           <span class="info-text">{info}</span>
           {#if markedRows.length}
-            <label class="only-marked"><input type="checkbox" checked={showOnly} onchange={(e) => (onlyMarked = e.currentTarget.checked)} />{t('marks.only')}</label>
+            <OnlyMarked {t} checked={showOnly} pick={(on) => (onlyMarked = on)} />
           {/if}
           <!-- paginas do tamanho de Linhas, botoes da altura desta linha; desabilitadas na ponta -->
           <span class="pages">
@@ -142,30 +143,9 @@
     margin-top: calc(var(--tight) - 8px);
   }
 
-  .info-text {
-    flex: 1;
-    min-width: 0;
-    overflow-wrap: anywhere; /* nome sem espaco quebra em qualquer letra, como no Python (09/12) */
-  }
-
   .pages button {
     height: calc(20px + var(--tight));
     padding: 0 10px;
-  }
-
-  /* caixa discreta: no tamanho e na cor da contagem */
-  .only-marked {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 6px;
-    color: inherit;
-    font-size: inherit;
-    font-weight: 400;
-  }
-
-  .only-marked input {
-    margin: 0;
   }
 
   .table-bar .columns-button {

@@ -462,40 +462,88 @@ impl Probe {
         }
     }
 
-    // NIVEL BASICO: Tipo (do DuckDB) de cada comando de `sql`, sem rodar nenhum. Err = o texto do DuckDB (erro de
-    // sintaxe, tabela que nao existe), o mesmo que rodar o comando daria
+    // NIVEL BASICO: Tipo (do DuckDB) de cada comando de `sql`
     fn statement_types(&self, sql: &str) -> Result<Vec<ffi::duckdb_statement_type>, String> {
-        let text = std::ffi::CString::new(sql).map_err(|e| e.to_string())?;
-        let message = |text: *const std::os::raw::c_char| {
-            if text.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(text) }.to_string_lossy().into_owned() }
+        self.prepared(sql, |statement| unsafe { ffi::duckdb_prepared_statement_type(statement) })
+    }
+
+    // NIVEL BASICO: Os nomes das colunas do resultado de `sql`, como ele os escreve (repetidos inclusive)
+    fn column_names(&self, sql: &str) -> Result<Vec<String>, String> {
+        let names = self.prepared(sql, |statement| unsafe {
+            (0..ffi::duckdb_prepared_statement_column_count(statement))
+                .map(|i| {
+                    let name = ffi::duckdb_prepared_statement_column_name(statement, i);
+                    let text = c_text(name);
+                    ffi::duckdb_free(name.cast_mut().cast());
+                    text
+                })
+                .collect()
+        })?;
+        Ok(names.into_iter().next_back().unwrap_or_default())
+    }
+
+    // NIVEL BASICO: O texto do ultimo comando de `sql` (o que a grade mostra), sem o ";" e os comentarios depois dele, para
+    // caber numa subconsulta. O DuckDB diz qual ";" acaba um comando: o texto cortado no meio de um deles nao tem comando
+    fn last_statement<'a>(&self, sql: &'a str) -> &'a str {
+        let count = |text: &str| {
+            let Ok(text) = std::ffi::CString::new(text) else { return 0 };
+            let mut extracted: ffi::duckdb_extracted_statements = std::ptr::null_mut();
+            unsafe {
+                let count = ffi::duckdb_extract_statements(self.con, text.as_ptr(), &mut extracted);
+                ffi::duckdb_destroy_extracted(&mut extracted);
+                count
+            }
         };
+        let (all, mut start, mut end) = (count(sql), 0, sql.len());
+        for (at, _) in sql.rmatch_indices(';') {
+            match (count(&sql[..at]), count(&sql[at + 1..end])) {
+                (before, 0) if before == all => end = at,
+                (before, 1) if before + 1 == all => {
+                    start = at + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        &sql[start..end]
+    }
+
+    // NIVEL BASICO: O que `read` tira de cada comando de `sql`, preparado e nunca rodado. Err = o texto do DuckDB (erro de
+    // sintaxe, tabela que nao existe), o mesmo que rodar o comando daria
+    fn prepared<T>(&self, sql: &str, read: impl Fn(ffi::duckdb_prepared_statement) -> T) -> Result<Vec<T>, String> {
+        let text = std::ffi::CString::new(sql).map_err(|e| e.to_string())?;
         unsafe {
             let mut extracted: ffi::duckdb_extracted_statements = std::ptr::null_mut();
             let count = ffi::duckdb_extract_statements(self.con, text.as_ptr(), &mut extracted);
-            let mut kinds = Ok(Vec::new());
+            let mut found = Ok(Vec::new());
             if count == 0 {
                 // so comentario ou vazio: sem erro e sem comando (o DuckDB diz isso ao rodar)
-                let error = message(ffi::duckdb_extract_statements_error(extracted));
+                let error = c_text(ffi::duckdb_extract_statements_error(extracted));
                 if !error.is_empty() {
-                    kinds = Err(error);
+                    found = Err(error);
                 }
             }
             for i in 0..count {
                 let mut statement: ffi::duckdb_prepared_statement = std::ptr::null_mut();
                 let prepared = ffi::duckdb_prepare_extracted_statement(self.con, extracted, i, &mut statement);
-                if let Ok(list) = &mut kinds {
+                if let Ok(list) = &mut found {
                     if prepared == ffi::DuckDBSuccess {
-                        list.push(ffi::duckdb_prepared_statement_type(statement));
+                        list.push(read(statement));
                     } else {
-                        kinds = Err(message(ffi::duckdb_prepare_error(statement)));
+                        found = Err(c_text(ffi::duckdb_prepare_error(statement)));
                     }
                 }
                 ffi::duckdb_destroy_prepare(&mut statement);
             }
             ffi::duckdb_destroy_extracted(&mut extracted);
-            kinds
+            found
         }
     }
+}
+
+// texto da API C do DuckDB; ponteiro nulo: vazio
+fn c_text(text: *const std::os::raw::c_char) -> String {
+    if text.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(text) }.to_string_lossy().into_owned() }
 }
 
 // NIVEL BASICO: Motor da sessao: a conexao do DuckDB em memoria e a conexao crua que classifica os comandos
@@ -629,8 +677,8 @@ impl RowCount {
     }
 }
 
-// coluna da identidade da linha nas consultas da aba Dados (sai das linhas antes de irem para a tela)
-const ROW_ID: &str = "mdb2sql id";
+// coluna da identidade da linha nas consultas das grades com marcas (sai das linhas antes de irem para a tela)
+pub(crate) const ROW_ID: &str = "mdb2sql id";
 
 // NIVEL BASICO: Pagina da aba Dados: as linhas da pesquisa (ate o limite) e as linhas marcadas (todas, na ordem da
 // tabela), cada lista com a identidade de cada linha na mesma ordem (`ids`, `marked_ids`)
@@ -643,15 +691,15 @@ pub struct TablePage {
 }
 
 // NIVEL BASICO: Tem rowid do DuckDB? View nao tem; tabela com coluna propria chamada rowid tambem nao serve (o nome
-// passa a ser o da coluna, que pode repetir)
-pub(crate) fn has_rowid(conn: &Connection, table: &str, columns: &[String]) -> bool {
-    !columns.iter().any(|c| c.eq_ignore_ascii_case("rowid")) && conn.prepare(&format!("SELECT rowid FROM {} LIMIT 0", ident(table))).is_ok()
+// passa a ser o da coluna, que pode repetir). from = a tabela no SQL, ja entre aspas
+fn has_rowid(conn: &Connection, from: &str, columns: &[String]) -> bool {
+    !columns.iter().any(|c| c.eq_ignore_ascii_case("rowid")) && conn.prepare(&format!("SELECT rowid FROM {from} LIMIT 0")).is_ok()
 }
 
-// NIVEL BASICO: Identidade de uma linha (linhas marcadas): o rowid do DuckDB, que nao muda enquanto o arquivo esta
-// aberto; sem rowid, todos os valores da linha (linhas identicas contam como uma so)
-fn row_id(conn: &Connection, table: &str, columns: &[String]) -> String {
-    if has_rowid(conn, table, columns) {
+// NIVEL BASICO: Identidade de uma linha (linhas marcadas, na aba Dados e na Pesquisa Avancada): o rowid do DuckDB, que nao
+// muda enquanto o arquivo esta aberto; sem rowid, todos os valores da linha (linhas identicas contam como uma so)
+pub(crate) fn row_id(conn: &Connection, from: &str, columns: &[String]) -> String {
+    if has_rowid(conn, from, columns) {
         "rowid".to_string()
     } else {
         let all: Vec<String> = columns.iter().map(|c| ident(c)).collect();
@@ -659,18 +707,47 @@ fn row_id(conn: &Connection, table: &str, columns: &[String]) -> String {
     }
 }
 
-// " WHERE ..." das linhas com estas identidades (cada uma vai como parametro), na ordem da tabela: ORDER BY rowid, que
-// uma tabela grande lida em paralelo nao garante sem ele; sem rowid (view), a ordem de leitura
-fn marked_condition(id: &str, marked: &[serde_json::Value]) -> (String, Vec<duckdb::types::Value>) {
-    let params = marked
-        .iter()
-        .map(|value| match value.as_i64() {
-            Some(rowid) => duckdb::types::Value::BigInt(rowid),
-            None => duckdb::types::Value::Text(json_text(value)),
-        })
-        .collect();
-    let order = if id == "rowid" { " ORDER BY rowid" } else { "" };
-    (format!(" WHERE {id} IN ({}){order}", vec!["?"; marked.len()].join(", ")), params)
+// a condicao das linhas com estas identidades (ao menos uma), no proprio texto do SQL (uma view nao aceita parametro): o
+// rowid e numero e o resumo dos valores vai como literal
+pub(crate) fn marked_in(id: &str, marked: &[serde_json::Value]) -> String {
+    let ids: Vec<String> = marked.iter().map(|v| v.as_i64().map_or_else(|| literal(&json_text(v)), |rowid| rowid.to_string())).collect();
+    format!("{id} IN ({})", ids.join(", "))
+}
+
+// " WHERE ..." das marcadas na ordem da tabela: ORDER BY rowid, que uma tabela grande lida em paralelo nao garante sem
+// ele; sem rowid (view), a ordem de leitura
+fn marked_condition(id: &str, marked: &[serde_json::Value]) -> String {
+    format!(" WHERE {}{}", marked_in(id, marked), if id == "rowid" { " ORDER BY rowid" } else { "" })
+}
+
+// NIVEL BASICO: Le ate `limit` linhas de uma consulta com a coluna ROW_ID: as linhas sem ela e, na mesma ordem, a
+// identidade de cada uma
+pub(crate) fn keyed_rows(
+    conn: &Connection,
+    query: &str,
+    params: &[duckdb::types::Value],
+    limit: usize,
+) -> Result<(Vec<serde_json::Value>, Vec<serde_json::Value>), String> {
+    // o texto do motor: a interface poe "Erro ao carregar a tabela:" no idioma da tela (TA-D7)
+    let mut stmt = conn.prepare(query).map_err(|e| e.to_string())?;
+    // NIVEL TECNICO: duckdb-rs panics if column metadata is read before the
+    // statement runs, so execute first and take the names from the result
+    let mut rows = stmt.query(duckdb::params_from_iter(params)).map_err(|e| e.to_string())?;
+    let names = rows.as_ref().map(|s| s.column_names()).unwrap_or_default();
+    let mut rows = rows_to_json(&mut rows, &names, limit)?.0;
+    let ids = rows.iter_mut().map(|row| row.as_object_mut().and_then(|r| r.remove(ROW_ID)).unwrap_or_default()).collect();
+    Ok((rows, ids))
+}
+
+// NIVEL BASICO: Nomes de coluna sem repeticao, sem diferenciar maiusculas (as linhas da grade sao por nome, e o arquivo
+// SQLite ou DuckDB recusa o repetido): a, a, A viram a, a_2, A_3
+pub(crate) fn unique_names(names: Vec<String>) -> Vec<String> {
+    let mut used = std::collections::HashSet::new();
+    let unique = |name: String| {
+        let mut candidates = std::iter::once(name.clone()).chain((2..).map(|n| format!("{name}_{n}")));
+        candidates.find(|candidate| used.insert(candidate.to_lowercase())).unwrap_or_default() // a lista nao acaba
+    };
+    names.into_iter().map(unique).collect()
 }
 
 // NIVEL BASICO: Colunas (nome, tipo) de cada tabela do banco corrente, na ordem da tabela (uma consulta so, sem PRAGMA
@@ -979,20 +1056,8 @@ impl DBManager {
         let (filter_sql, params) = where_all(filters, &columns, search)?;
         let names: Vec<String> = columns.into_iter().map(|(name, _)| name).collect();
         self.with_conn(|conn| {
-            let id = row_id(conn, table_name, &names);
+            let id = row_id(conn, &ident(table_name), &names);
             let select = format!("SELECT {id} AS {}, * FROM {}", ident(ROW_ID), ident(table_name));
-            let read = |query: String, params: Vec<duckdb::types::Value>| {
-                // o texto do motor: a interface poe "Erro ao carregar a tabela:" no idioma da tela (TA-D7)
-                let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
-                // NIVEL TECNICO: duckdb-rs panics if column metadata is read before the
-                // statement runs, so execute first and take the names from the result
-                let mut rows = stmt.query(duckdb::params_from_iter(params)).map_err(|e| e.to_string())?;
-                let names = rows.as_ref().map(|s| s.column_names()).unwrap_or_default();
-                let mut rows = rows_to_json(&mut rows, &names, usize::MAX)?.0;
-                let ids: Vec<serde_json::Value> =
-                    rows.iter_mut().map(|row| row.as_object_mut().and_then(|r| r.remove(ROW_ID)).unwrap_or_default()).collect();
-                Ok::<_, String>((rows, ids))
-            };
             // a ordem da tabela em toda pagina (ORDER BY rowid; sem rowid, a ordem de leitura); com a ordem do cabecalho,
             // a tabela inteira por aquela coluna, NULL no fim e os empates na ordem da tabela (paginas sem repetir linha)
             let tie = if id == "rowid" { ", rowid" } else { "" };
@@ -1002,12 +1067,12 @@ impl DBManager {
                 None if id == "rowid" => " ORDER BY rowid".to_string(),
                 None => String::new(),
             };
-            let (rows, ids) = read(format!("{select}{filter_sql}{order} LIMIT {limit} OFFSET {offset}"), params)?;
+            let page = format!("{select}{filter_sql}{order} LIMIT {limit} OFFSET {offset}");
+            let (rows, ids) = keyed_rows(conn, &page, &params, usize::MAX)?;
             let (marked, marked_ids) = if marked.is_empty() {
                 (Vec::new(), Vec::new())
             } else {
-                let (cond, params) = marked_condition(&id, marked);
-                read(format!("{select}{cond}"), params)?
+                keyed_rows(conn, &format!("{select}{}", marked_condition(&id, marked)), &[], usize::MAX)?
             };
             Ok(TablePage { rows, ids, marked, marked_ids })
         })
@@ -1029,6 +1094,21 @@ impl DBManager {
         })
     }
 
+    // NIVEL BASICO: O resultado do SQL (ja conferido: check_read_only) como consulta de uma tabela nova, com os nomes de
+    // coluna da grade
+    // NIVEL TECNICO: inside the parentheses only a query parses, so nothing here can write (EXPLAIN and PRAGMA give the
+    // parser error); the line break ends a last "--" comment
+    pub fn sql_select(&self, sql: &str) -> Result<String, String> {
+        self.with_open(|open| {
+            let last = open.engine.probe.last_statement(sql);
+            let names = open.engine.probe.column_names(last)?;
+            let unique = unique_names(names.clone());
+            // sem repetida, os nomes do proprio SQL
+            let list = if unique == names { String::new() } else { format!("({})", unique.iter().map(|name| ident(name)).collect::<Vec<_>>().join(", ")) };
+            Ok(format!("SELECT * FROM ({last}\n) AS mdb2sql_q{list}"))
+        })
+    }
+
     // NIVEL BASICO: SQL da aba SQL: so comandos de leitura, ate `limit` linhas
     pub fn run_sql(&self, sql: &str, limit: usize) -> Result<SqlResult, String> {
         self.check_read_only(sql)?;
@@ -1038,7 +1118,7 @@ impl DBManager {
                 let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
                 let (names, columns) = match rows.as_ref() {
                     Some(s) => {
-                        let names = s.column_names();
+                        let names = unique_names(s.column_names());
                         let columns = (0..names.len())
                             .map(|i| ColumnSchema {
                                 name: names[i].clone(),
@@ -1102,9 +1182,7 @@ impl DBManager {
         if marked.is_empty() {
             return Err("No marked rows".to_string());
         }
-        self.with_conn(|conn| {
-            Ok(marked_condition(&row_id(conn, table_name, &names), marked))
-        })
+        self.with_conn(|conn| Ok((marked_condition(&row_id(conn, &ident(table_name), &names), marked), Vec::new())))
     }
 
     // NIVEL BASICO: Retorna numero de linhas da tabela que passam pelos filtros e pela pesquisa (sem nada: todas)

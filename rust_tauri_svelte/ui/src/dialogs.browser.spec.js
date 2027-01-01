@@ -10,7 +10,12 @@ import { widestText } from './grid.js';
 import './app.css'; // o estilo comum, como no main.js (sem ele os botoes tinham a fonte e a altura do navegador)
 
 const backend = {};
-vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd, args) => backend[cmd]?.(args) ?? null }));
+const invoke = async (cmd, args) => {
+  const answer = (await backend[cmd]?.(args)) ?? null;
+  if (cmd === 'terms_rows') answer.ids ??= answer.rows.map((_, i) => i + 1); // a identidade das linhas, quando o teste nao a diz
+  return answer;
+};
+vi.mock('@tauri-apps/api/core', () => ({ invoke: (cmd, args) => invoke(cmd, args) }));
 // os eventos do backend guardados para o teste chama-los (o andamento da pesquisa, dono 17/12)
 vi.mock('@tauri-apps/api/event', () => ({ listen: async (name, cb) => (((globalThis.__events ??= {})[name] = cb), () => {}) }));
 vi.mock('@tauri-apps/api/webview', () => ({ getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }) }));

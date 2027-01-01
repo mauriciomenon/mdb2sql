@@ -7,12 +7,14 @@
 // NIVEL TECNICO: runs in the engine, on a connection of its own (a clone of the session one). The terms and the mode
 // of each step go to temporary tables once; each table of the scope gets one query that counts its hits, with no
 // table of its own (onda 4: one CREATE + COUNT + DROP per table before). The grid, the copy and the report run the
-// same query of one table for its rows. Temporary tables belong to the connection: the open file never changes.
+// same query of one table for its rows (all of them or only the marked ones). Temporary tables belong to the connection:
+// the open file never changes.
 
-use super::db_manager::{ColumnSchema, SqlResult, all_columns, ident, is_number, rows_to_json};
+use super::db_manager::{ColumnSchema, ROW_ID, all_columns, ident, is_number, keyed_rows, marked_in, row_id};
 use duckdb::Connection;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 
 const TERMS: &str = "\"mdb2sql terms\""; // (step, ord, term): os termos de cada etapa na ordem colada (add_step)
 const KEYS: &str = "\"mdb2sql keys\""; // (step, ord, key): chaves do valor inteiro de cada termo (texto e numero)
@@ -71,12 +73,23 @@ pub struct Ignore {
     pub dash: bool,
 }
 
-// NIVEL BASICO: Uma etapa anterior da pesquisa: as linhas da caixa, as Preferencias e o modo dela
-#[derive(Debug, Deserialize)]
+// NIVEL BASICO: Uma etapa da pesquisa: as linhas da caixa, as Preferencias e o modo dela
+#[derive(Clone, Debug, Deserialize)]
 pub struct SearchStep {
     pub terms: Vec<String>,
     pub ignore: Ignore,
     pub whole: bool,
+}
+
+// NIVEL BASICO: As linhas marcadas de cada tabela (as identidades que a tela guarda, como na aba Dados: db_manager::row_id)
+pub type Marks = HashMap<String, Vec<Value>>;
+
+// NIVEL BASICO: As linhas achadas de uma tabela e a identidade de cada uma, na mesma ordem
+#[derive(Debug, Serialize)]
+pub struct TermRows {
+    pub columns: Vec<ColumnSchema>,
+    pub rows: Vec<Value>,
+    pub ids: Vec<Value>,
 }
 
 // NIVEL BASICO: Os termos das linhas, como o Go (CleanTerms) e o Zig (parse): sem espacos nas pontas, sem as linhas
@@ -113,16 +126,17 @@ fn modes(conn: &Connection) -> Result<(String, Vec<Mode>), String> {
 
 // NIVEL BASICO: WITH das linhas de `table` achadas pela pesquisa da conexao: base (as linhas com a identidade RID) e, de
 // cada etapa, cell e hit (ord, rid), cada termo x linha achada uma vez. A etapa so le as linhas que a anterior achou; a
-// ultima e `hit`, as de antes hit0, hit1...
+// ultima e `hit`, as de antes hit0, hit1... Vem com a identidade de uma linha de base para as marcas (a da aba Dados)
 // NIVEL TECNICO: whole value unnests the cells of each row and hash-joins them with the terms (the time does not grow
 // with the number of terms); contains joins the row text (cells joined by a line break, which a term never has) with
 // every term
-fn hit_cte(conn: &Connection, (catalog, steps): &(String, Vec<Mode>), table: &str, cols: &[(String, String)]) -> String {
+fn hit_cte(conn: &Connection, (catalog, steps): &(String, Vec<Mode>), table: &str, cols: &[(String, String)]) -> (String, String) {
     let source = format!("{catalog}.{}", ident(table));
+    let names: Vec<String> = cols.iter().map(|(name, _)| name.clone()).collect();
+    let id = row_id(conn, &source, &names);
     // identidade da linha so dentro deste comando: o rowid; sem ele (view, ou coluna propria chamada rowid), a ordem de
     // leitura, guardada (MATERIALIZED) para as duas leituras verem a mesma
-    let rowid = !cols.iter().any(|(c, _)| c.eq_ignore_ascii_case("rowid")) && conn.prepare(&format!("SELECT rowid FROM {source} LIMIT 0")).is_ok();
-    let (rid, kept) = if rowid { ("rowid", "") } else { ("row_number() OVER ()", "MATERIALIZED ") };
+    let (rid, kept, id) = if id == "rowid" { ("rowid", "", RID.to_string()) } else { ("row_number() OVER ()", "MATERIALIZED ", id) };
     let mut cte = format!("WITH base AS {kept}(SELECT {rid} AS {RID}, * FROM {source})");
     for (i, mode) in steps.iter().enumerate() {
         let (cell, on) = step_match(mode, cols);
@@ -134,7 +148,7 @@ fn hit_cte(conn: &Connection, (catalog, steps): &(String, Vec<Mode>), table: &st
              {hit} AS (SELECT {once}k.ord, c.rid FROM cell{i} c JOIN (SELECT * FROM {list} WHERE step = {i}) k ON {on})"
         );
     }
-    cte
+    (cte, id)
 }
 
 // o que uma etapa le de cada linha (cell) e quando um termo k a acha
@@ -224,7 +238,7 @@ pub fn search(
         let sql = format!(
             "{} SELECT ord, count(*) FILTER (WHERE n = 1) FROM (SELECT ord, row_number() OVER (PARTITION BY rid ORDER BY ord) AS n \
              FROM hit) GROUP BY 1{earlier} ORDER BY 1",
-            hit_cte(conn, &steps, table, cols)
+            hit_cte(conn, &steps, table, cols).0
         );
         let found: Vec<(i64, i64)> = conn
             .prepare(&sql)
@@ -236,40 +250,64 @@ pub fn search(
 }
 
 // colunas da tabela achada e o SELECT das linhas dela: so as colunas da tabela, com os titulos e os tipos dela; cada
-// linha uma vez, na ordem do primeiro termo que a achou e depois na da tabela (secao 19 d)
-fn hit_select(conn: &Connection, table: &str) -> Result<(Vec<ColumnSchema>, String), String> {
+// linha uma vez, na ordem do primeiro termo que a achou e depois na da tabela (secao 19 d). marked: so as linhas com estas
+// identidades (nenhuma: todas as achadas); keyed: com a identidade de cada linha na coluna ROW_ID
+fn hit_select(conn: &Connection, table: &str, marked: &[Value], keyed: bool) -> Result<(Vec<ColumnSchema>, String), String> {
     let steps = modes(conn)?;
     let cols = all_columns(conn)?.remove(table).ok_or_else(|| format!("Table not found: {table}"))?;
+    let (cte, id) = hit_cte(conn, &steps, table, &cols);
+    let key = if keyed { format!("{id} AS {}, ", ident(ROW_ID)) } else { String::new() };
+    let only = if marked.is_empty() { String::new() } else { format!(" WHERE {}", marked_in(&id, marked)) };
+    // nomes proprios nas colunas dos acertos: a identidade de uma view cita as colunas da tabela, que podem ser rid ou ord
     let select = format!(
-        "{} SELECT base.* EXCLUDE ({RID}) FROM (SELECT rid, min(ord) AS ord FROM hit GROUP BY rid) h JOIN base ON base.{RID} = h.rid \
-         ORDER BY h.ord, h.rid",
-        hit_cte(conn, &steps, table, &cols)
+        "{cte} SELECT {key}base.* EXCLUDE ({RID}) FROM (SELECT rid AS \"mdb2sql hit\", min(ord) AS \"mdb2sql ord\" FROM hit GROUP BY rid) \
+         JOIN base ON base.{RID} = \"mdb2sql hit\"{only} ORDER BY \"mdb2sql ord\", \"mdb2sql hit\""
     );
     Ok((cols.into_iter().map(|(name, col_type)| ColumnSchema { name, col_type, null: "YES".to_string() }).collect(), select))
 }
 
-// NIVEL BASICO: Linhas achadas de uma tabela (grade da Pesquisa Avancada e Copiar as linhas encontradas): ate `limit`
-pub fn rows(conn: &Connection, table: &str, limit: usize) -> Result<SqlResult, String> {
-    let (columns, select) = hit_select(conn, table)?;
-    let mut stmt = conn.prepare(&select).map_err(|e| e.to_string())?;
-    let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
-    let names = rows.as_ref().map(|s| s.column_names()).unwrap_or_default();
-    let (rows, truncated) = rows_to_json(&mut rows, &names, limit)?;
-    Ok(SqlResult { columns, rows, truncated })
+// NIVEL BASICO: Linhas achadas de uma tabela (grade da Pesquisa Avancada e Copiar as linhas encontradas): ate `limit`;
+// com marcas em `marked`, so as marcadas
+pub fn rows(conn: &Connection, table: &str, limit: usize, marked: &[Value]) -> Result<TermRows, String> {
+    let (columns, select) = hit_select(conn, table, marked, true)?;
+    let (rows, ids) = keyed_rows(conn, &select, &[], limit)?;
+    Ok(TermRows { columns, rows, ids })
+}
+
+// NIVEL BASICO: As marcas que continuam depois de No resultado, Voltar, editar ou tirar uma etapa: as das linhas que ainda
+// estao no resultado; a tabela que ficou sem nenhuma sai
+pub fn kept_marks(conn: &Connection, tables: &[String], marks: &Marks) -> Result<Marks, String> {
+    let mut kept = Marks::new();
+    for table in tables {
+        let Some(ids) = marks.get(table).filter(|ids| !ids.is_empty()) else { continue };
+        let found = rows(conn, table, usize::MAX, ids)?.ids;
+        let left: Vec<Value> = ids.iter().filter(|id| found.contains(id)).cloned().collect();
+        if !left.is_empty() {
+            kept.insert(table.clone(), left);
+        }
+    }
+    Ok(kept)
+}
+
+// NIVEL BASICO: As tabelas do relatorio: todas as com acerto ou, com marcas em `marks`, so as que tem linha marcada
+pub fn report_tables(tables: &[String], marks: &Marks) -> Vec<String> {
+    tables.iter().filter(|table| marks.is_empty() || marks.contains_key(*table)).cloned().collect()
 }
 
 // NIVEL BASICO: Prepara o relatorio da ultima pesquisa: uma view temporaria por tabela com acerto, com o nome da tabela
-// (aba do Excel, tabela do SQLite/DuckDB ou arquivo CSV), com as linhas achadas e so as colunas originais. Sem aba de
-// resumo (secao 19 d). Devolve os nomes, na ordem das abas
+// (aba do Excel, tabela do SQLite/DuckDB ou arquivo CSV), com as linhas achadas (com marcas em `marks`, so as marcadas) e
+// so as colunas originais. Sem aba de resumo (secao 19 d). Devolve os nomes, na ordem das abas
 // NIVEL TECNICO: temporary views come first in name lookup, so the writers of export.rs read them by plain name (the
 // views read the tables by the catalog name)
-pub fn report(conn: &Connection, tables: &[String]) -> Result<Vec<String>, String> {
+pub fn report(conn: &Connection, tables: &[String], marks: &Marks) -> Result<Vec<String>, String> {
+    let names = report_tables(tables, marks);
     let mut sql = String::new();
-    for table in tables {
-        sql += &format!("CREATE OR REPLACE TEMP VIEW {} AS {};", ident(table), hit_select(conn, table)?.1);
+    for table in &names {
+        let marked = marks.get(table).map_or(&[][..], Vec::as_slice);
+        sql += &format!("CREATE OR REPLACE TEMP VIEW {} AS {};", ident(table), hit_select(conn, table, marked, false)?.1);
     }
     conn.execute_batch(&sql).map_err(|e| e.to_string())?;
-    Ok(tables.to_vec())
+    Ok(names)
 }
 
 // dono 16/12 ~14h58 (a caixa vazia no espacamento padrao): os 4 exemplos da caixa vazia e do "Como a pesquisa compara"

@@ -111,6 +111,9 @@ the export read the tables still missing first.
   the search or filter; under the grid ", N marked" and the **Only marked** box. They hold per table while the file is
   open (closing, opening another and F5 clear them). A row is told apart by DuckDB's `rowid` (tables of the .duckdb and
   those copied from SQLite and Access); in a view, by all its values (identical rows mark together).
+  The **Advanced Search** grid has the same boxes, with marks of its own for each table found: the rows stay in their
+  place, **Only marked** reads the marked ones again from the database (also those beyond **Rows**), **New search**
+  clears them, and **In results** (search only in the rows found) and **Back** keep those of the rows still found.
 - **Advanced Search** tab: one line above the box: **Exact | Contains** (the mode of this search, the same as in **Preferences...**) and, at the right, "One term per line; Ctrl+Enter new line" and a
   **?** in a circle that opens "How the search compares" (the rules and the examples); the empty box shows the two modes
   side by side, the chosen one on the left, each with its rule and 3 example terms (the third only when it fits whole in the box), with two cells each one finds and
@@ -127,7 +130,8 @@ the export read the tables still missing first.
   in the order of the pasted list). Then: **Preferences...** at the left and, at the right, **Export...** (the report,
   the same as Export > Advanced Search report: Excel, CSV (folder), SQLite or DuckDB with one sheet, table or file per
   table with hits, the same columns and types as the table), **Copy Data** (every row found in the chosen table, with
-  the header) and **Save** (the report in Excel). Last, the terms not found, with **Copy** under the box, at the right.
+  the header) and **Save** (the report in Excel); with marked rows each of them asks **All found** or **Only the N
+  marked**. Last, the terms not found, with **Copy** under the box, at the right.
   **Preferences...** applies to the next searches while the app is open: **Term matching** (Exact / Contains;
   the tip of each option says what it compares), **Search in** (Current table / All tables) and **Input lines**
   (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is skipped, "ITEM-1" stays; unchecked, a blank line is
@@ -162,9 +166,11 @@ as...** (`Ctrl+Shift+S`), **Export** (submenu, below; the same list as the **Exp
 and **Exit** (`Ctrl+Q`). The other menus: **Edit** (copy, Log, search, filters, mark), **View** (the tabs,
 Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, Templates..., Search terms, Log),
 **Settings** and **Help**: every button of the screen has its item.
-  - Export (a fixed list; what does not apply is disabled): **Current table**, **Marked rows**, **Current table
-    schema**, **Database schema** (CSV or Excel), **All tables to CSV (one file per table)** (a folder; one question
-    only if some file already exists), **SQL result**, **All-tables search result (Excel)** and **Advanced Search report**.
+  - Export (a fixed list; what does not apply is disabled): **Current table**, **Marked rows** and **SQL result** (CSV,
+    Excel, SQLite or DuckDB, the last two with one table: the name of the table, or `query`), **Current table schema**,
+    **Database schema** (CSV or Excel), **All tables to CSV (one file per table)** (a folder; one question only if some
+    file already exists), **All-tables search result (Excel)**, **Advanced Search report** and **Whole database** (Excel,
+    SQLite or DuckDB: a copy; it does not count as Save, so a converted Access is still unsaved).
   - Save as SQLite / DuckDB: every table, with the types. In SQLite dates go as ISO text and the type stays declared in
     the column (the file reopens with the same types). A decimal column keeps its declared type (Access Currency is
     `DECIMAL(19,4)`) and its values go as numbers, so in sqlite3 `WHERE price > 20`, `ORDER BY` and `SUM` compare as
@@ -173,10 +179,12 @@ Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, 
     the largest value** (the default: 9223372036854775807 or -9223372036854775808 in place of each value that does not
     fit), **Save as text** (the whole column as exact text) or **Cancel**.
   - Save as Excel (.xlsx): one sheet per table (name without `[ ] : * ? / \`, up to 31 characters, repeats get `~2`);
-    a table with more than 1,048,575 rows continues in `<name> (2)`...
-  - **Current table to CSV / Excel** (the whole table; with a search or a filter in the Data tab the app asks **Whole
-    table** or **Only the N rows found**) and **SQL result to CSV / Excel** (runs the last SQL again; suggested file
-    `query.csv` / `query.xlsx`).
+    a table with more than 1,048,575 rows continues in `<name> (2)`... A text longer than 32,767 characters, the limit
+    of an Excel cell, is cut, and the last message (a warning) says how many were.
+  - **Current table** (the whole table; with a search or a filter in the Data tab the app asks **Whole table** or **Only
+    the N rows found**) and **SQL result** (runs the last SQL again; suggested file `query.csv`, `query.xlsx`...; in
+    SQLite and DuckDB a repeated column name gets `_2`, `_3`..., and the result of EXPLAIN or PRAGMA only goes to CSV or
+    Excel).
   - CSV: UTF-8 with BOM, comma, quotes when needed, empty NULL, dates `YYYY-MM-DD HH:MM:SS`.
   - The save dialog opens in the folder of the open database and does not suggest the file itself; writing over the
     open database is refused. The export runs in the background with a progress bar and **Cancel**; the file is written

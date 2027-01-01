@@ -29,7 +29,7 @@ export function rowsToTsv(columnNames, rows) {
   return [columnNames.map(tsvField).join('\t'), ...rows.map((row) => rowToTsv(columnNames, row))].join('\r\n');
 }
 
-// NIVEL BASICO: Linhas marcadas (aba Dados). Cada linha leva a identidade que o backend deu (rowid do DuckDB ou, sem
+// NIVEL BASICO: Linhas marcadas (aba Dados e Pesquisa Avancada). Cada linha leva a identidade que o backend deu (rowid do DuckDB ou, sem
 // ele, o resumo de todos os valores) numa chave que nao e coluna; as marcas de uma tabela sao um Set de identidades
 export const ROW_ID = Symbol('row id');
 
@@ -54,6 +54,14 @@ export function toggleMarked(marked, row) {
   if (marked.some((other) => other[ROW_ID] === id)) return marked.filter((other) => other[ROW_ID] !== id);
   const next = [...marked, row];
   return typeof id === 'number' ? next.sort((a, b) => a[ROW_ID] - b[ROW_ID]) : next;
+}
+
+// as marcas de cada tabela (Map tabela -> lista): Map novo com a lista desta tabela; a lista vazia tira a tabela
+export function withMarks(marks, table, list) {
+  const next = new Map(marks);
+  if (list.length) next.set(table, list);
+  else next.delete(table);
+  return next;
 }
 
 // NIVEL BASICO: Pesquisa de termos. Termos = cada linha do texto colado, sem espacos nas pontas (a linha inteira e um

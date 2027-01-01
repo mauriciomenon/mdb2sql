@@ -3,7 +3,7 @@
 // e o de antes, com "s." no que e do estado
 import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
-import { kept, pageRows, ROW_ID, rowsArea, toggleMarked, toggleShown, withFilter, withIds } from './grid.js';
+import { kept, pageRows, ROW_ID, rowsArea, toggleMarked, toggleShown, withFilter, withIds, withMarks } from './grid.js';
 import { DEFAULT_ROWS, FIT_ROWS } from './menus.js';
 import { termsShare } from './state.svelte.js';
 
@@ -132,10 +132,7 @@ export function attachData(s) {
 
   // linhas marcadas de uma tabela (lista vazia tira a tabela do Map e desliga "So as marcadas")
   function setMarks(table, list) {
-    const next = new Map(s.marks);
-    if (list.length) next.set(table, list);
-    else next.delete(table);
-    s.marks = next;
+    s.marks = withMarks(s.marks, table, list);
     if (!list.length && table === s.selectedTable) s.onlyMarked = false;
   }
 
@@ -311,7 +308,7 @@ export function attachData(s) {
   // menu da celula da aba Dados, depois de copiar: marcar a linha, exportar as marcadas, desmarcar todas
   let dataExtra = $derived([
     { label: s.t('edit.mark'), run: s.toggleMark },
-    { label: s.t('marks.export'), off: !s.canExport('marked'), items: s.exportItems('marked', ['csv', 'xlsx']) },
+    { label: s.t('marks.export'), off: !s.canExport('marked'), items: s.exportItems('marked', ['csv', 'xlsx', 'sqlite', 'duckdb']) },
     { label: s.t('edit.unmarkAll'), off: !s.markedRows.length, run: s.unmarkAll },
   ]);
 

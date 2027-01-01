@@ -3,7 +3,7 @@
 // do estado
 import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
-import { pageRows, resolveContext, rowsArea, rowsToTsv, sqlTemplate, termsOutcome, uniqueTerms, withTemplate } from './grid.js';
+import { pageRows, resolveContext, ROW_ID, rowsArea, rowsToTsv, sqlTemplate, termsOutcome, uniqueTerms, withIds, withMarks, withTemplate } from './grid.js';
 import { DEFAULT_ROWS, FIT_ROWS } from './menus.js';
 
 export function attachSearch(s) {
@@ -12,9 +12,14 @@ export function attachSearch(s) {
   let termsRows = DEFAULT_ROWS; // as linhas pedidas na ultima carga da grade (Ajustar a janela: fora da tela ficam)
   // a grade da tabela pedida: outro Linhas fica com ela; outra tabela, ate A de novo antes de B chegar, ganha outra (Zig)
   let termsGridKey = {};
-  // menu da celula da aba Termos, depois de copiar: todas as linhas achadas da tabela e o relatorio
+  // menu da celula da aba Termos, depois de copiar: todas as linhas achadas da tabela; marcar a linha, desmarcar todas; o
+  // relatorio
   let termsExtra = $derived([
     { label: s.t('terms.copyHits'), run: s.copyTermHits },
+    '-',
+    { label: s.t('edit.mark'), run: s.toggleTermsMark },
+    { label: s.t('edit.unmarkAll'), off: !s.termsMarked.length, run: s.unmarkTerms },
+    '-',
     { label: s.t('export.terms'), off: !s.canExport('terms'), items: s.exportItems('terms', ['xlsx', 'csv', 'sqlite', 'duckdb']) },
   ]);
 
@@ -71,7 +76,31 @@ export function attachSearch(s) {
     s.termsWork = null;
     if (s.termsSteps.length && !s.termsText) s.termsText = s.termsSteps[0].text;
     Object.assign(s, { termsSteps: [], termsOnly: null, termsTarget: 'new' });
+    dropMarks();
     dropResult();
+  }
+
+  // NIVEL BASICO: Linhas marcadas da pesquisa (1.5.11, como o Python): de cada tabela, separadas das da aba Dados. Nova
+  // pesquisa, Limpar, F5 e outro arquivo as apagam; No resultado, Voltar, editar e tirar guardam as que continuam (runSteps)
+  const dropMarks = () => Object.assign(s, { termsMarks: new Map(), termsOnlyMarked: false });
+
+  // a linha desmarcada fica na grade ate a proxima consulta; sem nenhuma, "So as marcadas" desliga e a tabela volta inteira
+  function setTermsMarks(ids) {
+    const { table } = s.termsPage;
+    s.termsMarks = withMarks(s.termsMarks, table, ids);
+    if (s.termsOnlyMarked && !ids.length && table === s.termsTable) s.setTermsOnlyMarked(false);
+  }
+
+  // a caixa da linha, Espaco e o menu da celula
+  function toggleTermsMark({ [ROW_ID]: id }) {
+    const marked = s.termsMarked;
+    setTermsMarks(marked.includes(id) ? marked.filter((other) => other !== id) : [...marked, id]);
+  }
+  const unmarkTerms = () => setTermsMarks([]);
+
+  function setTermsOnlyMarked(on) {
+    s.termsOnlyMarked = on;
+    s.openTermsTable(s.termsTable);
   }
 
   // Limpar (barra de saida da Pesquisa Avancada, secao 21): apaga os termos, as etapas e o resultado
@@ -99,6 +128,7 @@ export function attachSearch(s) {
     if (!s.canRunTerms) return;
     const step = { text: s.termsText, terms: s.termList.terms, ignore: s.ignore, match: s.match };
     if (s.termsTarget === 'results') return runSteps([...s.termsSteps, step], s.termsOnly, true);
+    dropMarks();
     return runSteps([step], s.termsScope === 'table' ? s.selectedTable : null);
   }
 
@@ -120,10 +150,12 @@ export function attachSearch(s) {
     try {
       const asked = steps.map(({ terms, ignore, match }) => ({ terms, ignore, whole: match === 'whole' }));
       const before = asked.length > 1 ? asked.slice(0, -1) : undefined;
-      const hits = await invoke('search_terms', { before, ...asked.at(-1), table });
+      const marks = s.termsMarks.size ? Object.fromEntries(s.termsMarks) : undefined;
+      const hits = await invoke('search_terms', { before, ...asked.at(-1), table, marks });
+      const kept = marks ? await invoke('terms_marks') : {}; // as das linhas que continuam no resultado
       if (run !== termsSearch) return;
       dropResult();
-      Object.assign(s, { termsSteps: steps, termsOnly: table });
+      Object.assign(s, { termsSteps: steps, termsOnly: table, termsMarks: new Map(Object.entries(kept)) });
       if (typed) s.termsText = '';
       const terms = steps.flatMap((step) => step.terms);
       // modes: o resumo diz o modo de cada etapa desta pesquisa, nao o marcado depois (dono 16/12, pedido 98 b)
@@ -134,7 +166,11 @@ export function attachSearch(s) {
       if (s.termsResult.tables.length) await s.openTermsTable(s.termsResult.tables[0].table);
     } catch (err) {
       // o Cancelar da janela de progresso: aviso "Pesquisa cancelada", nao erro (decisao 9)
-      if (run === termsSearch) String(err) === '[[err.searchCancelled]]' ? s.showWarning('err.searchCancelled') : s.showError(err, 'status.error');
+      if (run === termsSearch) {
+        String(err) === '[[err.searchCancelled]]' ? s.showWarning('err.searchCancelled') : s.showError(err, 'status.error');
+        // o resultado de antes fica, e a Nova pesquisa ja apagou as marcas: a grade so das marcadas volta inteira
+        if (s.termsPage?.only && !s.termsOnlyMarked) s.openTermsTable(s.termsTable);
+      }
     } finally {
       if (run === termsSearch) s.termsWork = null;
       if (s.progress?.terms) {
@@ -194,22 +230,25 @@ export function attachSearch(s) {
   // pesquisa so na tabela escolhida: o resumo diz "(só em {tabela})", para nunca parecer que o termo nao existe no banco
   const termsKey = (r) => (r.only ? 'terms.summaryIn' : 'terms.summary');
 
-  // linhas achadas da tabela escolhida: a coluna Termo e as colunas da tabela, ate o limite de linhas
+  // linhas achadas da tabela escolhida, ate o limite de linhas; com "So as marcadas", a consulta traz so elas (a tabela sem
+  // nenhuma a desliga)
   // a grade na tela fica ate as linhas chegarem; a espera so depois de 1 s, como na aba Dados, no Python e no Zig
   async function openTermsTable(table) {
     if (table !== s.termsTable) termsGridKey = {}; // revisao 15/12 (A35)
     s.termsTable = table;
+    const marked = s.termsOnlyMarked ? s.termsMarks.get(table) : undefined;
+    s.termsOnlyMarked = !!marked;
     const key = termsGridKey;
     const [run, req] = [s.termsRun, ++termsReq];
     if (s.termsWaiting) s.termsWaiting = table;
     const wait = setTimeout(() => req === termsReq && run === s.termsRun && (s.termsWaiting = table), 1000);
     const before = termsRows; // as linhas da grade na tela: a carga que falha volta a elas (PR 35)
     try {
-      const page = await invoke('terms_rows', { table, limit: (termsRows = pageRows(s.limit, rowsArea('terms'), termsRows)) });
+      const page = await invoke('terms_rows', { table, limit: (termsRows = pageRows(s.limit, rowsArea('terms'), termsRows)), marked });
       // key: a mesma pesquisa e tabela de novo (outro Linhas) e a mesma grade: ficam as ocultas e as larguras (auditoria 15/12)
       // so a ultima carga vale: com Linhas trocado duas vezes, a resposta antiga chegando depois nao volta a grade
       // (revisao 15/12; Python, Go e Zig ja descartavam)
-      if (req === termsReq && run === s.termsRun && table === s.termsTable) s.termsPage = { ...page, table, run, key };
+      if (req === termsReq && run === s.termsRun && table === s.termsTable) s.termsPage = { columns: page.columns, rows: withIds(page.rows, page.ids), table, run, key, only: !!marked };
     } catch (err) {
       if (req === termsReq && run === s.termsRun) {
         s.showError(err, 'status.error');
@@ -218,6 +257,7 @@ export function attachSearch(s) {
         // tenta de novo, como a aba Dados e o Zig (revisao 16/12)
         const shownPage = s.termsPage?.run === run ? s.termsPage : null;
         s.termsTable = shownPage?.table ?? '';
+        s.termsOnlyMarked = !!shownPage?.only;
         if (shownPage) termsGridKey = shownPage.key;
       }
     } finally {
@@ -232,11 +272,15 @@ export function attachSearch(s) {
     if (s.termsTable && s.termsPage && pageRows(s.limit, rowsArea('terms'), termsRows) !== termsRows) s.openTermsTable(s.termsTable);
   }
 
-  // NIVEL BASICO: Copiar as linhas encontradas desta tabela: todas (nao so as da tela), com o cabecalho, separadas por TAB
-  // e sem a coluna Termo; colar no Excel da exatamente as linhas achadas
+  // NIVEL BASICO: Copiar as linhas encontradas desta tabela: todas (nao so as da tela) ou, com marcas nela, o que a pergunta
+  // disser, com o cabecalho, separadas por TAB e sem a coluna Termo; colar no Excel da exatamente as linhas achadas
   async function copyTermHits() {
+    const table = s.termsTable;
+    const marks = s.termsMarks.get(table);
+    const part = marks ? await s.askPart('status.copy', 'terms.askCopy', 'terms.allFound', 'terms.markedRows', marks.length) : false;
+    if (part === null) return; // Cancelar ou Esc
     try {
-      const all = await invoke('terms_rows', { table: s.termsTable, limit: 0 });
+      const all = await invoke('terms_rows', { table, limit: 0, marked: part ? marks : undefined });
       const names = all.columns.map((col) => col.name);
       if (await s.copyText(rowsToTsv(names, all.rows))) s.showStatus('terms.copied', { count: s.fmt(all.rows.length) });
     } catch (err) {
@@ -246,9 +290,9 @@ export function attachSearch(s) {
 
   async function copyNotFound() {
     const list = s.termsResult.notFound;
-    if (await s.copyText(list.join('\r\n'))) s.showStatus('terms.copied', { count: s.fmt(list.length) });
+    if (await s.copyText(list.join('\r\n'))) s.showStatus('terms.copiedTerms', { count: s.fmt(list.length) });
   }
 
-  Object.assign(s, { runSql, insertTemplate, dropTerms, clearTerms, termsKeydown, runTerms, setTermsTarget, backTerms, takeStep, termsValues, termsKey, openTermsTable, fitTerms, copyTermHits, copyNotFound });
+  Object.assign(s, { runSql, insertTemplate, dropTerms, clearTerms, termsKeydown, runTerms, setTermsTarget, backTerms, takeStep, termsValues, termsKey, openTermsTable, fitTerms, toggleTermsMark, unmarkTerms, setTermsOnlyMarked, copyTermHits, copyNotFound });
   Object.defineProperty(s, 'termsExtra', { get: () => termsExtra });
 }

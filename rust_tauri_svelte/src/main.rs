@@ -9,13 +9,14 @@
 )]
 
 mod backend;
+mod save_dialog; // da janela: a caixa de salvar com varios tipos
 
 use backend::converted::{self, Converted};
 use backend::db_manager::{self, ColumnSchema, DBManager, Filter, Found, SqlResult, Step, TablePage, lock};
 use backend::display::DisplayWarning;
 use backend::export::{self, Source, Summary};
 use backend::sqlite_io::Wide;
-use backend::terms::{self, TermHit};
+use backend::terms::{self, Marks, SearchStep, TermHit, TermRows};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -23,10 +24,11 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 // NIVEL BASICO: Resultado da ultima pesquisa de termos: a conexao com as tabelas temporarias dos acertos e as tabelas
-// com acerto, na ordem da lista
+// com acerto, na ordem da lista; marks = as marcas de antes que continuam nele (terms_marks)
 struct TermsRun {
     conn: duckdb::Connection,
     tables: Vec<String>,
+    marks: Marks,
 }
 
 // NIVEL BASICO: Estado global: banco aberto, pedido de cancelar a exportacao e o SQLite convertido do Access
@@ -240,7 +242,7 @@ async fn clean_stale(app: AppHandle, beside: Vec<String>) -> Result<usize, Strin
 #[tauri::command]
 async fn save_dialog(window: tauri::WebviewWindow, title: String, path: String, types: Vec<(String, String)>, selected: usize) -> Result<Option<(String, usize)>, String> {
     blocking(window.app_handle().clone(), move |_, _| {
-        let picked = backend::save_dialog::pick(&window, &title, Path::new(&path), &types, selected);
+        let picked = save_dialog::pick(&window, &title, Path::new(&path), &types, selected);
         Ok(picked.map(|(path, index)| (path.to_string_lossy().into_owned(), index)))
     })
     .await
@@ -343,12 +345,12 @@ fn check_target(state: &AppState, target: &Path) -> Result<(), String> {
     Ok(())
 }
 
-// NIVEL BASICO: Pedido de exportacao da interface. scope: "database" (Arquivo > Salvar: sqlite, duckdb ou xlsx), "converted"
-// (Arquivo > Salvar do Access convertido em SQLite: a copia do temporario),
+// NIVEL BASICO: Pedido de exportacao da interface. scope: "database" (Arquivo > Salvar e Exportar > Banco inteiro: sqlite,
+// duckdb ou xlsx), "converted" (Arquivo > Salvar do Access convertido em SQLite: a copia do temporario),
 // "table" (tabela atual; com filtros ou pesquisa, so as linhas que a grade achou), "marked" (linhas marcadas: ids),
 // "schema" (da tabela, ou do banco sem tabela; labels = titulos), "sql" (resultado do SQL), "found" (resultado da
-// busca em todas as tabelas, xlsx), "tables" (todas as tabelas em CSV; path = pasta) e "terms" (relatorio da
-// pesquisa de termos: xlsx, sqlite, duckdb ou csv numa pasta; labels = titulos e nomes das abas)
+// busca em todas as tabelas, xlsx), "tables" (todas as tabelas em CSV; path = pasta) e "terms" (relatorio da pesquisa de
+// termos: xlsx, sqlite, duckdb ou csv numa pasta; marks = so as marcadas). Tabela, marcadas e SQL: csv, xlsx, sqlite, duckdb
 #[derive(Default, Deserialize)]
 pub(crate) struct ExportRequest {
     pub(crate) scope: String,
@@ -364,6 +366,8 @@ pub(crate) struct ExportRequest {
     pub(crate) ids: Vec<serde_json::Value>,
     #[serde(default)]
     pub(crate) labels: Vec<String>,
+    #[serde(default)]
+    pub(crate) marks: Marks,
     // a resposta da pergunta dos inteiros que nao cabem no SQLite ("limit" ou "text"); sem ela a gravacao para e a tela pergunta
     pub(crate) wide: Option<Wide>,
 }
@@ -439,7 +443,7 @@ fn export_work(
             let _exporting = arm_export(state);
             let slot = lock(&state.terms);
             let run = slot.as_ref().ok_or("[[err.searchCancelled]]")?;
-            let names = terms::report(&run.conn, &run.tables)?;
+            let names = terms::report(&run.conn, &run.tables, &request.marks)?;
             return match format {
                 "csv" => export::export_folder(&run.conn, &names, target, progress),
                 _ => export::write_tables(&run.conn, &names, format, request.wide, target, progress),
@@ -455,6 +459,12 @@ fn export_work(
         other => return Err(format!("Unknown export scope: {other}")),
     };
     let (conn, _exporting) = start_export(state, only.as_deref(), progress)?;
+    // SQLite e DuckDB: um arquivo com uma tabela so
+    let one_table = matches!(format, "sqlite" | "duckdb");
+    let write = |source: &Source, progress: export::Progress| match one_table {
+        true => export::export_one_table(&conn, source, format, request.wide, target, progress),
+        false => export::export_source(&conn, source, format, target, progress),
+    };
     match request.scope.as_str() {
         "database" => export::export_database(&conn, format, request.wide, target, progress),
         "table" => {
@@ -465,12 +475,12 @@ fn export_work(
                 let (filter, params) = state.db_manager.rows_where(&table, &request.filters, &request.search)?;
                 Source::Rows(table, filter, params)
             };
-            export::export_source(&conn, &source, format, target, progress)
+            write(&source, progress)
         }
         "marked" => {
             let table = table()?;
             let (filter, params) = state.db_manager.marked_where(&table, &request.ids)?;
-            export::export_source(&conn, &Source::Rows(table, filter, params), format, target, progress)
+            write(&Source::Rows(table, filter, params), progress)
         }
         "schema" => {
             let name = target.file_stem().map_or("schema".into(), |stem| stem.to_string_lossy().into_owned());
@@ -480,9 +490,11 @@ fn export_work(
         "sql" => {
             let sql = request.sql.clone().ok_or("No SQL to export")?;
             state.db_manager.check_read_only(&sql)?;
-            let source = Source::Sql(sql);
+            if one_table {
+                return write(&Source::Query("query".to_string(), state.db_manager.sql_select(&sql)?), progress);
+            }
             // como na aba SQL: o que o resultado rodar e desfeito no fim
-            db_manager::rolled_back(&conn, |conn| export::export_source(conn, &source, format, target, progress))
+            db_manager::rolled_back(&conn, |_| write(&Source::Sql(sql), progress))
         }
         "found" => {
             // as tabelas que a busca acha e, de cada uma, as linhas achadas (a mesma regra da grade)
@@ -506,7 +518,7 @@ fn save_converted(state: &AppState, target: &Path, progress: &mut dyn FnMut(usiz
     // o caminho sai do lock antes de copiar: o X da janela (on_window_event) le o mesmo lock na thread da interface
     let source = lock(&state.converted).as_ref().ok_or("[[err.noConverted]]")?.path().to_path_buf();
     progress(0, 1, "")?; // "Salvando em <arquivo>" ja diz qual; a chamada so confere o Cancelar
-    export::via_partial(target, |partial| std::fs::copy(&source, partial).map(|_| ()).map_err(|e| e.to_string())).map(|_| Summary { count: 1, sheets: None })
+    export::via_partial(target, |partial| std::fs::copy(&source, partial).map(|_| ()).map_err(|e| e.to_string())).map(|_| Summary { count: 1, ..Default::default() })
 }
 
 // NIVEL BASICO: Exportacao para pasta ("tables" e o relatorio de termos em CSV): quantos dos arquivos que ela grava ja
@@ -515,8 +527,8 @@ fn save_converted(state: &AppState, target: &Path, progress: &mut dyn FnMut(usiz
 async fn export_existing(app: AppHandle, request: ExportRequest) -> Result<usize, String> {
     blocking(app, move |state, _| {
         let names = match request.scope.as_str() {
-            // relatorio: um arquivo por tabela com acerto, com o nome dela
-            "terms" => lock(&state.terms).as_ref().ok_or("[[err.searchCancelled]]")?.tables.clone(),
+            // relatorio: um arquivo por tabela com acerto (ou com marca), com o nome dela
+            "terms" => terms::report_tables(&lock(&state.terms).as_ref().ok_or("[[err.searchCancelled]]")?.tables, &request.marks),
             _ => state.db_manager.list_tables()?,
         };
         Ok(export::csv_files(Path::new(&request.path), &names).iter().filter(|file| file.exists()).count())
@@ -530,21 +542,25 @@ fn cancel_export(state: State<'_, AppState>) {
 }
 
 // NIVEL BASICO: Pesquisa de termos (aba Termos): cada termo x tabela com acerto e quantas linhas. table = so esta
-// tabela; sem ela, todas. before = as etapas anteriores (No resultado): so as linhas que passaram por elas. O progresso
-// vai como eventos "terms-progress"; cancel_terms (ou outra pesquisa) para
+// tabela; sem ela, todas. before = as etapas anteriores (No resultado): so as linhas que passaram por elas. marks = as linhas
+// marcadas, para guardar as que continuam no resultado (terms_marks). O progresso vai como eventos "terms-progress";
+// cancel_terms (ou outra pesquisa) para
 // NIVEL TECNICO: runs on a connection of its own, which stays in the state with the terms for the grid, the copy and
 // the report; an older result is dropped only when the new one arrives, so a cancelled search changes nothing
 #[tauri::command]
-async fn search_terms(app: AppHandle, before: Option<Vec<terms::SearchStep>>, terms: Vec<String>, ignore: terms::Ignore, whole: bool, table: Option<String>) -> Result<Vec<TermHit>, String> {
+async fn search_terms(app: AppHandle, before: Option<Vec<SearchStep>>, terms: Vec<String>, ignore: terms::Ignore, whole: bool, table: Option<String>, marks: Option<Marks>) -> Result<Vec<TermHit>, String> {
     blocking(app, move |state, app| {
+        let steps = [before.unwrap_or_default(), vec![SearchStep { terms, ignore, whole }]].concat();
         // progresso so informa: o emit so falha sem a janela (fechando), e ai nao ha a quem mostrar
-        terms_request(state, &before.unwrap_or_default(), &terms, ignore, whole, table, &mut |done, total, item| drop(app.emit("terms-progress", Progress { done, total, item })))
+        terms_request(state, &steps, table, &marks.unwrap_or_default(), &mut |done, total, item| drop(app.emit("terms-progress", Progress { done, total, item })))
     })
     .await
 }
 
-// a pesquisa sem a janela (os testes a executam): `shown` recebe o progresso, da copia do SQLite e de cada tabela
-fn terms_request(state: &AppState, before: &[terms::SearchStep], terms: &[String], ignore: terms::Ignore, whole: bool, table: Option<String>, shown: &mut dyn FnMut(usize, usize, &str)) -> Result<Vec<TermHit>, String> {
+// a pesquisa sem a janela (os testes a executam), a da ultima etapa de `steps`: `shown` recebe o progresso, da copia do
+// SQLite e de cada tabela
+fn terms_request(state: &AppState, steps: &[SearchStep], table: Option<String>, marks: &Marks, shown: &mut dyn FnMut(usize, usize, &str)) -> Result<Vec<TermHit>, String> {
+    let (last, before) = steps.split_last().ok_or("No search step")?;
     let run = state.stop_terms();
     let stopped = || state.terms_run.load(Ordering::SeqCst) != run;
     let cancelled = || "[[err.searchCancelled]]".to_string();
@@ -562,19 +578,30 @@ fn terms_request(state: &AppState, before: &[terms::SearchStep], terms: &[String
     let conn = state.db_manager.export_connection_only(table.as_deref(), true, &mut progress)?;
     *lock(&state.terms_interrupt) = Some((run, conn.interrupt_handle()));
     let earlier = before.iter().try_for_each(|step| terms::add_step(&conn, &step.terms, step.ignore, step.whole));
-    let found = earlier.and_then(|()| terms::search(&conn, terms, ignore, whole, &tables, &mut progress));
+    let hits = earlier.and_then(|()| terms::search(&conn, &last.terms, last.ignore, last.whole, &tables, &mut progress));
+    let found = hits.and_then(|hits| {
+        // os acertos vem agrupados por tabela, na ordem da lista; a tabela que so passou pelas etapas anteriores (0) fica de fora
+        let mut with_hits: Vec<String> = hits.iter().filter(|hit| hit.count > 0).map(|hit| hit.table.clone()).collect();
+        with_hits.dedup();
+        let marks = terms::kept_marks(&conn, &with_hits, marks)?;
+        Ok((hits, with_hits, marks))
+    });
     lock(&state.terms_interrupt).take_if(|(owner, _)| *owner == run);
     // consulta interrompida no meio: o erro do motor vira "Pesquisa cancelada"
-    let hits = found.map_err(|e| if stopped() { cancelled() } else { e })?;
+    let (hits, tables, marks) = found.map_err(|e| if stopped() { cancelled() } else { e })?;
     let mut slot = lock(&state.terms);
     if stopped() {
         return Err(cancelled());
     }
-    // os acertos vem agrupados por tabela, na ordem da lista; a tabela que so passou pelas etapas anteriores (0) fica de fora
-    let mut with_hits: Vec<String> = hits.iter().filter(|hit| hit.count > 0).map(|hit| hit.table.clone()).collect();
-    with_hits.dedup();
-    *slot = Some(TermsRun { conn, tables: with_hits });
+    *slot = Some(TermsRun { conn, tables, marks });
     Ok(hits)
+}
+
+// NIVEL BASICO: As linhas marcadas que a ultima pesquisa de termos guardou: das que search_terms recebeu, as que continuam
+// no resultado
+#[tauri::command]
+async fn terms_marks(app: AppHandle) -> Result<Marks, String> {
+    blocking(app, |state, _| Ok(lock(&state.terms).as_ref().map(|run| run.marks.clone()).unwrap_or_default())).await
 }
 
 #[tauri::command]
@@ -583,13 +610,13 @@ fn cancel_terms(state: State<'_, AppState>) {
 }
 
 // NIVEL BASICO: Linhas achadas de uma tabela na ultima pesquisa de termos: so as colunas da tabela, cada linha uma vez;
-// ate `limit` linhas (0 = todas, para copiar)
+// ate `limit` linhas (0 = todas, para copiar); marked = so as marcadas
 #[tauri::command]
-async fn terms_rows(app: AppHandle, table: String, limit: usize) -> Result<SqlResult, String> {
+async fn terms_rows(app: AppHandle, table: String, limit: usize, marked: Option<Vec<serde_json::Value>>) -> Result<TermRows, String> {
     blocking(app, move |state, _| {
         let slot = lock(&state.terms);
         let run = slot.as_ref().ok_or("[[err.searchCancelled]]")?;
-        terms::rows(&run.conn, &table, if limit == 0 { usize::MAX } else { limit })
+        terms::rows(&run.conn, &table, if limit == 0 { usize::MAX } else { limit }, &marked.unwrap_or_default())
     })
     .await
 }
@@ -727,6 +754,7 @@ fn main() {
             cancel_open,
             search_terms,
             cancel_terms,
+            terms_marks,
             terms_rows,
             save_setting,
             open_dir,

@@ -127,7 +127,7 @@
           t={s.t} fmt={s.fmt} bind:termsText={s.termsText} termsKeydown={s.termsKeydown} inputLines={s.inputLines} bind:match={s.match} termsScope={s.termsScope} sameWidth={s.sameWidth} clearTerms={s.clearTerms} termsResult={s.termsResult} runTerms={s.runTerms} canRunTerms={s.canRunTerms} termsKey={s.termsKey}
           termsValues={s.termsValues} termsTable={s.termsTable} openTermsTable={s.openTermsTable} termsPage={s.termsPage} termsWaiting={s.termsWaiting} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} termsExtra={s.termsExtra} hiding={s.hiding('terms')}
           openPrefs={s.openPrefs} openMenu={s.openMenu} toggleMenu={s.toggleMenu} canExport={s.canExport} commands={s.commands} run={s.run} bind:subPath={s.subPath} copyTermHits={s.copyTermHits} startExport={s.startExport} copyNotFound={s.copyNotFound} showHow={s.showHow}
-          hasSteps={s.termsSteps.length > 0} steps={s.shownSteps} target={s.termsTarget} setTarget={s.setTermsTarget} canBack={s.canBackTerms} back={s.backTerms} takeStep={s.takeStep}
+          hasSteps={s.termsSteps.length > 0} steps={s.shownSteps} target={s.termsTarget} setTarget={s.setTermsTarget} canBack={s.canBackTerms} back={s.backTerms} takeStep={s.takeStep} marked={s.termsMarked} toggleMark={s.toggleTermsMark} onlyMarked={s.termsOnlyMarked} setOnlyMarked={s.setTermsOnlyMarked}
         />
       {:else if !s.selectedTable}
         <p class="empty">{s.t('data.noTable')}</p>
