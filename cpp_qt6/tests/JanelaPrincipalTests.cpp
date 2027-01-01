@@ -457,6 +457,10 @@ private slots:
         cena.achar<QAction>("voltarParaLista")->trigger();
         QTRY_COMPARE(cena.rodape(), achadas);
         QVERIFY(!voltar->isVisible());
+        auto* grade = cena.achar<QTableView>("gradeDados"); // behind the list: its row is not on the screen
+        grade->setCurrentIndex(grade->model()->index(0, 1));
+        cena.achar<QAction>("acaoMarcar")->trigger();
+        QCOMPARE(grade->model()->index(0, 0).data(Qt::CheckStateRole).toInt(), static_cast<int>(Qt::Unchecked));
         cena.achar<QAction>("acaoReabrir")->trigger(); // F5 with the list on the screen
         QTRY_VERIFY(!cena.trabalhando());
         QTRY_COMPARE(cena.rodape(), achadas);

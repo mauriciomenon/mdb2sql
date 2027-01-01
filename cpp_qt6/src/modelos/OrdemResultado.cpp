@@ -21,6 +21,9 @@ namespace mdb2sql {
 
         [[nodiscard]] Chave chaveDe(const QVariant& valor) {
             Chave chave;
+            if (valor.typeId() == QMetaType::QByteArray) {
+                return chave; // a BLOB is not a number, whatever its bytes
+            }
             const bool real = valor.typeId() == QMetaType::Double || valor.typeId() == QMetaType::Float;
             const double numero = real ? valor.toDouble() : 0.0;
             if (!std::isfinite(numero)) {
