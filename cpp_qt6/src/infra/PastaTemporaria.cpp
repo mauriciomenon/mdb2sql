@@ -57,9 +57,14 @@ namespace mdb2sql {
             }
             const auto trava = travaDe(pasta.path());
             if (trava->tryLock(std::chrono::milliseconds{0})) { // its process is gone
-                apagados += static_cast<int>(pasta.entryList({QStringLiteral("*.sqlite")}, QDir::Files).size());
-                trava->unlock();
-                pasta.removeRecursively();
+                // so o que o conversor grava (conv-N.sqlite); o resto da pasta, se houver, nao e dele e fica
+                for (const QString& arquivo : pasta.entryList({QStringLiteral("conv-*.sqlite")}, QDir::Files)) {
+                    if (pasta.remove(arquivo)) {
+                        ++apagados;
+                    }
+                }
+                trava->unlock(); // apaga o proprio arquivo de trava
+                base.rmdir(nome); // so sai se ficou vazia
             }
         }
         return apagados;
