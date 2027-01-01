@@ -28,7 +28,7 @@ Changes:
 
 - A table without rows shows the same line under the grid and the same sentence in it in the five versions.
 - Python, C++ and Zig: the status bar says what was copied, as in Go and Rust.
-- Export of the current table: the rows go in the order of the grid, in the five versions (Python, Go and Rust wrote them in the
+- Export of the current table: the rows go sorted as the grid, in the five versions (Python, Go and Rust wrote them in the
   order of the table).
 - Python, Go, Rust and Zig now have what only C++ had: the Clear button of the Log, the time of each query of the SQL tab in the
   Log, the primary key in the Schema tab, and the "Unmark all" button beside "Only marked" in the Advanced Search.
@@ -66,6 +66,12 @@ Fixes:
     schema.
   - A table did not open while a long SQL query ran, and closing the file waited for the rows of the Advanced Search.
   - Linux: a converted Access file saved as SQLite could be read only by the user who saved it.
+- Zig:
+  - The export of a SQL result takes only the last command, also with a comment after it, and keeps dates and numbers in the
+    four formats. The result of a PIVOT keeps the column names of the grid.
+  - The Advanced Search did not find a term pasted with a non-breaking space at its ends.
+  - A text cut to fit a cell of Excel is a warning in the status bar, not an error.
+  - Linux: each user has a temporary folder of their own for the converted Access files.
 - C++:
   - A DuckDB table with a date or time of "infinity" closed the program. Now it shows "infinity", and the years before Christ
     show as DuckDB writes them.
