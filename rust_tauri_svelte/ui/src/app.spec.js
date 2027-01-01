@@ -1164,7 +1164,9 @@ test('the Schema of a table with a primary key has one more column, on the scree
   await openApp();
   await fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
   const cells = (sel) => [...screen.getByRole('region', { name: 'Schema of ALPHA' }).querySelectorAll(sel)].map((el) => el.textContent.trim());
+  await pick('Settings', 'Show NULL'); // a coluna fora da chave fica vazia: nao e um NULL do banco
   expect([cells('th[data-c]'), cells('td[data-c]')]).toEqual([['Column', 'Type', 'Nullable', 'Primary key'], ['ID', 'INTEGER', 'No', '1', 'NAME', 'VARCHAR', 'Yes', '']]);
+  await pick('Settings', 'Show NULL');
   const labelsEn = ['Table', 'Column', 'Type', 'Nullable', 'Yes', 'No'];
   await pick('File', 'Export', 'Current table schema', 'CSV...');
   await waitFor(() => expect(last('export')?.request.labels).toEqual([...labelsEn, 'Primary key']));

@@ -168,7 +168,7 @@ as...** (`Ctrl+Shift+S`), **Export** (submenu, below; the same list as the **Exp
 and **Exit** (`Ctrl+Q`). The other menus: **Edit** (copy, Log, search, filters, mark), **View** (the tabs,
 Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, Templates..., Search terms, Log),
 **Settings** and **Help**: every button of the screen has its item.
-  - Export (a fixed list; what does not apply is disabled): **Current table** (in the order of the grid), **Marked rows**
+  - Export (a fixed list; what does not apply is disabled): **Current table** (sorted as the grid), **Marked rows**
     and **SQL result** (CSV, Excel, SQLite or DuckDB, the last two with one table: the name of the table, or `query`),
     **Current table schema** (the columns of the Schema tab) and **Database schema** (table, column, type and nullable) (CSV
     or Excel), **All tables to CSV (one file per table)** (a folder; one question only if some file already exists),

@@ -919,6 +919,8 @@ mod tests {
         let all = dir.path().join("all.xlsx");
         assert_eq!(export::export_database(&conn, "xlsx", None, &all, &mut ok_progress()).unwrap(), Summary { count: 2, ..Default::default() });
         assert!(xlsx.metadata().unwrap().len() > 0 && all.metadata().unwrap().len() > 0);
+        #[cfg(windows)]
+        assert!((1..=2).all(|sheet| !xlsx_sheet(&all, sheet).0.is_empty()) && xlsx_sheet(&all, 3).0.is_empty(), "one sheet per table");
     }
 
     // 1.5.11: Exportar em SQLite e DuckDB: a tabela atual, as linhas achadas e marcadas dela e o resultado do SQL num arquivo com
@@ -1771,7 +1773,7 @@ mod tests {
         };
         assert_eq!(copy(&target, &mut steps), Ok(Summary { count: 1, ..Default::default() }));
         // "Salvando em <arquivo>" ja diz qual (decisao 10); a ultima chamada e a do Cancelar antes de trocar o arquivo
-        assert_eq!(steps, [(0, 1, String::new()), (1, 1, String::new())]);
+        assert_eq!(steps, [(0, 1, String::new()), (0, 1, String::new()), (1, 1, String::new())]); // antes, um bloco copiado, fim
         #[cfg(unix)] // 1.5.11: o arquivo salvo tem a permissao de um arquivo novo, nao a do temporario (0600)
         {
             use std::os::unix::fs::PermissionsExt;

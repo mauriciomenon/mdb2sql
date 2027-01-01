@@ -330,7 +330,7 @@ export class AppState {
   );
   schemaRows = $derived(
     this.columns.map((c) => {
-      const values = [c.name, c.type, this.t(c.null === 'NO' ? 'schema.no' : 'schema.yes'), c.key || null];
+      const values = [c.name, c.type, this.t(c.null === 'NO' ? 'schema.no' : 'schema.yes'), c.key || ''];
       return Object.fromEntries(this.schemaColumns.map(({ name }, k) => [name, values[k]]));
     }),
   );

@@ -18,6 +18,7 @@ use backend::export::{self, Source, Summary};
 use backend::sqlite_io::Wide;
 use backend::terms::{self, Marks, SearchStep, TermHit, TermRows};
 use serde::{Deserialize, Serialize};
+use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -573,11 +574,19 @@ fn save_converted(state: &AppState, target: &Path, progress: &mut dyn FnMut(usiz
     // o caminho sai do lock antes de copiar: o X da janela (on_window_event) le o mesmo lock na thread da interface
     let source = lock(&state.converted).as_ref().ok_or("[[err.noConverted]]")?.path().to_path_buf();
     progress(0, 1, "")?; // "Salvando em <arquivo>" ja diz qual; a chamada so confere o Cancelar
-    let copy = |partial: &Path| {
-        let mut from = std::io::BufReader::with_capacity(1 << 20, std::fs::File::open(&source)?); // blocos de 1 MiB
-        std::io::copy(&mut from, &mut std::fs::File::create(partial)?)
-    };
-    export::via_partial(target, progress, |partial, _| copy(partial).map_err(|e| e.to_string())).map(|_| Summary { count: 1, ..Default::default() })
+    let text = |e: std::io::Error| e.to_string();
+    export::via_partial(target, progress, |partial, progress| {
+        let (mut from, mut to) = (std::fs::File::open(&source).map_err(text)?, std::fs::File::create(partial).map_err(text)?);
+        let mut block = vec![0; 1 << 20];
+        loop {
+            let n = from.read(&mut block).map_err(text)?;
+            if n == 0 {
+                return Ok(Summary { count: 1, ..Default::default() });
+            }
+            to.write_all(&block[..n]).map_err(text)?;
+            progress(0, 1, "")?; // o Cancelar vale a cada 1 MiB
+        }
+    })
 }
 
 // NIVEL BASICO: Exportacao para pasta ("tables" e o relatorio de termos em CSV): quantos dos arquivos que ela grava ja
