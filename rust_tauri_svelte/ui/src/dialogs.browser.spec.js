@@ -10,7 +10,12 @@ import { widestText } from './grid.js';
 import './app.css'; // o estilo comum, como no main.js (sem ele os botoes tinham a fonte e a altura do navegador)
 
 const backend = {};
-vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd, args) => backend[cmd]?.(args) ?? null }));
+const invoke = async (cmd, args) => {
+  const answer = (await backend[cmd]?.(args)) ?? null;
+  if (cmd === 'terms_rows') answer.ids ??= answer.rows.map((_, i) => i + 1); // a identidade das linhas, quando o teste nao a diz
+  return answer;
+};
+vi.mock('@tauri-apps/api/core', () => ({ invoke: (cmd, args) => invoke(cmd, args) }));
 // os eventos do backend guardados para o teste chama-los (o andamento da pesquisa, dono 17/12)
 vi.mock('@tauri-apps/api/event', () => ({ listen: async (name, cb) => (((globalThis.__events ??= {})[name] = cb), () => {}) }));
 vi.mock('@tauri-apps/api/webview', () => ({ getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }) }));
@@ -60,7 +65,7 @@ async function openApp(lang, extra = {}) {
     get_row_count: ({ search }) => (search ? 1234567 : 2345678),
     'plugin:dialog|save': ({ options }) => `C:\\out\\${options.defaultPath.split('\\').pop()}`,
     export: () => new Promise(() => {}), // a exportacao fica em curso: o progresso e a pergunta ao sair
-    about: () => ({ version: '1.5.10', build: 'commit 0123456789abcdef0123456789abcdef01234567', runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', tools: 'SQLite 3.50.4, DuckDB 1.4.3, mdbtools 1.0.1', author: 'Mauricio Menon', links: [['GitHub', 'https://github.com/'], ['GitLab', 'https://gitlab.com/']] }),
+    about: () => ({ version: '1.5.11', build: 'commit 0123456789abcdef0123456789abcdef01234567', runtime: 'Rust 1.91.0, Tauri 2.9.0, Svelte 5.0.0, WebView2 142.0', tools: 'SQLite 3.50.4, DuckDB 1.4.3, mdbtools 1.0.1', author: 'Mauricio Menon', links: [['GitHub', 'https://github.com/'], ['GitLab', 'https://gitlab.com/']] }),
     ...extra,
   });
   const { default: App } = await import('./App.svelte');
@@ -227,8 +232,10 @@ test('the question of the integers beyond SQLite fits in the 3 languages, each v
   }
 });
 
-// a aba Pesquisa Avancada cabe na janela de 1280 x 800 (a pagina: 1264 x 761) e na de 720 (704), sem rolar: a
-// caixa "Nao encontrados" e o Copiar dela dentro da area visivel
+// a aba Pesquisa Avancada cabe na janela de 1280 x 800 (a pagina: 1264 x 761) sem rolar: a caixa "Nao encontrados" e o
+// Copiar dela dentro da area visivel. 1.5.11: na de 720 (704) Nova pesquisa | No resultado e o Voltar poem os botoes em 2
+// linhas e a aba rola, so na vertical, como o Python e o C++ nessa largura; so com as 3 caixas ja no minimo de 80 px, e o
+// Copiar aparece inteiro no fim da rolagem
 test('the Advanced Search tab fits the window: the not-found box and its Copy stay visible', async () => {
   for (const width of [1264, 704]) {
     await page.viewport(width, 761);
@@ -240,15 +247,70 @@ test('the Advanced Search tab fits the window: the not-found box and its Copy st
     flushSync(); // o Pesquisar fica habilitado
     press(t('terms.search'), document.querySelector('.terms-bar'));
     await until(() => document.querySelector('.terms-grid'));
-    const tab = document.querySelector('.terms-tab').getBoundingClientRect();
+    const tabEl = document.querySelector('.terms-tab');
+    const heights = ['.terms-box', '.terms-found', '.not-found textarea'].map((sel) => document.querySelector(sel).getBoundingClientRect().height);
+    const scrolls = tabEl.scrollHeight > tabEl.clientHeight;
+    expect([scrolls, scrolls && heights.some((h) => h > 80)], `${width}: ${heights}`).toEqual([width === 704, false]);
+    tabEl.scrollTop = tabEl.scrollHeight; // a 1264 nao ha o que rolar
+    const tab = tabEl.getBoundingClientRect();
     const bottoms = ['.not-found textarea', '.not-found button'].map((sel) => document.querySelector(sel).getBoundingClientRect().bottom);
     expect(bottoms.filter((b) => b > Math.min(tab.bottom, innerHeight) + 0.5), `${width}`).toEqual([]);
     // as acoes da aba com a mesma largura, dentro da aba (sem rolagem de lado): na de 720 o que nao cabe desce
-    const tabEl = document.querySelector('.terms-tab');
     const sizes = [...document.querySelectorAll('.terms-actions button')].map((b) => Math.round(b.getBoundingClientRect().width));
     expect([new Set(sizes).size, tabEl.scrollWidth - tabEl.clientWidth], `${width}: ${sizes}`).toEqual([1, 0]);
     close();
   }
+});
+
+// 1.5.11: as etapas no topo da caixa dos termos, as medidas do Python (terms_tab.py TermsStepsBar): dentro da borda, 24 px
+// cada e a linha de baixo, ate metade da caixa (dai em diante rolam), o × de 18 px a 12 da direita, tambem com a barra de
+// rolagem; a caixa nao muda de tamanho e o texto e a dica comecam embaixo delas; a dica some sem altura para ela
+test('Advanced Search in steps: 24 px strips inside the terms box, half of it at most, the text under them', async () => {
+  const seen = {};
+  for (const width of [1264, 704]) {
+    await page.viewport(width, 761);
+    await openApp('pt-BR', { search_terms: ({ before = [] }) => [{ ord: before.length, table: 'ALPHA', count: 1 }], terms_rows: () => ({ columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: 1 }], total: 1 }) });
+    press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
+    const terms = document.getElementById('terms-text');
+    const bar = document.querySelector('.terms-bar');
+    const rect = (el) => el.getBoundingClientRect();
+    const search = async (text) => {
+      terms.value = text;
+      terms.dispatchEvent(new Event('input', { bubbles: true }));
+      flushSync();
+      press(t('terms.search'), bar);
+      await until(() => !open('progress') && !terms.value === (document.querySelectorAll('.terms-step').length > 0));
+    };
+    await search('a');
+    const before = rect(terms);
+    press(t('terms.inResults'), bar);
+    await frame();
+    const measure = () => {
+      const [box, steps] = [terms, document.querySelector('.terms-steps')].map(rect);
+      const rows = [...document.querySelectorAll('.terms-step')].map(rect);
+      const close = [...document.querySelectorAll('.step-remove')].map(rect);
+      const rules = document.querySelector('.terms-rules');
+      return {
+        steps: [steps.left - box.left, steps.top - box.top, box.right - steps.right, Math.round(steps.height)], half: Math.round((box.height - 2) / 2),
+        rows: [...new Set(rows.map((r) => r.height))], close: close.map((r, i) => [r.width, r.height, box.right - 1 - r.right, r.top - rows[i].top]),
+        text: Math.round(terms.clientTop - steps.height), rules: [getComputedStyle(rules).visibility, rules.clientTop === terms.clientTop], same: [box.height - before.height, box.width - before.width],
+      };
+    };
+    seen[`${width} 1`] = measure();
+    await search('b'), await search('c');
+    seen[`${width} 3`] = measure();
+    const line = [...bar.children].map(rect);
+    seen[`${width} bar`] = [new Set(line.slice(1).map((r) => r.height)).size, line[1].height, line.some((r) => r.right > rect(bar).right + 0.5 || r.width < 1), line[0].width >= 160];
+    close();
+  }
+  const x = [18, 18, 12, 3];
+  const strip = (height, half, count, rules) => ({ steps: [1, 1, 1, height], half, rows: [24], close: Array(count).fill(x), text: 1, rules: [rules, true], same: [0, 0] });
+  const [wide, narrow] = [seen['1264 3'].half, seen['704 3'].half];
+  expect([wide < 73, narrow]).toEqual([true, 39]); // 3 faixas (73 px) passam da metade nas duas; a caixa de 80 px a 704
+  expect(seen).toEqual({
+    '1264 1': strip(25, wide, 1, 'visible'), '1264 3': strip(wide, wide, 3, 'hidden'), '1264 bar': [1, 29, false, true],
+    '704 1': strip(25, narrow, 1, 'hidden'), '704 3': strip(narrow, narrow, 3, 'hidden'), '704 bar': [1, 29, false, true],
+  });
 });
 
 // grupos colados (escopo, tabelas achadas): o anel do foco pelo teclado fica dentro do item, com o fio da cor do fundo
@@ -612,6 +674,42 @@ test('the line under the Data grid and the status box take the least room; the L
   const drawn = box(toggle.querySelector('svg') ?? toggle);
   expect([toggle.textContent.trim(), drawn.width, drawn.height, getComputedStyle(bar).color]).toEqual(['', 10, 6, 'rgb(93, 103, 120)']); // o apagado #5d6778 (as abas sairam dele, dono 10/12; a linha embaixo da grade e do texto desde 14/12)
 });
+
+// 1.5.11 (dono 31/12): Copiar tudo e Limpar do Log do mesmo tamanho, a 8 px um do outro, na ponta direita; Desmarcar todas da altura
+// da linha de baixo da grade (24 px), que ja a tem sem ele: a grade nao anda quando ele aparece; inteiros nas janelas de 1280 e 720
+test('the Log buttons have one size, and Unmark all fits its line without moving the grid', async () => {
+  const seen = {};
+  const box = (el) => el.getBoundingClientRect();
+  for (const lang of ['en', 'pt-BR', 'es']) {
+    for (const width of [1264, 704]) {
+      await page.viewport(width, 761);
+      const rows = () => ({ columns: [{ name: 'ID', type: 'INTEGER' }], rows: [{ ID: 1 }] });
+      await openApp(lang, { search_terms: () => [{ ord: 0, table: 'ALPHA', count: 1 }], terms_rows: rows });
+      pick('menu.view', 'view.log');
+      const [copy, clear, area] = [...document.querySelectorAll('.log-actions button'), document.querySelector('.log textarea')].map(box);
+      press(t('tabs.terms'), document.querySelector('[role="tablist"]'));
+      const terms = document.getElementById('terms-text');
+      terms.value = 'a';
+      terms.dispatchEvent(new Event('input', { bubbles: true }));
+      await frame();
+      press(t('terms.search'), document.querySelector('.terms-bar'));
+      await until(() => document.querySelector('.terms-grid td[data-c]'));
+      const [found, line] = ['.terms-found', '.terms-result .table-info'].map((s) => document.querySelector(s));
+      const before = [box(found).bottom, box(line).height];
+      document.querySelector('.terms-grid .mark input').click();
+      await frame();
+      const [button, tab] = [line.querySelector('button'), document.querySelector('.terms-tab')];
+      seen[`${lang} ${width}`] = [
+        [copy.width === clear.width, copy.height === clear.height, Math.round(clear.left - copy.right), Math.round(area.right - clear.right)],
+        [box(button).height, Math.round(box(line).right - box(button).right), button.scrollWidth <= button.clientWidth, tab.scrollWidth <= tab.clientWidth],
+        width === 704 || [box(found).bottom, box(line).height].every((v, i) => v === before[i]),
+      ];
+      close();
+    }
+  }
+  expect(seen).toEqual(Object.fromEntries(Object.keys(seen).map((k) => [k, [[true, true, 8, 0], [24, 0, true, true], true]])));
+});
+
 // dono 14/12: a tabela termina na ultima coluna, no lugar de sempre da grade: a celula vazia depois dela tem o fundo da
 // lista, sem titulo, listra nem linha (a listra fica na linha ate a ultima coluna); so a linha que fecha a ultima coluna
 test('the grid ends at its last column: after it only the list background and the closing line', async () => {

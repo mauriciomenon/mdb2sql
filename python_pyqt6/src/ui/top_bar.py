@@ -63,7 +63,12 @@ class TopBar:
         for key, actions in (("export.table", self.export_table_actions), ("export.marked", self.export_marked_actions),
                              ("export.table_schema", self.export_table_schema_actions),
                              ("export.db_schema", self.export_db_schema_actions), ("", [self.export_all_csv_action]),
-                             ("export.sql", self.export_sql_actions), ("", [self.export_search_action])):
+                             ("export.sql", self.export_sql_actions), ("", [self.export_search_action]),
+                             ("export.terms", self.export_terms_actions), ("", None),
+                             ("export.database", self.export_database_actions)):
+            if actions is None:
+                self.export_menu.addSeparator()
+                continue
             if not key:
                 self.export_menu.addActions(actions)
                 continue
@@ -72,8 +77,6 @@ class TopBar:
             self._t(submenu.setTitle, key)
             submenu.addActions(actions)
             self.export_submenus.append(submenu)
-        self.export_menu.addMenu(self.terms_report_menu)
-        self.export_submenus.append(self.terms_report_menu)
         self.export_button = QPushButton()
         self._t(self.export_button.setText, "button.export")
         self._t(self.export_button.setToolTip, "tip.export")

@@ -32,6 +32,7 @@ namespace mdb2sql {
 
         void definirPagina(PaginaDados pagina);
         void limpar();
+        void definirTextoNulo(const QString& texto); // what a NULL cell shows; empty by default
 
         [[nodiscard]] const PaginaDados& pagina() const;
         [[nodiscard]] QString textoCelulaBruto(int linha, int colunaDados) const;
@@ -55,6 +56,7 @@ namespace mdb2sql {
     private:
         PaginaDados pagina_;
         QSet<qint64> marcas_;
+        QString textoNulo_;
         bool colunaMarcaHabilitada_ = false;
     };
 

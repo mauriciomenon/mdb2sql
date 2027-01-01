@@ -83,7 +83,8 @@ pub const Capture = struct {
         if (app.slot.busy() or app.want_open or app.want_reload or app.want_run or app.want_select != null or app.want_global or
             app.search_wait.due != null or app.want_filter != null or app.want_unfilter != null or app.want_clear_filters or
             app.want_close or app.want_save != null or app.want_mark != null or app.want_unmark_all or
-            app.want_terms or app.want_terms_page != null or app.want_terms_copy or app.counts_due) return false;
+            app.want_terms or app.want_terms_page != null or app.want_terms_copy or app.want_step != null or
+            app.want_term_mark != null or app.want_term_unmark or app.counts_due) return false;
         return app.db.isOpen() and app.selected != null;
     }
 
@@ -97,6 +98,7 @@ pub const Capture = struct {
             .search_mark => return !c.pending_mark and ready(app),
             .terms => return c.terms_phase == 2 and ready(app),
             .dialogs => return c.dlg_done and ready(app),
+            .export_whole => return c.dlg_frame > submenu_keys and ready(app),
             .wide_save => return app.ask_wide == null and app.want_wide == null and ready(app),
             // a abertura rodando, com a barra de baixo na tela (aparece aos 0,15 s)
             // shortcut: um Access que converte em menos de 1 s nunca assenta (para no limite de 15 min); os da captura levam segundos
@@ -133,6 +135,14 @@ pub const Capture = struct {
         if (c.dlg_frame == 12) c.press(false, if (std.mem.eql(u8, arg, "cancel")) ig.ImGuiKey_Escape else ig.ImGuiKey_Enter);
     }
 
+    // export_whole: no menu Exportar... ja aberto, a seta para cima vai ao ultimo item e a da direita abre o submenu dele
+    const submenu_keys = 16;
+    fn openSubmenu(c: *Capture) void {
+        c.dlg_frame += 1;
+        if (c.dlg_frame == 8) c.press(false, ig.ImGuiKey_UpArrow);
+        if (c.dlg_frame == submenu_keys) c.press(false, ig.ImGuiKey_RightArrow);
+    }
+
     // o arquivo que o passo wide_save grava, na pasta das capturas (do gpa)
     pub fn widePath(c: *const Capture, app: *const App) ![]const u8 {
         const name = try std.fmt.allocPrint(app.gpa, "{s}.sqlite", .{dbm.capture.plan[c.step].name});
@@ -145,13 +155,8 @@ pub const Capture = struct {
         const res = app.terms_res orelse return;
         const rep = &c.terms_report; // texto do --capture (auxiliar de teste)
         const a = app.gpa;
-        var sb: [3][96]u8 = undefined;
-        var summary: [400]u8 = undefined;
-        rep.print(a, "[{s}] {s}\r\ntempo: {d:.2} s\r\ntabelas:", .{ how, i18n.fmt(&summary, "terms_summary", .{
-            i18n.fmtCount(&sb[0], "terms_found", res.terms.len, .{ res.found, res.terms.len }),
-            i18n.fmtCount(&sb[1], "terms_rows", res.rows, .{res.rows}),
-            i18n.fmtCount(&sb[2], "terms_tables", res.tables.len, .{res.tables.len}),
-        }), app.terms_seconds }) catch return;
+        var summary: [2200]u8 = undefined;
+        rep.print(a, "[{s}] {s}\r\ntempo: {d:.2} s\r\ntabelas:", .{ how, @import("terms_tab.zig").summaryText(app, &summary, &res), app.terms_seconds }) catch return;
         for (res.tables) |hit| rep.print(a, " {s} ({d});", .{ app.db.table_names[hit.table], hit.rows }) catch return;
         rep.print(a, "\r\nnao encontrados: {s}\r\n", .{res.not_found}) catch return;
         const g = app.terms_grid orelse return;
@@ -190,6 +195,7 @@ pub const Capture = struct {
         c.secondPhase(app);
         if (c.applied and c.step < dbm.capture.plan.len and dbm.capture.plan[c.step].action == .dialogs and !c.dlg_done) c.dialogsStep(app);
         if (c.applied and c.step < dbm.capture.plan.len and dbm.capture.plan[c.step].action == .wide_save) c.answerWide(app);
+        if (c.applied and c.step < dbm.capture.plan.len and dbm.capture.plan[c.step].action == .export_whole) c.openSubmenu();
         // reopen: o arquivo aberto fica aberto ate o mesmo abrir de novo (closeFile limpa loaded_path; o worker nao)
         if (c.applied and c.step < dbm.capture.plan.len and dbm.capture.plan[c.step].action == .reopen and app.loaded_path[0] == 0) c.reopen_closed = true;
         // global_clear: o termo e apagado com a busca rodando, como o usuario apagando a caixa
@@ -243,11 +249,12 @@ pub const Capture = struct {
         // atalho na aba em que estao)
         if (action != .about) app.about_open = false;
         if (action != .export_ask) app.ask_export = null;
+        app.ask_terms = null;
         app.close_popups = true;
         switch (action) {
             .schema_tab => app.want_tab = .schema,
             .sql_tab, .sql_templates, .sql_template, .sql_error, .sql_write, .key_ctrl_enter => app.want_tab = .sql,
-            .terms, .terms_show, .terms_empty, .prefs_terms, .terms_keep, .terms_save => app.want_tab = .terms,
+            .terms, .terms_show, .terms_empty, .prefs_terms, .terms_keep, .terms_save, .terms_target, .terms_more, .terms_mark, .terms_only, .terms_menu, .terms_ask, .terms_back, .copied => app.want_tab = .terms,
             .key_ctrl_f => {},
             else => app.want_tab = .data,
         }
@@ -329,10 +336,52 @@ pub const Capture = struct {
                 app.terms_text[text.len] = 0;
                 // secao 22: as Preferencias desta pesquisa com as linhas em branco e so com "-" mantidas
                 if (action == .terms_keep) app.terms_ignore = .{ .blank = false, .dash = false };
-                app.countTerms();
+                app.steps.in_results = false; // uma pesquisa nova, tambem depois dos passos das etapas
+                app.boxChanged();
                 app.terms_match = if (std.mem.eql(u8, cap.plan[c.step].arg, "contains")) .contains else .whole;
                 app.want_terms = true;
                 c.terms_phase = 1;
+            },
+            .terms_target, .terms_more, .terms_back => {
+                if (app.steps.done().len == 0) {
+                    c.skip(app.gpa, "no step searched");
+                    return false;
+                }
+                c.hidden_before = app.steps.done().len;
+                const arg = cap.plan[c.step].arg;
+                if (action == .terms_back) app.want_step = .back else if (action == .terms_target) app.pickTarget(true) else {
+                    const cut = std.mem.indexOfScalar(u8, arg, ':').?;
+                    const text = arg[cut + 1 ..];
+                    @memcpy(app.terms_text[0..text.len], text);
+                    app.terms_text[text.len] = 0;
+                    app.boxChanged();
+                    app.terms_match = if (std.mem.eql(u8, arg[0..cut], "contains")) .contains else .whole;
+                    app.want_terms = true;
+                }
+            },
+            .terms_mark, .terms_only, .terms_menu, .terms_ask => {
+                if (app.terms_grid == null or app.terms_grid.?.rows.len == 0) {
+                    c.skip(app.gpa, "no row found by the term search");
+                    return false;
+                }
+                switch (action) {
+                    .terms_mark => app.want_term_mark = 0,
+                    .terms_only => {
+                        app.terms_only_marked = true;
+                        app.want_terms_page = app.terms_hit;
+                    },
+                    .terms_menu => app.terms_sel = .{ .row = 0, .col = 1, .popup = true, .hidden = app.terms_sel.hidden },
+                    else => if (std.mem.eql(u8, cap.plan[c.step].arg, "copy")) {
+                        app.want_terms_copy = true;
+                    } else {
+                        app.want_export = .terms_xlsx;
+                    },
+                }
+            },
+            .copied => status.copied = .{ .hits = 12 },
+            .export_whole => {
+                app.start_menu = .Export;
+                c.dlg_frame = 0;
             },
             .terms_show => if (app.terms_res == null) {
                 c.skip(app.gpa, "no term search result");

@@ -30,20 +30,27 @@ export const MATCHES = [
   ['whole', 'match.whole'],
   ['contains', 'match.contains'],
 ];
+// Pesquisa Avancada (1.5.11, como o Python): a pesquisa comeca de novo ou filtra as linhas ja achadas (mais uma etapa)
+export const TARGETS = [
+  ['new', 'terms.newSearch'],
+  ['results', 'terms.inResults'],
+];
 
 // subitens "<id>.<formato>" com o texto do formato (CSV..., Excel (.xlsx)...)
 const formats = (id, ...list) => list.map((format) => [`${id}.${format}`, `format.${format}`]);
 
 // Exportar: lista fixa (o que nao se aplica fica desabilitado), a mesma no menu Arquivo e no botao Exportar...
 export const EXPORT_MENU = [
-  ['export.table', 'export.table', formats('export.table', 'csv', 'xlsx')],
-  ['export.marked', 'export.marked', formats('export.marked', 'csv', 'xlsx')],
+  ['export.table', 'export.table', formats('export.table', 'csv', 'xlsx', 'sqlite', 'duckdb')],
+  ['export.marked', 'export.marked', formats('export.marked', 'csv', 'xlsx', 'sqlite', 'duckdb')],
   ['export.tableSchema', 'export.tableSchema', formats('export.tableSchema', 'csv', 'xlsx')],
   ['export.dbSchema', 'export.dbSchema', formats('export.dbSchema', 'csv', 'xlsx')],
   ['export.tables.csv', 'export.tablesCsv'],
-  ['export.sql', 'export.sql', formats('export.sql', 'csv', 'xlsx')],
+  ['export.sql', 'export.sql', formats('export.sql', 'csv', 'xlsx', 'sqlite', 'duckdb')],
   ['export.found.xlsx', 'export.found'],
   ['export.terms', 'export.terms', formats('export.terms', 'xlsx', 'csv', 'sqlite', 'duckdb')],
+  '-',
+  ['export.database', 'export.database', formats('export.database', 'xlsx', 'sqlite', 'duckdb')], // uma copia: nao e o Salvar
 ];
 
 export const MENUS = [

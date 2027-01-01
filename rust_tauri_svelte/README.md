@@ -1,4 +1,4 @@
-# MDB2SQL (Rust + Tauri + Svelte) 1.5.10
+# MDB2SQL (Rust + Tauri + Svelte) 1.5.11
 
 A program to open Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB (`.duckdb`)
 databases, see tables, schema and data, search, run SQL and export the whole database to SQLite, DuckDB or Excel (one
@@ -12,17 +12,17 @@ Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `rust_tauri_svelte-v1.5.10` (folder `dist\w11\amd64\` of the build; `<commit>` in the names is the first 12
+Release `rust_tauri_svelte-v1.5.11` (folder `dist\w11\amd64\` of the build; `<commit>` in the names is the first 12
 characters of the commit of the build):
 
 | File | For whom |
 | --- | --- |
-| `mdb2sql-1.5.10-<commit>-w11-amd64-rust-tauri-svelte.exe` | **Windows, single executable**: download and double-click. Installs nothing. |
-| `mdb2sql-1.5.10-<commit>-w11-amd64-rust-tauri-svelte.zip` | The same exe, this README and the LICENSE in a folder; extract and run `mdb2sql.exe`. |
-| `mdb2sql-1.5.10-<commit>-w11-amd64-rust-tauri-svelte-installer.exe` | NSIS installer: Start menu shortcut and uninstaller. Does not ask for administrator. |
-| `mdb2sql-1.5.10-<commit>-w11-amd64-rust-tauri-svelte-installer.msi` | MSI installer (WiX), for distribution by policy/GPO. |
+| `mdb2sql-1.5.11-<commit>-w11-amd64-rust-tauri-svelte.exe` | **Windows, single executable**: download and double-click. Installs nothing. |
+| `mdb2sql-1.5.11-<commit>-w11-amd64-rust-tauri-svelte.zip` | The same exe, this README and the LICENSE in a folder; extract and run `mdb2sql.exe`. |
+| `mdb2sql-1.5.11-<commit>-w11-amd64-rust-tauri-svelte-installer.exe` | NSIS installer: Start menu shortcut and uninstaller. Does not ask for administrator. |
+| `mdb2sql-1.5.11-<commit>-w11-amd64-rust-tauri-svelte-installer.msi` | MSI installer (WiX), for distribution by policy/GPO. |
 
-Debian/Ubuntu amd64: release `rust_tauri_svelte-v1.5.10` also includes the `.deb` package and `.zip` folder, built with
+Debian/Ubuntu amd64: release `rust_tauri_svelte-v1.5.11` also includes the `.deb` package and `.zip` folder, built with
 `rust_tauri_svelte\build_debian_amd64_wsl.ps1` (folder `dist/debian/amd64/`).
 
 The Windows exe is not digitally signed: on the first run SmartScreen may warn ("More info" > "Run anyway").
@@ -89,7 +89,7 @@ the export read the tables still missing first.
   window (at least 262 px); it lasts until another file opens and is not saved. **Favorites**: right-click a table > **Add to
   favorites** (or **View > Favorite or unfavorite table**, `Ctrl+D`, on the open table): it goes to the top of the
   list, in alphabetical order ignoring case, with "★ " before the name; it holds by name while the program is open.
-- **Data** tab, top to bottom (the same in the 4 versions): one line with the search, **Current table | All tables**,
+- **Data** tab, top to bottom (the same in the 5 versions): one line with the search, **Current table | All tables**,
   **Rows** (50/100/500/1000 or **Fit to window**: the rows that fit whole in the grid, following its height) and
   **Columns**; the value filters, when there are any; the grid; under it
   "<table>: rows 1 to 100 of Y" with the pages **◀ ▶** (the size of **Rows**; search and filters hold on all of them;
@@ -111,6 +111,10 @@ the export read the tables still missing first.
   the search or filter; under the grid ", N marked" and the **Only marked** box. They hold per table while the file is
   open (closing, opening another and F5 clear them). A row is told apart by DuckDB's `rowid` (tables of the .duckdb and
   those copied from SQLite and Access); in a view, by all its values (identical rows mark together).
+  The **Advanced Search** grid has the same boxes, with marks of its own for each table found: the rows stay in their
+  place, **Only marked** reads only the marked ones from the database (up to **Rows**), **Unmark all**, beside it, clears
+  those of the table on the screen, **New search** clears them all, and **In results** (search only in the rows found) and
+  **Back** keep those of the rows still found.
 - **Advanced Search** tab: one line above the box: **Exact | Contains** (the mode of this search, the same as in **Preferences...**) and, at the right, "One term per line; Ctrl+Enter new line" and a
   **?** in a circle that opens "How the search compares" (the rules and the examples); the empty box shows the two modes
   side by side, the chosen one on the left, each with its rule and 3 example terms (the third only when it fits whole in the box), with two cells each one finds and
@@ -127,7 +131,8 @@ the export read the tables still missing first.
   in the order of the pasted list). Then: **Preferences...** at the left and, at the right, **Export...** (the report,
   the same as Export > Advanced Search report: Excel, CSV (folder), SQLite or DuckDB with one sheet, table or file per
   table with hits, the same columns and types as the table), **Copy Data** (every row found in the chosen table, with
-  the header) and **Save** (the report in Excel). Last, the terms not found, with **Copy** under the box, at the right.
+  the header) and **Save** (the report in Excel); with marked rows each of them asks **All found** or **Only the N
+  marked**. Last, the terms not found, with **Copy** under the box, at the right.
   **Preferences...** applies to the next searches while the app is open: **Term matching** (Exact / Contains;
   the tip of each option says what it compares), **Search in** (Current table / All tables) and **Input lines**
   (**Ignore blank lines**, **Ignore lines with only "-"**: " - " is skipped, "ITEM-1" stays; unchecked, a blank line is
@@ -145,13 +150,14 @@ the export read the tables still missing first.
 - **Filter by this value** (right-click a cell of the Data tab): column = exact value in the database query
   (`WHERE "column" = ?`; an empty NULL cell becomes `IS NULL`). Several filters add up (AND); the active ones show above
   the grid (`Filter: code = 'A-01' x`) with **Clear filters**. Filters and search hold together.
-- **Schema** tab: the columns of the table, their type and whether they accept null (Yes/No in the screen language).
+- **Schema** tab: the columns of the table, their type, whether they accept null (Yes/No in the screen language) and, when
+  the table has a primary key, the place of each column in it (1, 2...; in a .duckdb, always 1).
 - **SQL** tab: DuckDB SQL over the open tables (e.g. `SELECT * FROM "orders" WHERE status = 2`), read-only:
   queries (SELECT, WITH, SHOW, DESCRIBE, SUMMARIZE, read PRAGMAs) and EXPLAIN of a query; the command type comes from
   DuckDB and any other (INSERT, CREATE, ATTACH, COPY, SET...) is refused before it runs. The database, the in-memory
   copy and the files never change. **Run** (under the box) or `Ctrl+Enter`. The grid shows up to the number of **Rows**;
-  the export of the result carries every row. Error: the previous grid leaves and the error shows next to the button
-  and in the status bar; the next SQL without error clears both.
+  the export of the result carries every row, and the Log says how long the query took. Error: the previous grid leaves
+  and the error shows next to the button and in the status bar; the next SQL without error clears both.
 - **Grid**: a click selects the cell; `Ctrl+C` copies the value; right-click (or the menu key) opens **Copy value**,
   **Copy row**, **Copy row with header** (TAB, ready to paste into Excel). NULL shows as an empty cell (or `NULL` with
   **Settings > Show NULL** on; only the screen: copying, searching and exporting do not change) and a whole number
@@ -162,9 +168,12 @@ as...** (`Ctrl+Shift+S`), **Export** (submenu, below; the same list as the **Exp
 and **Exit** (`Ctrl+Q`). The other menus: **Edit** (copy, Log, search, filters, mark), **View** (the tabs,
 Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, Templates..., Search terms, Log),
 **Settings** and **Help**: every button of the screen has its item.
-  - Export (a fixed list; what does not apply is disabled): **Current table**, **Marked rows**, **Current table
-    schema**, **Database schema** (CSV or Excel), **All tables to CSV (one file per table)** (a folder; one question
-    only if some file already exists), **SQL result**, **All-tables search result (Excel)** and **Advanced Search report**.
+  - Export (a fixed list; what does not apply is disabled): **Current table** (sorted as the grid), **Marked rows**
+    and **SQL result** (CSV, Excel, SQLite or DuckDB, the last two with one table: the name of the table, or `query`),
+    **Current table schema** (the columns of the Schema tab) and **Database schema** (table, column, type and nullable) (CSV
+    or Excel), **All tables to CSV (one file per table)** (a folder; one question only if some file already exists),
+    **All-tables search result (Excel)**, **Advanced Search report** and **Whole database** (Excel, SQLite or DuckDB: a
+    copy; it does not count as Save, so a converted Access is still unsaved).
   - Save as SQLite / DuckDB: every table, with the types. In SQLite dates go as ISO text and the type stays declared in
     the column (the file reopens with the same types). A decimal column keeps its declared type (Access Currency is
     `DECIMAL(19,4)`) and its values go as numbers, so in sqlite3 `WHERE price > 20`, `ORDER BY` and `SUM` compare as
@@ -173,10 +182,12 @@ Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, 
     the largest value** (the default: 9223372036854775807 or -9223372036854775808 in place of each value that does not
     fit), **Save as text** (the whole column as exact text) or **Cancel**.
   - Save as Excel (.xlsx): one sheet per table (name without `[ ] : * ? / \`, up to 31 characters, repeats get `~2`);
-    a table with more than 1,048,575 rows continues in `<name> (2)`...
-  - **Current table to CSV / Excel** (the whole table; with a search or a filter in the Data tab the app asks **Whole
-    table** or **Only the N rows found**) and **SQL result to CSV / Excel** (runs the last SQL again; suggested file
-    `query.csv` / `query.xlsx`).
+    a table with more than 1,048,575 rows continues in `<name> (2)`... A text longer than 32,767 characters, the limit
+    of an Excel cell, is cut, and the last message (a warning) says how many were.
+  - **Current table** (the whole table; with a search or a filter in the Data tab the app asks **Whole table** or **Only
+    the N rows found**) and **SQL result** (runs the last SQL again; suggested file `query.csv`, `query.xlsx`...; in
+    SQLite and DuckDB a repeated column name gets `_2`, `_3`..., and the result of EXPLAIN or PRAGMA only goes to CSV or
+    Excel).
   - CSV: UTF-8 with BOM, comma, quotes when needed, empty NULL, dates `YYYY-MM-DD HH:MM:SS`.
   - The save dialog opens in the folder of the open database and does not suggest the file itself; writing over the
     open database is refused. The export runs in the background with a progress bar and **Cancel**; the file is written
@@ -184,7 +195,8 @@ Rows, Columns, scope, Only marked rows, table list, favorite `Ctrl+D`, Run SQL, 
     never leaves a half-written file nor touches the previous one).
   - **Writing .mdb/.accdb: no.** There is no reliable library to write Access.
 
-**View > Log menu**: a panel with the messages of the session (time and text), selectable (`Ctrl+C`) and **Copy all**.
+**View > Log menu**: a panel with the messages of the session (time and text), selectable (`Ctrl+C`), **Copy all** and
+**Clear** (only the text of the panel).
 The text of the status bar can be copied too: right-click > **Copy** (the menu opens above the click, inside the
 window).
 
@@ -195,7 +207,7 @@ tabs General, the same as this menu, and Advanced Search, the defaults of the se
 at once. General also has the default **Rows** (100 when nothing is saved) and "Default folder to open databases" with
 Choose...: File > Open starts there (Downloads when empty).
 
-**Help > About mdb2sql menu**, the same in the 4 versions: "MDB2SQL (Rust)", "Version 1.5.10 - commit <hash>",
+**Help > About mdb2sql menu**, the same in the 5 versions: "MDB2SQL (Rust)", "Version 1.5.11 - commit <hash>",
 the runtime line (Rust, Tauri, Svelte, WebView2/WebKitGTK), "Tools: SQLite, DuckDB, mdbtools" with the versions, "ODBC
 driver support, if installed.", author, "License: GPLv2" and the GitHub / GitLab links (the app can only open these two
 addresses).
@@ -210,8 +222,8 @@ cell, `Space` mark the row.
 
 ## What the program saves on the computer
 
-- Windows `%LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-1.5.10\mdbtools\`, Linux
-  `~/.local/share/mdb2sql/rust-tauri-svelte-1.5.10/mdbtools/`: the embedded mdbtools, extracted the first time an Access
+- Windows `%LOCALAPPDATA%\mdb2sql\rust-tauri-svelte-1.5.11\mdbtools\`, Linux
+  `~/.local/share/mdb2sql/rust-tauri-svelte-1.5.11/mdbtools/`: the embedded mdbtools, extracted the first time an Access
   file is read with it (not when the Access ODBC driver reads the file; 3 programs + the GPL and LGPL licenses, less
   than 1 MB). Old versions are deleted by themselves.
 - Windows `%TEMP%\mdb2sql-rust-tauri-svelte\`, Linux `/tmp/mdb2sql-rust-tauri-svelte/` (or `$TMPDIR`): the SQLite converted from

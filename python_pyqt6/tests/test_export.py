@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 import duckdb
@@ -194,6 +195,37 @@ def test_export_result_csv_utf8_bom(manager: DBManager, tmp_path: Path) -> None:
     assert data.decode("utf-8-sig").splitlines() == ["id,name", "1,Ana", "2,Bruno", "10,carla"]
 
 
+@pytest.mark.parametrize("suffix", [".sqlite", ".duckdb"])
+def test_one_result_goes_to_a_new_database_file(manager: DBManager, tmp_path: Path, suffix: str) -> None:
+    # tabela, marcadas e SQL em SQLite e DuckDB (dono 31/12, nas 5): uma tabela so, os nomes de coluna como na tela, sem
+    # repetir (SQLite e DuckDB nao diferenciam maiusculas); o ; e o comentario do fim, varios comandos e PRAGMA tambem gravam
+    def rows(name: str, query: str, params=()) -> tuple[int, list[str], list[tuple]]:
+        out = tmp_path / f"out_{name}{suffix}"
+        count = export_result(manager, query, name, out, _noop, params=params)
+        with (duckdb if suffix == ".duckdb" else sqlite3).connect(str(out)) as conn:
+            found = conn.execute(f'SELECT * FROM "{name}"')
+            return count, [c[0] for c in found.description], found.fetchall()
+
+    assert rows("people", "SELECT id, name FROM people WHERE id > ? ORDER BY id", [1])[:2] == (2, ["id", "name"])
+    assert rows("twice", "SELECT 1 AS a, 2 AS a, 3 AS A") == (1, ["a", "a_2", "A_3"], [(1, 2, 3)])
+    assert rows("last", "SELECT 1 AS x; SELECT count(*) AS n, sum(id) - sum(id) AS z FROM people; -- fim") == (1, ["n", "z"], [(3, 0)])
+    assert rows("info", "PRAGMA table_info('people')")[0] == 3
+    with pytest.raises(ValueError, match="open database|aberto"):  # nunca por cima do arquivo aberto
+        export_result(manager, "SELECT 1 AS n", "n", Path(manager.current_db), _noop)
+
+
+def test_texts_over_the_excel_limit_are_cut_and_counted(manager: DBManager, tmp_path: Path) -> None:
+    # 32.767 unidades UTF-16 por celula: o emoji (2 unidades) no limite sai inteiro; a tela avisa quantos foram cortados
+    query = ("SELECT * FROM (VALUES (1, repeat('a', 40000)), (2, repeat('a', 32767)),"
+             " (3, repeat('a', 32766) || chr(128512))) t(id, txt)")
+    done = export_result(manager, query, "t", tmp_path / "t.xlsx", _noop)
+    assert (done, done.cut) == (3, 2)
+    book = openpyxl.load_workbook(tmp_path / "t.xlsx", read_only=True)
+    assert [len(row[1]) for row in list(book.active.values)[1:]] == [32767, 32767, 32766]
+    book.close()
+    assert export.export_sheets(manager, [("t", query, ()), ("u", query, ())], tmp_path / "all.xlsx", _noop).cut == 4
+
+
 def test_csv_folder_gives_each_table_its_own_file(manager: DBManager, tmp_path: Path) -> None:
     # nomes que so diferem no que um arquivo nao aceita (ou nas maiusculas) davam o mesmo arquivo: o CSVNames do Go
     folder = tmp_path / "csv"
@@ -271,14 +303,16 @@ def test_export_result_xlsx_keeps_text_that_looks_like_formula(tmp_path: Path) -
         )
     with DBManager(str(db_file)) as manager:
         export_result(manager, "SELECT * FROM t", "t", tmp_path / "t.xlsx", _noop)
-        export_result(manager, "SELECT bin FROM t", "t", tmp_path / "t.csv", _noop)
+        export_result(manager, "SELECT bin, true AS ok FROM t", "t", tmp_path / "t.csv", _noop)
+        # a data com fuso: o duckdb so a entrega com o pytz, e a tabela nao abria
+        assert manager.fetch_rows("SELECT TIMESTAMPTZ '2026-12-31 12:00:00+00' AS t")[0]["t"].timestamp() == 1798718400
     sheet = openpyxl.load_workbook(tmp_path / "t.xlsx")["t"]
     assert [c.value for c in sheet[2]][:2] == ["=1+1", "http://x"]
     assert sheet["A2"].data_type == "s"
     assert str(sheet["C2"].value) == "2026-07-14 01:02:03"
     # binario em hex e data que o Excel nao representa como texto, em vez de erro ou numero negativo
     assert [c.value for c in sheet[2]][3:] == ["0001", "1800-01-02 03:04:05", 1.5]
-    assert (tmp_path / "t.csv").read_text(encoding="utf-8-sig").splitlines() == ["bin", "0001"]
+    assert (tmp_path / "t.csv").read_text(encoding="utf-8-sig").splitlines() == ["bin,ok", "0001,true"]
     # BRIEF 19 c: o numero e celula numerica, a data e data (nada vira texto)
     assert sheet["F2"].data_type == "n" and sheet["C2"].is_date
 
@@ -373,6 +407,43 @@ def test_failed_or_cancelled_export_keeps_previous_file(manager: DBManager, tmp_
     assert [p.name for p in tmp_path.iterdir() if "partial" in p.name or p.suffix == ".wal"] == []
     export_result(manager, "SELECT * FROM people", "people", tmp_path / "r.csv", _noop)
     assert (tmp_path / "r.csv").read_text(encoding="utf-8-sig").startswith("id,name,score")
+
+
+@pytest.mark.parametrize("suffix", [".duckdb", ".csv"])
+def test_cancel_stops_the_query_that_is_running(manager: DBManager, tmp_path: Path, suffix: str, monkeypatch) -> None:
+    # uma consulta de minutos: antes o Cancelar so valia quando ela acabava
+    cancel, stoppable, asked = threading.Event(), export._stoppable, []
+
+    def watched(cursor, event):  # o Cancelar 0,3 s depois de a consulta ir para o motor
+        asked.append(event)
+        threading.Timer(0.3, cancel.set).start()
+        return stoppable(cursor, event)
+
+    monkeypatch.setattr(export, "_stoppable", watched)
+    start = time.monotonic()
+    with pytest.raises(Cancelled):
+        export_result(manager, "SELECT sum(a.range * b.range) AS n FROM range(1000000) a, range(1000000) b", "n",
+                      tmp_path / f"n{suffix}", _noop, cancel)
+    assert asked == [cancel] and 0.3 <= time.monotonic() - start < 20 and not list(tmp_path.glob("n*"))
+    assert manager.fetch_rows("SELECT 1 AS n") == [{"n": 1}]  # o banco continua aberto
+
+
+@pytest.mark.parametrize("suffix", [".csv", ".duckdb"])
+def test_the_table_goes_in_the_order_of_the_grid(manager: DBManager, tmp_path: Path, suffix: str) -> None:
+    # dono 31/12: a coluna do titulo clicado, os NULL no fim e os empates na ordem da tabela
+    with duckdb.connect(str(tmp_path / "o.duckdb")) as conn:
+        conn.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1, 'b'), (2, NULL), (3, 'c'), (4, 'b')) v(id, k)")
+    with DBManager(str(tmp_path / "o.duckdb")) as ordered:
+        out = tmp_path / f"t{suffix}"
+        for sort, ids in ((("k", True), [3, 1, 4, 2]), (("k", False), [1, 4, 3, 2]), (None, [1, 2, 3, 4])):
+            query, params = ordered.select_table("t", sort=sort)
+            export_result(ordered, query, "t", out, _noop, params=params)
+            if suffix == ".csv":
+                lines = out.read_text(encoding="utf-8-sig").splitlines()
+                assert lines[0] == "id,k" and [int(line.split(",")[0]) for line in lines[1:]] == ids
+            else:
+                with duckdb.connect(str(out), read_only=True) as conn:
+                    assert [row[0] for row in conn.execute("SELECT id FROM t").fetchall()] == ids
 
 
 def test_cancel_during_last_table_or_chunk_is_a_cancel(manager: DBManager, tmp_path: Path) -> None:

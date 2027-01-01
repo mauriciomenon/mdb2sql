@@ -115,10 +115,11 @@ class SettingsMenu:
             self.set_language(general["language"])
 
     def set_show_null(self, show: bool) -> None:
-        # so a grade: ligado mostra o texto NULL, desligado a celula fica vazia; copiar, filtrar e exportar nao mudam
+        # so a grade: ligado mostra o texto NULL, desligado a celula fica vazia; copiar, filtrar e exportar nao mudam. No
+        # Schema nao ha NULL do banco: a coluna fora da chave primaria fica vazia
         self.settings.setValue("show_null", bool(show))
         # e a grade da Pesquisa Avancada (criada depois da 1a chamada, em _create_terms_page)
-        for model in (self.table_model, self.schema_model, self.sql_model, getattr(self, "terms_model", None)):
+        for model in (self.table_model, self.sql_model, getattr(self, "terms_model", None)):
             if model is not None:
                 model.set_null_text(tr("grid.null") if show else "")
 

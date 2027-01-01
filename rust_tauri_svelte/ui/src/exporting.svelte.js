@@ -21,18 +21,23 @@ export function attachExporting(s) {
     if (kind === 'sql') return !!s.sqlResult?.columns.length;
     if (kind === 'found') return s.everywhere && !!s.found?.tables?.length;
     if (kind === 'terms') return !!s.termsResult?.tables.length; // 0 tabelas achadas: nada a gravar (revisao 29/11)
-    return true; // esquema do banco
+    return true; // esquema do banco e banco inteiro
   }
 
-  // nome sugerido, o que vai ao backend e a unidade da frase final de cada exportacao
+  // nome sugerido, o que vai ao backend e a unidade da frase final de cada exportacao; a tabela vai na ordem da grade, e o
+  // esquema dela com a Chave primaria quando a aba Schema a mostra
   const EXPORTS = {
-    table: () => ({ name: s.selectedTable, unit: 'Rows', request: { scope: 'table', table: s.selectedTable } }),
+    table: () => ({ name: s.selectedTable, unit: 'Rows', request: { scope: 'table', table: s.selectedTable, ...(s.dataSort && { sort: s.dataSort }) } }),
     marked: () => ({
       name: `${s.selectedTable}_marcadas`,
       unit: 'Rows',
       request: { scope: 'marked', table: s.selectedTable, ids: s.markedRows.map((row) => row[ROW_ID]) },
     }),
-    tableSchema: () => ({ name: `${s.selectedTable}_schema`, unit: 'Rows', request: { scope: 'schema', table: s.selectedTable, labels: s.schemaLabels() } }),
+    tableSchema: () => ({
+      name: `${s.selectedTable}_schema`,
+      unit: 'Rows',
+      request: { scope: 'schema', table: s.selectedTable, labels: [...s.schemaLabels(), ...s.schemaColumns.slice(3).map((c) => c.name)] },
+    }),
     dbSchema: () => ({ name: `${stem(s.openedPath)}_schema`, unit: 'Rows', request: { scope: 'schema', labels: s.schemaLabels() } }),
     tables: () => ({ folder: true, unit: 'Tables', request: { scope: 'tables' } }),
     sql: () => ({ name: 'query', unit: 'Rows', request: { scope: 'sql', sql: s.lastSql } }),
@@ -43,6 +48,8 @@ export function attachExporting(s) {
       unit: 'Tables',
       request: { scope: 'terms', labels: [] },
     }),
+    // o que Arquivo > Salvar grava, como uma exportacao: o arquivo aberto continua o mesmo e nada conta como salvo
+    database: () => ({ name: stem(s.openedPath), unit: 'Tables', request: { scope: 'database' } }),
   };
   // titulos Tabela, Coluna, Tipo, Aceita nulo e os valores Sim e Nao do esquema exportado, no idioma da tela
   const schemaLabels = () => ['tables.name', 'schema.column', 'schema.type', 'schema.nullable', 'schema.yes', 'schema.no'].map((key) => s.t(key));
@@ -62,19 +69,16 @@ export function attachExporting(s) {
       // a pesquisa digitada que ainda espera os 300 ms vale agora: o numero da pergunta e o das linhas exportadas
       clearTimeout(s.searchTimer);
       await s.openTable(s.selectedTable);
-      // padrao dos dialogos (01/12): titulo Exportar, a pergunta, os 3 a direita, X = Cancelar (como o Python)
-      const choice = await s.ask({
-        title: s.t('file.export'),
-        text: s.t('export.ask', { count: s.fmt(s.matchCount) }),
-        x: 'common.cancel',
-        buttons: [
-          { id: 'all', key: 'export.wholeTable', primary: true, right: true },
-          { id: 'found', key: 'export.foundRows', values: { count: s.fmt(s.matchCount) }, right: true },
-          { id: 'cancel', key: 'common.cancel', right: true },
-        ],
-      });
-      if (choice !== 'all' && choice !== 'found') return; // Cancelar ou Esc
-      if (choice === 'found') Object.assign(request, { filters: s.filters, search: s.search.trim() });
+      const part = await s.askPart('file.export', 'export.ask', 'export.wholeTable', 'export.foundRows', s.matchCount);
+      if (part === null) return; // Cancelar ou Esc
+      if (part) Object.assign(request, { filters: s.filters, search: s.search.trim() });
+    }
+    // relatorio da Pesquisa Avancada com linhas marcadas (em qualquer tabela): todas as encontradas ou so as marcadas
+    const marked = kind === 'terms' ? [...s.termsMarks.values()].flat().length : 0;
+    if (marked) {
+      const part = await s.askPart('file.export', 'terms.askExport', 'terms.allFound', 'terms.markedRows', marked);
+      if (part === null) return;
+      if (part) request.marks = Object.fromEntries(s.termsMarks);
     }
     const dir = defaultSaveDir(s.openedPath, s.loadSetting(s.LAST_DIR_KEY));
     try {
@@ -83,7 +87,7 @@ export function attachExporting(s) {
         : await invoke('plugin:dialog|save', {
             options: {
               title,
-              defaultPath: joinPath(dir, suggestedName(name, format, s.readFile)),
+              defaultPath: joinPath(dir, suggestedName(name, format, s.readFile, s.copyName)),
               filters: [{ name: s.t(`save.${format}`), extensions: [format] }],
             },
           });
@@ -112,10 +116,9 @@ export function attachExporting(s) {
     }
   }
 
-  // a caixa de andamento: "Exportar" / "Exportando para <arquivo>"; Arquivo > Salvar: "Salvar" / "Salvando em <arquivo>",
-  // como o Python (decisao 10)
-  async function openProgress(request) {
-    const saving = request.scope === 'database' || request.scope === 'converted';
+  // a caixa de andamento: "Exportar" / "Exportando para <arquivo>"; Arquivo > Salvar (saving): "Salvar" / "Salvando em
+  // <arquivo>", como o Python (decisao 10)
+  async function openProgress(request, saving) {
     s.progress = { title: saving ? 'file.save' : 'file.export', saving, name: baseName(request.path), path: request.path, done: 0, total: 0, item: '' };
     s.progressDialog.showModal();
     await tick();
@@ -133,17 +136,19 @@ export function attachExporting(s) {
     return null;
   }
 
-  // NIVEL BASICO: Roda a exportacao (ou o Salvar do banco inteiro) com a barra de progresso e Cancelar; no fim, a frase
-  // com as tabelas ou linhas gravadas (e as abas, se foi Excel); unit null: a copia do SQLite convertido (frase de salvo).
-  // Devolve true se gravou
-  async function runExport(request, unit) {
+  // NIVEL BASICO: Roda a exportacao (ou o Salvar do banco inteiro: saving) com a barra de progresso e Cancelar; no fim, a
+  // frase com as tabelas ou linhas gravadas; unit null: a copia do SQLite convertido (frase de salvo). Texto cortado no limite
+  // de uma celula do Excel: aviso, com quantos foram no fim da frase. Devolve true se gravou
+  async function runExport(request, unit, saving = false) {
     let finish, wide;
     s.exportEnd = new Promise((resolve) => (finish = resolve));
-    await openProgress(request);
+    await openProgress(request, saving);
     try {
       const done = await invoke('export', { request });
-      const values = { count: s.fmt(done.count), sheets: s.fmt(done.sheets ?? 0), path: request.path };
-      s.showStatus(unit ? `status.exported${unit}${done.sheets == null ? '' : 'Sheets'}` : 'status.sqliteSaved', values);
+      const values = { count: s.fmt(done.count), path: request.path };
+      const phrase = unit ? `status.exported${unit}` : 'status.sqliteSaved';
+      if (done.cut) s.showWarning(phrase, values, ['export.cut', { count: s.fmt(done.cut) }]);
+      else s.showStatus(phrase, values);
       return true;
     } catch (err) {
       wide = exportFailed(err, request);
@@ -154,7 +159,7 @@ export function attachExporting(s) {
     }
     if (!wide) return false;
     const choice = await askWide(wide);
-    if (choice === 'limit' || choice === 'text') return runExport({ ...request, wide: choice }, unit);
+    if (choice === 'limit' || choice === 'text') return runExport({ ...request, wide: choice }, unit, saving);
     s.error = { key: 'export.cancelled', values: { name: baseName(request.path) } }; // Cancelar, Esc ou X: erro (dono 28/12)
     s.note('error', s.error);
     return false;

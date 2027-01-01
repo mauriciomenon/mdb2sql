@@ -1,5 +1,6 @@
 #include "infra/ConversorAccess.h"
 
+#include "dominio/Idioma.h"
 #include "infra/ConversorAccessOdbc.h"
 #include "infra/ClausulasSql.h"
 #include "infra/Exportador.h"
@@ -177,7 +178,7 @@ namespace mdb2sql {
             configurarAmbienteMdbtools(proc, programa);
             proc.start(QIODevice::ReadOnly);
             if (!proc.waitForStarted(5000)) {
-                erroMsg = QStringLiteral("Falha ao iniciar %1: %2").arg(programa, proc.errorString());
+                erroMsg = t("error.tool_start").arg(programa, proc.errorString());
                 return false;
             }
             while (proc.state() != QProcess::NotRunning) {
@@ -203,7 +204,7 @@ namespace mdb2sql {
             }
             if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
                 const QString errTxt = QString::fromUtf8(outErr).trimmed();
-                erroMsg = QStringLiteral("%1 falhou (código %2): %3")
+                erroMsg = t("error.tool_code")
                               .arg(QFileInfo(programa).fileName())
                               .arg(proc.exitCode())
                               .arg(errTxt.isEmpty() ? proc.errorString() : errTxt);
@@ -212,7 +213,6 @@ namespace mdb2sql {
             return true;
         }
 
-        QAtomicInt contadorTemp;
         QAtomicInt contadorConv;
 
         QString caminhoExecutavel(const QString& dir, const QString& base) {
@@ -246,11 +246,6 @@ namespace mdb2sql {
         }
 
     } // namespace
-
-    bool ehArquivoAccess(const QString& caminho) {
-        const QString ext = QFileInfo(caminho).suffix().toLower();
-        return ext == QLatin1StringView("accdb") || ext == QLatin1StringView("mdb");
-    }
 
     QString mapearTipoAccessParaSqlite(const QString& tipoAccess) {
         // The declared types of the other stacks: the same Access file gives the same SQLite in all of them.
@@ -393,15 +388,6 @@ namespace mdb2sql {
         return {};
     }
 
-    QString criarCaminhoTemporarioSqlite() {
-        const QString base =
-            QStandardPaths::writableLocation(QStandardPaths::TempLocation) +
-            QStringLiteral("/mdb2sql-cpp");
-        QDir().mkpath(base);
-        const qint64 pid = QCoreApplication::applicationPid();
-        const int seq = contadorTemp.fetchAndAddRelaxed(1);
-        return QDir(base).filePath(QStringLiteral("conv-%1-%2.sqlite").arg(pid).arg(seq));
-    }
 
     ResultadoConversaoAccess converterAccessParaSqlite(
         const QString& caminhoAccess, const QString& destinoSqlite, const QString& dirMdbtools,
@@ -410,14 +396,12 @@ namespace mdb2sql {
         ResultadoConversaoAccess res;
         const QFileInfo info(caminhoAccess);
         if (!info.exists() || !info.isFile()) {
-            res.erro = QStringLiteral("Arquivo Access não encontrado: %1").arg(caminhoAccess);
+            res.erro = t("error.access_not_found").arg(caminhoAccess);
             return res;
         }
         const QString toolsDir = localizarMdbtools(dirMdbtools);
         if (toolsDir.isEmpty()) {
-            res.erro = QStringLiteral(
-                "mdbtools (mdb-schema / mdb-export) não encontrado. Defina MDB2SQL_MDBTOOLS_DIR "
-                "ou adicione mdbtools ao PATH.");
+            res.erro = t("error.no_mdbtools");
             return res;
         }
 
@@ -589,11 +573,8 @@ namespace mdb2sql {
         if (dirMdb.isEmpty()) {
             ResultadoConversaoAccess falha;
             falha.erro = erroOdbc.isEmpty()
-                             ? QStringLiteral(
-                                   "Para abrir arquivos Access (.mdb/.accdb), instale o driver "
-                                   "Microsoft Access Database Engine 64 bits (ODBC) ou coloque "
-                                   "mdb-schema e mdb-export na subpasta mdbtools.")
-                             : QStringLiteral("ODBC Access falhou (%1) e mdbtools não foi encontrado.")
+                             ? t("error.access_help")
+                             : t("error.odbc_no_mdbtools")
                                    .arg(erroOdbc);
             return falha;
         }

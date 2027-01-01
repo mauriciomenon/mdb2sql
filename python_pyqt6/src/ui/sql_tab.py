@@ -2,6 +2,8 @@
 # e a grade do resultado (Linhas 100/500/1000)
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
+import time
+
 from PyQt6.QtCore import QPoint, QSize, Qt
 from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QSplitter, QToolButton, QVBoxLayout, QWidget
@@ -114,17 +116,18 @@ class SqlTab:
         self._sql_request += 1
         self.tabs.setCurrentWidget(self.sql_page)
         self._set_message(self.sql_info, tr("status.sql_running"), log=False)
-        self._run(
-            self._sql_request,
-            lambda _report: (query, *manager.execute_query(query, limit)),
-            self._on_sql_done,
-            self._on_sql_error,
-        )
+
+        def task(_report) -> tuple:
+            start = time.perf_counter()
+            result = manager.execute_query(query, limit)
+            return query, *result, round(1000 * (time.perf_counter() - start))
+
+        self._run(self._sql_request, task, self._on_sql_done, self._on_sql_error)
 
     def _on_sql_done(self, request_id: int, result: object) -> None:
         if request_id != self._sql_request:
             return
-        query, columns, rows, more = result  # type: ignore[misc]
+        query, columns, rows, more, elapsed = result  # type: ignore[misc]
         self.sql_model.set_rows(rows, columns)  # as ocultas voltam (Grids._grid_reset)
         self.sql_table.sortByColumn(-1, Qt.SortOrder.AscendingOrder)  # volta para a ordem do backend
         self._fit_columns(self.sql_table)
@@ -146,7 +149,7 @@ class SqlTab:
             self._set_message(self.status_label, other or self._status_info, error=bool(other), log=False)
         # dono 14/12: a barra de status fica no arquivo aberto, como Go e Zig; o resultado ao lado do Executar e no Log
         self._set_message(self.sql_info, message, log=False)
-        self.log(message)
+        self.log(tr("log.sql_done", result=message, ms=num(elapsed)))
         self._update_export_actions()
 
     def _on_sql_error(self, request_id: int, message: str) -> None:

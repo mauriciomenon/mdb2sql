@@ -1,5 +1,6 @@
 // NIVEL BASICO: Gravacao: banco inteiro (Arquivo > Salvar) para .duckdb, .sqlite ou .xlsx (uma aba por tabela);
-// tabela, linhas, esquema ou resultado do SQL para .csv (UTF-8 com BOM) ou .xlsx; varias consultas num .xlsx so
+// tabela, linhas, esquema ou resultado do SQL para .csv (UTF-8 com BOM) ou .xlsx; tabela, linhas ou resultado do SQL num
+// .sqlite ou .duckdb de uma tabela; varias consultas num .xlsx so
 // (uma aba cada); todas as tabelas em CSV numa pasta (um arquivo por tabela).
 // .mdb/.accdb nao: o formato do Access e proprietario e nao ha biblioteca confiavel para grava-lo.
 //
@@ -24,20 +25,20 @@ const ROWS_PER_TICK: usize = 10_000;
 
 pub type Progress<'a> = &'a mut dyn FnMut(usize, usize, &str) -> Result<(), String>;
 
-// NIVEL BASICO: O que foi gravado: tabelas (banco inteiro) ou linhas (tabela/SQL), e abas se foi Excel
-// a interface monta a frase no idioma escolhido
-#[derive(Debug, PartialEq, serde::Serialize)]
+// NIVEL BASICO: O que foi gravado: tabelas (banco inteiro) ou linhas (tabela/SQL); a interface monta a frase no idioma
+// escolhido
+#[derive(Debug, Default, PartialEq, serde::Serialize)]
 pub struct Summary {
     pub count: usize,
-    pub sheets: Option<usize>,
+    pub cut: usize, // textos cortados no limite de uma celula do Excel (EXCEL_MAX_TEXT): a tela avisa
 }
 
 // NIVEL BASICO: O que exportar: tabela atual, so as linhas dela que a aba Data achou ou marcou, resultado do SQL, ou
-// uma consulta do proprio app com o nome da aba (esquema)
+// uma consulta do proprio app com o nome da aba (esquema, relatorio da Pesquisa Avancada)
 pub enum Source {
     Table(String),
-    // tabela, " WHERE ..." (de DBManager::rows_where ou marked_where) e os parametros dele: valores e palavras nunca vao
-    // no texto do SQL
+    // tabela, " WHERE ..." (de DBManager::rows_where ou marked_where) com a ordem da grade (grid_order) e os parametros dele:
+    // valores e palavras nunca vao no texto do SQL
     Rows(String, String, Vec<duckdb::types::Value>),
     Sql(String),
     // nome da aba e SELECT
@@ -45,7 +46,7 @@ pub enum Source {
 }
 
 impl Source {
-    fn select(&self) -> String {
+    pub(crate) fn select(&self) -> String {
         match self {
             Source::Table(t) => format!("SELECT * FROM {}", ident(t)),
             Source::Rows(t, filter, _) => format!("SELECT * FROM {}{filter}", ident(t)),
@@ -61,10 +62,11 @@ impl Source {
         }
     }
 
-    fn sheet_base(&self) -> &str {
+    // o nome dela no arquivo: da aba, da tabela ou do CSV
+    pub(crate) fn name(&self) -> &str {
         match self {
             Source::Table(t) | Source::Rows(t, _, _) | Source::Query(t, _) => t,
-            Source::Sql(_) => "Result",
+            Source::Sql(_) => "query",
         }
     }
 }
@@ -125,8 +127,8 @@ fn xlsx_err(e: XlsxError) -> String {
 
 // NIVEL BASICO: Escreve um valor do DuckDB numa celula com o tipo mais proximo: todo numero e celula numerica (secao
 // 19 c e h; o Excel guarda ~15 digitos), datas viram data do Excel (antes de 1900 o Excel nao tem data: vai texto),
-// NULL fica vazio e o texto e cortado em 32.767.
-fn write_cell(ws: &mut Worksheet, row: u32, col: u16, value: ValueRef, date: &Format, datetime: &Format) -> Result<(), XlsxError> {
+// NULL fica vazio e o texto e cortado em 32.767 (cut conta os cortados).
+fn write_cell(ws: &mut Worksheet, row: u32, col: u16, value: ValueRef, date: &Format, datetime: &Format, cut: &mut usize) -> Result<(), XlsxError> {
     let text = |v: ValueRef| json_text(&value_to_json(v));
     match value {
         ValueRef::Null => return Ok(()),
@@ -155,11 +157,15 @@ fn write_cell(ws: &mut Worksheet, row: u32, col: u16, value: ValueRef, date: &Fo
                 Err(_) => ws.write_string(row, col, s),
             }
         }
-        ValueRef::Text(t) => {
-            let s = String::from_utf8_lossy(t);
-            ws.write_string(row, col, truncate_utf16(&s, EXCEL_MAX_TEXT))
+        other => {
+            let whole = match other {
+                ValueRef::Text(t) => String::from_utf8_lossy(t),
+                _ => text(other).into(),
+            };
+            let shown = truncate_utf16(&whole, EXCEL_MAX_TEXT);
+            *cut += usize::from(shown.len() < whole.len());
+            ws.write_string(row, col, shown)
         }
-        other => ws.write_string(row, col, truncate_utf16(&text(other), EXCEL_MAX_TEXT)),
     }
     .map(|_| ())
 }
@@ -189,7 +195,7 @@ fn fit_columns(wb: &mut Workbook, widths: &[usize]) -> Result<(), String> {
 }
 
 // NIVEL BASICO: Resultado de um SELECT em abas: cabecalho na 1a linha, nova aba "<nome> (2)" a cada
-// max_rows linhas de dados. Devolve (nome da aba, linhas de dados) de cada aba criada.
+// max_rows linhas de dados. Devolve (nome da aba, linhas de dados) de cada aba criada e quantos textos foram cortados.
 #[allow(clippy::too_many_arguments)] // os parametros do SELECT vao junto com ele
 pub(crate) fn write_sheets(
     wb: &mut Workbook,
@@ -200,7 +206,7 @@ pub(crate) fn write_sheets(
     params: &[duckdb::types::Value],
     max_rows: usize,
     tick: &mut dyn FnMut() -> Result<(), String>,
-) -> Result<Vec<(String, usize)>, String> {
+) -> Result<(Vec<(String, usize)>, usize), String> {
     let bold = Format::new().set_bold();
     let date = Format::new().set_num_format("yyyy-mm-dd");
     let datetime = Format::new().set_num_format("yyyy-mm-dd hh:mm:ss");
@@ -222,7 +228,7 @@ pub(crate) fn write_sheets(
     // cabecalho em negrito: um caractere a mais
     let header: Vec<usize> = names.iter().map(|name| name.chars().count() + 1).collect();
     let mut widths = header.clone();
-    let mut total = 0usize;
+    let (mut total, mut cut) = (0usize, 0usize);
     while let Some(row) = rows.next().map_err(|e| format!("{base}: {e}"))? {
         if sheets.last().is_some_and(|s| s.1 == max_rows) {
             fit_columns(wb, &widths)?;
@@ -235,7 +241,7 @@ pub(crate) fn write_sheets(
         for (c, width) in widths.iter_mut().enumerate() {
             let value = row.get_ref(c).map_err(|e| e.to_string())?;
             *width = (*width).max(shown_len(value));
-            write_cell(ws, r, c as u16, value, &date, &datetime).map_err(xlsx_err)?;
+            write_cell(ws, r, c as u16, value, &date, &datetime, &mut cut).map_err(xlsx_err)?;
         }
         sheets.last_mut().expect("sheet just added").1 += 1;
         total += 1;
@@ -244,7 +250,7 @@ pub(crate) fn write_sheets(
         }
     }
     fit_columns(wb, &widths)?;
-    Ok(sheets)
+    Ok((sheets, cut))
 }
 
 fn csv_field(text: &str) -> String {
@@ -277,7 +283,8 @@ fn write_csv(
             .map(|c| row.get_ref(c).map(|v| csv_field(&json_text(&value_to_json(v)))))
             .collect::<Result<_, _>>()
             .map_err(|e| e.to_string())?;
-        write!(out, "{}\r\n", fields.join(",")).map_err(io)?;
+        // uma coluna so e vazia: "", porque quem le um CSV pula a linha em branco
+        write!(out, "{}\r\n", if fields == [""] { "\"\"".to_string() } else { fields.join(",") }).map_err(io)?;
         count += 1;
         if count.is_multiple_of(ROWS_PER_TICK) {
             tick()?;
@@ -288,14 +295,16 @@ fn write_csv(
 }
 
 // NIVEL BASICO: Grava numa pasta temporaria propria ".<arquivo>.<pid>-<n>.partial\" ao lado do destino e so no fim
-// move o arquivo para o nome escolhido; o destino anterior so e substituido se tudo deu certo
+// move o arquivo para o nome escolhido; o destino anterior so e substituido se tudo deu certo. O Cancelar que chega nas
+// ultimas linhas (ou com o arquivo ja a fechar) ainda vale: o destino fica como estava
 // NIVEL TECNICO: create_dir is atomic and fails if the folder exists, so the folder is ours alone (no
 // check-then-create race) and cleaning it up never touches a file of the user; the DuckDB .wal lands inside it
 // too. Same folder as the target, so the final rename stays on one disk and replaces the target in one step.
-pub(crate) fn via_partial<T>(path: &Path, write: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn via_partial<T>(path: &Path, progress: Progress, write: impl FnOnce(&Path, Progress) -> Result<T, String>) -> Result<T, String> {
     let (dir, file_name) = partial_dir(path)?;
     let partial = dir.join(&file_name);
-    let result = write(&partial).and_then(|summary| {
+    let result = write(&partial, &mut *progress).and_then(|summary| {
+        progress(1, 1, "")?;
         std::fs::rename(&partial, path).map_err(|e| write_error(path, e))?;
         Ok(summary)
     });
@@ -327,32 +336,38 @@ fn write_error(path: &Path, e: std::io::Error) -> String {
     format!("{}{}: {e}", if locked { "[[err.cannotWrite]]\n" } else { "" }, path.display())
 }
 
-// NIVEL BASICO: Banco inteiro (Arquivo > Salvar): format = "duckdb", "sqlite" ou "xlsx"
-pub fn export_database(conn: &Connection, format: &str, wide: Option<Wide>, path: &Path, progress: Progress) -> Result<Summary, String> {
-    write_tables(conn, &list_tables(conn)?, format, wide, path, progress)
+// as tabelas (e views) da conexao, uma fonte cada
+pub fn all_tables(conn: &Connection) -> Result<Vec<Source>, String> {
+    Ok(list_tables(conn)?.into_iter().map(Source::Table).collect())
 }
 
-// NIVEL BASICO: Estas tabelas (ou views) da conexao num arquivo: format = "duckdb", "sqlite" ou "xlsx"; wide so vale no sqlite
-pub fn write_tables(conn: &Connection, tables: &[String], format: &str, wide: Option<Wide>, path: &Path, progress: Progress) -> Result<Summary, String> {
-    let n = tables.len();
+// NIVEL BASICO: Banco inteiro (Arquivo > Salvar): format = "duckdb", "sqlite" ou "xlsx"
+pub fn export_database(conn: &Connection, format: &str, wide: Option<Wide>, path: &Path, progress: Progress) -> Result<Summary, String> {
+    write_tables(conn, &all_tables(conn)?, format, wide, path, progress)
+}
+
+// NIVEL BASICO: Estas fontes num arquivo, cada uma uma tabela (ou aba) com o nome dela: format = "duckdb", "sqlite" ou "xlsx";
+// wide so vale no sqlite. Table ou Query: a fonte com parametros (Rows) passa por export_one_table
+pub fn write_tables(conn: &Connection, sources: &[Source], format: &str, wide: Option<Wide>, path: &Path, progress: Progress) -> Result<Summary, String> {
+    let n = sources.len();
     if format == "xlsx" {
-        let sources: Vec<Source> = tables.iter().map(|t| Source::Table(t.clone())).collect();
-        return export_workbook(conn, &sources, path, progress);
+        return export_workbook(conn, sources, path, progress);
     }
-    via_partial(path, |partial| match format {
+    via_partial(path, progress, |partial, progress| match format {
         "duckdb" => {
             conn.execute_batch(&format!("ATTACH {} AS mdb2sql_out", literal(&partial.to_string_lossy())))
                 .map_err(|e| e.to_string())?;
-            let copied = tables.iter().enumerate().try_for_each(|(i, t)| {
-                progress(i, n, t)?;
-                conn.execute_batch(&format!("CREATE TABLE mdb2sql_out.main.{0} AS SELECT * FROM {0}", ident(t)))
-                    .map_err(|e| format!("{t}: {e}"))
+            let copied = sources.iter().enumerate().try_for_each(|(i, source)| {
+                let name = source.name();
+                progress(i, n, name)?;
+                conn.execute_batch(&format!("CREATE TABLE mdb2sql_out.main.{} AS {}", ident(name), source.select()))
+                    .map_err(|e| format!("{name}: {e}"))
             });
             // DETACH sempre: sem ele o arquivo fica preso e nao da para renomear nem apagar
             let detached = conn.execute_batch("DETACH mdb2sql_out").map_err(|e| e.to_string());
-            copied.and(detached).map(|_| Summary { count: n, sheets: None })
+            copied.and(detached).map(|_| Summary { count: n, ..Default::default() })
         }
-        "sqlite" => sqlite_io::export(conn, tables, partial, wide, progress).map(|_| Summary { count: n, sheets: None }),
+        "sqlite" => sqlite_io::export(conn, sources, partial, wide, progress).map(|_| Summary { count: n, ..Default::default() }),
         other => Err(format!("Unknown export format: {other}")),
     })
 }
@@ -360,19 +375,19 @@ pub fn write_tables(conn: &Connection, tables: &[String], format: &str, wide: Op
 // NIVEL BASICO: Varias fontes num .xlsx so, uma aba por fonte (banco inteiro, resultado da busca em todas as tabelas)
 pub fn export_workbook(conn: &Connection, sources: &[Source], path: &Path, progress: Progress) -> Result<Summary, String> {
     let n = sources.len();
-    via_partial(path, |partial| {
+    via_partial(path, progress, |partial, progress| {
         let mut wb = Workbook::new();
         let mut namer = SheetNamer::default();
-        let mut sheets = 0;
+        let mut cut = 0;
         for (i, source) in sources.iter().enumerate() {
-            let base = source.sheet_base();
+            let base = source.name();
             progress(i, n, base)?;
             let mut tick = || progress(i, n, base);
-            sheets += write_sheets(&mut wb, &mut namer, conn, base, &source.select(), source.params(), EXCEL_MAX_DATA_ROWS, &mut tick)?.len();
+            cut += write_sheets(&mut wb, &mut namer, conn, base, &source.select(), source.params(), EXCEL_MAX_DATA_ROWS, &mut tick)?.1;
         }
         progress(n, n, "[[progress.saving]]")?;
         wb.save(partial).map_err(xlsx_err)?;
-        Ok(Summary { count: n, sheets: Some(sheets) })
+        Ok(Summary { count: n, cut })
     })
 }
 
@@ -402,21 +417,21 @@ pub fn csv_files(dir: &Path, tables: &[String]) -> Vec<PathBuf> {
     tables.iter().map(|table| dir.join(format!("{}.csv", unique(safe_file_name(table))))).collect()
 }
 
-// NIVEL BASICO: Todas estas tabelas (ou views) em CSV na pasta, um arquivo por tabela. Ficam prontos numa pasta
+// NIVEL BASICO: Todas estas fontes em CSV na pasta, um arquivo por tabela. Ficam prontos numa pasta
 // temporaria dentro da escolhida e so no fim vao para os seus nomes: cancelada ou com erro no meio, a exportacao nao
 // deixa parte dos arquivos nem troca os que ja estavam la (como no Go; 1.5.1)
-pub fn export_folder(conn: &Connection, tables: &[String], dir: &Path, progress: Progress) -> Result<Summary, String> {
-    let n = tables.len();
-    let files = csv_files(dir, tables);
+pub fn export_folder(conn: &Connection, sources: &[Source], dir: &Path, progress: Progress) -> Result<Summary, String> {
+    let n = sources.len();
+    let files = csv_files(dir, &sources.iter().map(|source| source.name().to_string()).collect::<Vec<_>>());
     let (tmp, _) = partial_dir(&dir.join("csv"))?;
     let staged = |file: &Path| tmp.join(file.file_name().unwrap_or_default());
     let mut kept = false; // o desfazer falhou: a pasta temporaria guarda os arquivos antigos e o erro diz onde ela esta
     let result = (|| {
-        for (i, (table, file)) in tables.iter().zip(&files).enumerate() {
-            progress(i, n, table)?;
-            let select = format!("SELECT * FROM {}", ident(table));
-            write_csv(conn, &select, &[], &staged(file), &mut || progress(i, n, table))?;
+        for (i, (source, file)) in sources.iter().zip(&files).enumerate() {
+            progress(i, n, source.name())?;
+            write_csv(conn, &source.select(), source.params(), &staged(file), &mut || progress(i, n, source.name()))?;
         }
+        progress(n, n, "")?; // o Cancelar das ultimas linhas, antes de trocar qualquer arquivo
         // arquivo preso por outro programa falha aqui, antes de qualquer troca; so arquivo (uma pasta sumiria com tmp)
         let old = |file: &Path| tmp.join(format!("{}.old", file.file_name().unwrap_or_default().to_string_lossy()));
         let (mut saved, mut placed) = (Vec::new(), Vec::new());
@@ -437,7 +452,7 @@ pub fn export_folder(conn: &Connection, tables: &[String], dir: &Path, progress:
             None => format!("{e}\n[[err.oldFilesKept]] {}", tmp.display()),
         };
         moved.map_err(|e| if kept { kept_in(e) } else { e })?;
-        Ok(Summary { count: n, sheets: None })
+        Ok(Summary { count: n, ..Default::default() })
     })();
     if !kept {
         let _ = std::fs::remove_dir_all(&tmp);
@@ -447,22 +462,39 @@ pub fn export_folder(conn: &Connection, tables: &[String], dir: &Path, progress:
 
 // NIVEL BASICO: Tabela atual ou resultado do SQL: format = "csv" ou "xlsx"
 pub fn export_source(conn: &Connection, source: &Source, format: &str, path: &Path, progress: Progress) -> Result<Summary, String> {
-    let base = source.sheet_base().to_string();
+    let base = source.name().to_string();
     let select = source.select();
     progress(0, 1, &base)?;
-    via_partial(path, |partial| match format {
+    via_partial(path, progress, |partial, progress| match format {
         "csv" => write_csv(conn, &select, source.params(), partial, &mut || progress(0, 1, &base))
-            .map(|rows| Summary { count: rows, sheets: None }),
+            .map(|rows| Summary { count: rows, ..Default::default() }),
         "xlsx" => {
             let mut wb = Workbook::new();
             let mut tick = || progress(0, 1, &base);
-            let sheets =
+            let (sheets, cut) =
                 write_sheets(&mut wb, &mut SheetNamer::default(), conn, &base, &select, source.params(), EXCEL_MAX_DATA_ROWS, &mut tick)?;
             progress(1, 1, "[[progress.saving]]")?;
             wb.save(partial).map_err(xlsx_err)?;
             let rows: usize = sheets.iter().map(|s| s.1).sum();
-            Ok(Summary { count: rows, sheets: Some(sheets.len()) })
+            Ok(Summary { count: rows, cut })
         }
         other => Err(format!("Unknown export format: {other}")),
     })
+}
+
+// NIVEL BASICO: Tabela atual, linhas marcadas ou resultado do SQL num arquivo novo de SQLite ou DuckDB com uma tabela so, do
+// nome da fonte, pelo gravador do banco inteiro (write_tables). O total e de linhas
+// shortcut: marked, found or sorted rows and the SQL result go to a temporary table first (the result runs once), so they
+// must fit the DuckDB memory limit; write them straight to the file if one ever does not
+pub fn export_one_table(conn: &Connection, source: &Source, format: &str, wide: Option<Wide>, path: &Path, progress: Progress) -> Result<Summary, String> {
+    let name = source.name();
+    progress(0, 1, name)?;
+    if !matches!(source, Source::Table(_)) {
+        // a temporaria vem antes na procura do nome e some com a conexao
+        let create = format!("CREATE OR REPLACE TEMP TABLE {} AS {}", ident(name), source.select());
+        conn.execute(&create, duckdb::params_from_iter(source.params())).map_err(|e| e.to_string())?;
+    }
+    let rows: i64 = conn.query_row(&format!("SELECT count(*) FROM {}", ident(name)), [], |row| row.get(0)).map_err(|e| e.to_string())?;
+    let written = write_tables(conn, &[Source::Table(name.to_string())], format, wide, path, progress)?;
+    Ok(Summary { count: rows as usize, ..written })
 }

@@ -11,8 +11,8 @@
   // colunas), hidden (Set das ocultas) } e, so na aba Data, filter(nome, valor), clearFilters() e filtered (o menu da celula)
   // t: traducao do idioma escolhido (i18n.js); nullText: texto da celula NULL na grade (Settings > Exibir NULL)
   // selected ({ row, col }, celula escolhida): quem usa a grade le para os itens do menu Editar
-  // marks (so a aba Dados): { has(linha), toggle(linha) } das linhas marcadas
-  // extra: itens a mais no fim do menu da celula: { label, off, run(linha) } ou { label, off, items: [{ label, run }] }
+  // marks (aba Dados e Pesquisa Avancada): { has(linha), toggle(linha) } das linhas marcadas
+  // extra: itens a mais no fim do menu da celula: { label, off, run(linha) }, { label, off, items: [{ label, run }] } ou '-'
   let {
     columns,
     rows,
@@ -229,7 +229,9 @@
         <tr data-r={r}>
           <td class="n" aria-hidden="true">{first + r}</td>
           {#if marks}
-            <td class="mark"><input type="checkbox" aria-label={t('marks.tip')} checked={marks.has(row)} onchange={() => marks.toggle(row)} /></td>
+            <!-- a linha marcada sobe na aba Dados e esta caixa passa a mostrar outra: o clique e desfeito nela, e a marca a
+                 redesenha (ficava marcada na linha errada) -->
+            <td class="mark"><input type="checkbox" aria-label={t('marks.tip')} checked={marks.has(row)} onchange={({ currentTarget: box }) => ((box.checked = !box.checked), marks.toggle(row))} /></td>
           {/if}
           {#each columns as col, c (c)}
             {@const value = row[col.name]}
@@ -239,13 +241,11 @@
             <td data-c={c} class:num={isNumeric(col.type)} class:selected={isSelected} style={sized(col.name)}>{cellText(value, nullText)}</td>
           {/each}
         </tr>
-      {:else}
-        <tr>
-          <td class="null" colspan={Math.max(columns.length, 1) + (marks ? 2 : 1)}>{emptyText}</td>
-        </tr>
       {/each}
     </tbody>
   </table>
+  <!-- fora da tabela, como o Go: a frase nao alarga as colunas nem ganha as linhas de uma celula -->
+  {#if !rows.length && emptyText}<p class="none">{emptyText}</p>{/if}
 </div>
 
 {#if menu?.header}
@@ -289,11 +289,13 @@
     </button>
     <button type="button" role="menuitem" onclick={() => copy('row')}>{t('grid.copyRow')}</button>
     <button type="button" role="menuitem" onclick={() => copy('row-header')}>{t('grid.copyRowHeader')}</button>
-    <!-- itens de quem usa a grade (aba Dados: linhas marcadas; aba Termos: copiar os acertos e o relatorio); item com
+    <!-- itens de quem usa a grade (aba Dados: linhas marcadas; aba Termos: copiar os acertos, marcar e o relatorio); item com
          `items` abre um submenu ao lado -->
     {#if extra.length}<div class="separator" role="separator"></div>{/if}
     {#each extra as entry, i}
-      {#if entry.items}
+      {#if entry === '-'}
+        <div class="separator" role="separator"></div>
+      {:else if entry.items}
         <div class="sub-root" role="none" onmouseenter={() => (openSub = i)} onmouseleave={() => (openSub = -1)}>
           <button
             type="button"
@@ -468,9 +470,11 @@
     text-align: right; /* so a celula: todo titulo fica a esquerda (dono 10/12) */
   }
 
-  /* sem linhas: a frase com a margem do Go; a cor e o contraste das outras celulas */
-  .null {
+  /* sem linhas: a frase embaixo do titulo, com a margem e a cor apagada das outras versoes */
+  .none {
+    margin: 0;
     padding: 16px;
+    color: var(--muted);
   }
 
   /* menu alto (tabela com muitas colunas): cabe na janela e so a lista de colunas rola */

@@ -64,7 +64,12 @@ BASE = {"src": 6833, "tests": 6584, "src/ui/main_window.py": 338}
 # 28/12 (SQL sem uso fora, Cancelar durante as marcas, o total com So as marcadas, as abas Schema e SQL no lugar das outras): src -12, testes +17
 # 29/12 (true e false em minusculas, a linha embaixo da barra de cima, o destaque nas tabelas com acerto, Cancelar antes da pergunta dos inteiros, o trilho liso da rolagem, e esta linha): src +14, testes +12
 # 29/12 (o Schema com o tipo do arquivo SQLite, o binario como texto, funcoes menores, e esta linha): src +28, testes +29
-MORE = {"src": 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4 + 1 + 14 + 554 + 5 + 19 + 6 + 24 + 11 + 13 + 63 - 12 + 14 + 28 + 17, "tests": 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13 + 1 + 21 + 24 + 5 + 6 + 205 + 6 + 1 + 9 + 12 + 27 + 5 + 25 + 36 + 17 + 12 + 29}
+# 31/12 (1.5.11: a tabela vazia com o rodape das outras versoes, e esta linha): src +1, testes +1
+# 31/12 (1.5.11, dono: Exportar com Banco inteiro e SQLite/DuckDB de uma tabela, aviso ao copiar e de texto cortado no Excel, Cancelar no meio de uma consulta, e esta linha): src +98, tests +71
+# 31/12 (1.5.11: a moldura da caixa de marcar no estilo Fusion, tema escuro, o Cancelar e o Voltar de uma etapa conferidos, o escopo das etapas ao Cancelar, a tabela WITHOUT ROWID, a data com fuso, e esta linha): src +11, testes +38
+# 31/12 (1.5.11, dono "arrume": a tabela exportada na ordem da grade, Limpar e o tempo do SQL no Log, Chave primaria no Schema, Desmarcar todas, e esta linha): src +30, testes +44
+# 01/01 (1.5.11: Copiar tudo e Limpar apagados com o Log vazio, a celula fora da chave vazia com Exibir NULL, e esta linha): src +6, testes +13
+MORE = {"src": 1 + 239 + 61 + 4 + 8 + 30 + 111 + 3 + 6 + 1 + 4 + 15 + 6 + 29 + 7 + 3 + 5 + 4 + 6 + 10 + 1 + 4 + 2 + 14 + 4 + 1 + 14 + 554 + 5 + 19 + 6 + 24 + 11 + 13 + 63 - 12 + 14 + 28 + 17 + 98 + 11 + 30 + 6, "tests": 1 + 19 + 13 + 2 + 2 + 144 + 15 + 25 + 55 + 45 + 10 + 36 + 29 + 5 + 76 + 11 + 7 + 6 + 25 + 7 + 13 + 3 + 6 + 7 + 2 + 9 + 2 + 2 + 5 + 1 + 11 + 1 + 2 + 13 + 13 + 1 + 21 + 24 + 5 + 6 + 205 + 6 + 1 + 9 + 12 + 27 + 5 + 25 + 36 + 17 + 12 + 29 + 71 + 38 + 44 + 13}
 CAPS = {key: n * 103 // 100 + MORE.get(key, 0) for key, n in BASE.items()}
 
 

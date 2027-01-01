@@ -98,7 +98,7 @@ func TestRealDB_Terms(t *testing.T) {
 				if targetTable == "" && len(res.Tables) > 0 {
 					hitTb = res.Tables[0].Table
 				}
-				rows, err := m.TermRows(context.Background(), hitTb, res.Terms, contains, 0)
+				rows, err := m.TermRows(context.Background(), hitTb, res.Terms, contains, 0, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -115,7 +115,7 @@ func TestRealDB_Terms(t *testing.T) {
 					t.Fatal(err)
 				}
 				xlsx := filepath.Join(t.TempDir(), base+" - Advanced Search.xlsx")
-				if err := m.ExportTerms(context.Background(), res, false, "xlsx", xlsx, noProgress); err != nil {
+				if _, err := m.ExportTerms(context.Background(), res, false, "xlsx", xlsx, noProgress); err != nil {
 					t.Fatal(err)
 				}
 				f, err := excelize.OpenFile(xlsx)

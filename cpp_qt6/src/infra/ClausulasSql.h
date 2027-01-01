@@ -14,8 +14,7 @@ namespace mdb2sql {
     enum class FormatoArquivoBanco {
         Sqlite,
         DuckDb,
-        Access,
-        Desconhecido
+        Access
     };
 
     struct ClausulasTabela {
@@ -35,7 +34,10 @@ namespace mdb2sql {
     // SQL of the exact text of a DECIMAL(p,s) cell of SQLite: every declared decimal, and more when the value has more.
     [[nodiscard]] QString textoDecimalSqlite(const QString& colunaCitada, int casas);
 
-    // Inspects file magic bytes ("SQLite format 3\0", offset-8 "DUCK") and extension (.mdb/.accdb/.duckdb/.sqlite).
+    // The tables in alphabetical order whatever the case: the one of the list on the left and of the sheets of an export.
+    void ordenarPorNome(QList<EntradaCatalogo>& entradas);
+
+    // Inspects file magic bytes ("SQLite format 3\0", offset-8 "DUCK") and, without them, the extension.
     [[nodiscard]] FormatoArquivoBanco detectarFormatoArquivoBanco(const QString& caminho);
 
     // Strips DuckDB "<Kind> Error: " prefix and "LINE 1: ..." pointer for status bar parity.

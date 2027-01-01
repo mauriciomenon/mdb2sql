@@ -60,10 +60,11 @@ export class AppState {
     this.note('error', this.error);
   };
   // aviso (exportacao ou pesquisa cancelada): amarelo na barra, nao erro vermelho (padrao dos dialogos: TA-A12, decisao 9)
-  showWarning = (key, values = {}) => {
+  // more: [chave, valores] do aviso entre parenteses no fim de uma frase que nao e so aviso (textos cortados no Excel)
+  showWarning = (key, values = {}, more = undefined) => {
     this.error = null;
-    this.status = [key, values];
-    this.note('warning', { key, values });
+    this.status = [key, values, more];
+    this.note('warning', { key, values, more });
   };
 
   // abre/recolhe o painel de log (seta no log e na barra de status, Exibir > Log), so ate fechar o programa
@@ -72,6 +73,8 @@ export class AppState {
     this.logOpen = open;
     this.seen = this.log.length;
   }
+  // Limpar do Log: so o texto; a barra de status fica como esta
+  clearLog = () => (this.log = []);
 
   // NIVEL BASICO: Preferencias da Pesquisa Avancada (secao 22): as desta pesquisa (botao Preferencias... da aba, so
   // nesta execucao) e os padroes gravados (Configuracoes > Preferencias..., que tambem passam a valer ja)
@@ -206,7 +209,7 @@ export class AppState {
   // linhas marcadas de cada tabela (Map tabela -> linhas, cada uma com a identidade em ROW_ID), enquanto o arquivo
   // estiver aberto; ficam sempre no topo da grade, qualquer que seja a pesquisa
   marks = $state.raw(new Map());
-  markedRows = $derived(this.marks.get(this.selectedTable) ?? []);
+  markedRows = $derived(this.marks.get(this.columnsOf) ?? []); // as da tabela na tela: outra escolhida ainda pode estar chegando
   onlyMarked = $state(false); // "So as marcadas": a grade mostra so elas
   showOnly = $derived(this.onlyMarked && this.markedRows.length > 0);
   shownRows = $derived(gridRows(this.markedRows, this.rows, this.showOnly));
@@ -225,21 +228,34 @@ export class AppState {
   termList = $derived(parseTerms(this.termsText, this.ignore)); // { terms, repeated }
   inputLines = $derived(termLines(this.termsText).length); // as linhas da caixa (secao 22)
   prefs = $state.raw(null); // a janela de Preferencias aberta: { general (so a de Configuracoes), terms, tab }
-  termsRun = 0; // numero da pesquisa de termos que vale; a resposta de uma anterior e descartada
+  termsRun = 0; // numero do resultado de termos que vale; a grade de um anterior e descartada
   termsWork = $state.raw(null); // { done, total, item } da pesquisa em andamento
-  termsResult = $state.raw(null); // { terms, tables: [{ table, count }], notFound, found, rows }
+  // pesquisa em etapas (1.5.11, como o Python): as que valem, [{ text (a caixa), terms, ignore, match }], cada uma filtra
+  // as linhas da anterior, todas na tabela termsOnly (null: todas), a da primeira
+  termsSteps = $state.raw([]);
+  termsOnly = null;
+  termsTarget = $state('new'); // 'new' (Nova pesquisa) | 'results' (No resultado: a caixa vira mais uma etapa)
+  // as faixas na caixa: uma etapa so em Nova pesquisa ja tem o texto dela na caixa
+  shownSteps = $derived(this.termsTarget === 'results' || this.termsSteps.length > 1 ? this.termsSteps : []);
+  canBackTerms = $derived(!this.busy && this.shownSteps.length > 0);
+  termsResult = $state.raw(null); // { terms, only, modes, tables: [{ table, count }], notFound, found, rows }
   termsTable = $state(''); // tabela escolhida na lista das que tem acerto
-  termsPage = $state.raw(null); // { columns, rows, table, run, key } dela (ate o limite de linhas; key: a grade)
+  termsPage = $state.raw(null); // { columns, rows, table, run, key, only } dela (ate o limite de linhas; key: a grade; only: so as marcadas)
+  // linhas marcadas da Pesquisa Avancada (1.5.11): Map tabela -> identidades (ROW_ID), a parte das da aba Dados
+  termsMarks = $state.raw(new Map());
+  termsMarked = $derived(this.termsMarks.get(this.termsPage?.table) ?? []);
+  termsOnlyMarked = $state(false); // "So as marcadas": a consulta traz so elas
   termsWaiting = $state(''); // a tabela escolhida cujas linhas passaram de 1 s: "Carregando {tabela}" e a barra
   canRunTerms = $derived(!this.busy && !!this.openedPath && this.termList.terms.length > 0 && (this.termsScope === 'all' || !!this.selectedTable));
 
-  // status = [chave, valores] da ultima acao; error = { err, context } ou { key, values } do ultimo erro (null depois de uma acao ok).
+  // status = [chave, valores, aviso no fim (showWarning)] da ultima acao; error = { err, context } ou { key, values } do ultimo erro (null depois de uma acao ok).
   // Tudo guardado como chave: troca de idioma traduz de novo a barra de status e o log
   status = $state.raw(['status.noDatabase', {}]);
   error = $state.raw(null);
   errorLine = (err, context) => (context ? `${this.t(context)}: ` : '') + describe(this.t, err);
   // barra de status: erro do motor em uma linha (statusLine); o texto inteiro fica no log
-  statusText = $derived(this.t(...this.status));
+  phrase = (key, values, more) => this.t(key, values) + (more ? ` (${this.t(...more)})` : '');
+  statusText = $derived(this.phrase(...this.status));
   errorText = $derived(this.error ? this.entryText(this.error) : '');
   // menu de clique direito: { x, y } da barra de status (Copiar) ou { x, y, table } da lista de tabelas (favoritar)
   contextMenu = $state.raw(null);
@@ -247,7 +263,7 @@ export class AppState {
   log = $state.raw([]);
   logOpen = $state(false); // o Log sempre comeca fechado (secao 18 d), nada gravado
   seen = $state(0); // entradas do log ja vistas (painel aberto)
-  entryText = (e) => (e.render ? e.render() : e.err !== undefined ? this.errorLine(e.err, e.context) : this.t(e.key, e.values));
+  entryText = (e) => (e.render ? e.render() : e.err !== undefined ? this.errorLine(e.err, e.context) : this.phrase(e.key, e.values, e.more));
   logText = $derived(this.log.map((e) => `${e.time}  ${this.entryText(e)}`).join('\n'));
   // log recolhido: erros e avisos nao vistos nem resolvidos; a barra de status mostra o ultimo erro > ultimo aviso > ultima
   // acao
@@ -263,9 +279,10 @@ export class AppState {
   });
 
   sql = $state('');
-  sqlResult = $state.raw(null); // { columns, rows, truncated }
+  sqlResult = $state.raw(null); // { columns, rows, truncated, ms }
   sqlError = $state(''); // erro do ultimo SQL, na linha do botao Executar; some quando um SQL roda sem erro
   lastSql = ''; // SQL que gerou sqlResult (o que a exportacao repete)
+  sqlRunning = false; // um SQL em andamento: a tabela que abre enquanto isso nao libera a tela (busy)
   // comando recusado pela aba SQL (so leitura): a frase do catalogo, sem o prefixo de erro de consulta
   sqlContext = (err) => (String(err).includes('[[err.sqlReadOnly]]') ? undefined : 'err.sql');
 
@@ -304,14 +321,18 @@ export class AppState {
     const words = searchWords(this.columnSearch);
     return this.dlgColumns.filter((col) => hasAllWords(fold(col.name), words));
   });
-  // Schema: Coluna, Tipo, Aceita nulo (sem a coluna "#"); a nulidade traduzida (Sim/Nao, Yes/No, Si/No)
-  schemaColumns = $derived(['schema.column', 'schema.type', 'schema.nullable'].map((key) => ({ name: this.t(key), type: '' })));
+  // Schema: Coluna, Tipo, Aceita nulo (sem a coluna "#"); a nulidade traduzida (Sim/Nao, Yes/No, Si/No); na tabela com chave
+  // primaria, tambem a posicao da coluna nela (1, 2...)
+  schemaColumns = $derived(
+    [['schema.column'], ['schema.type'], ['schema.nullable'], ...(this.columns.some((c) => c.key) ? [['schema.key', 'INTEGER']] : [])].map(
+      ([key, type = '']) => ({ name: this.t(key), type }),
+    ),
+  );
   schemaRows = $derived(
-    this.columns.map((c) =>
-      Object.fromEntries(
-        [c.name, c.type, this.t(c.null === 'NO' ? 'schema.no' : 'schema.yes')].map((value, k) => [this.schemaColumns[k].name, value])
-      )
-    )
+    this.columns.map((c) => {
+      const values = [c.name, c.type, this.t(c.null === 'NO' ? 'schema.no' : 'schema.yes'), c.key || ''];
+      return Object.fromEntries(this.schemaColumns.map(({ name }, k) => [name, values[k]]));
+    }),
   );
   // aviso de X11 em 3 linhas curtas (dialogo e log): situacao, o fato (sem rotulo "Falta:"), comando da distro (sem comando em
   // distro desconhecida)

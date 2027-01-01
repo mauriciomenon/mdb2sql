@@ -12,10 +12,10 @@
 $ErrorActionPreference = 'Stop'
 
 # Versoes fixas. Para atualizar: troque versao + sha256 juntos (sha256 publicado pelo proprio projeto).
-# Go: ultima 1.26.x com mais de 2 semanas em 2026-11-15 (1.26.11 saiu em 2026-11-10); 1.27 quebra o Wails CLI 2.13.0.
+# Go: ultima 1.26.x com mais de 2 semanas em 2026-12-31 (1.26.12 saiu em 2026-12-04, com correcoes de seguranca); 1.27 quebra o Wails CLI 2.13.0.
 # sha256 de https://go.dev/dl/?mode=json&include=all
-$goVersion = '1.26.10'
-$goSha256 = '7ecd2d7260e82c59bcbd7f1077a07cee2dea607295b858df67195a1e4e09629b'
+$goVersion = '1.26.12'
+$goSha256 = '9c7ccefaccc9865cc5493fb02f6eddc053d45acbc6e86f30ab6c400613d7fcf4'
 # WinLibs: GCC 16.2.0 + MinGW-w64 14.0.0 UCRT r3 (2026-10-18), pacote sem LLVM; sha256 do arquivo .zip.sha256 do release
 $winlibsTag = '16.2.0posix-23.1.3-14.0.0-ucrt-r3'
 $winlibsZip = 'winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip'

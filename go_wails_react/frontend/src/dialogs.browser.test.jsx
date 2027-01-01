@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import App from './App.tsx';
 import { LANGS, translate } from './i18n';
-import { widestText } from './logic';
+import { ROWID, widestText } from './logic';
 
 function problems(dialog) {
   const box = dialog.getBoundingClientRect();
@@ -529,6 +529,80 @@ describe('dialog layout in Edge', () => {
     expect(seen).toEqual([220, 220, 220]);
   });
 
+  // 1.5.11, the numbers of Python (terms_tab.py: 24 px a line and the line under them, half of the box at most, the × 18 px at
+  // the padding of the fields, 6 px after the text; the bar 8 px between the items, 4 between its lines): the steps inside
+  // the frame of the terms box, which keeps its height; a long step ends in "…"; New search | In results, Clear, Back and
+  // Search in one line at 1264 px, the 3 buttons under it at 720; the rules of the empty box whole or not at all
+  it.each([[1264, true], [720, false]])('lays out the steps over the terms and the line under them as Python (%i px)', async (width, oneLine) => {
+    const t = (key, ...args) => translate('en', key, ...args);
+    await page.viewport(width, 761);
+    const answer = (terms, before) => ({ terms, repeated: 0, hits: [], tables: [{ table: 'RANGER_SOACCU', rows: 1 }], notFound: [], before });
+    const rowsOf = async () => ({ columns: ['ID', 'NAME'], rows: [{ ID: 1, NAME: 'Alpha' }], more: false });
+    mount('en', { SearchTerms: async (lines) => answer(lines), SearchSteps: async (before, lines) => answer(lines, before), TermRows: rowsOf, StepRows: rowsOf });
+    document.querySelector('body > div').id = 'root'; // as the exe: the App 100% high
+    await open(t);
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
+    const at = (s) => document.querySelector(s).getBoundingClientRect();
+    const round = (...values) => values.map((v) => Math.round(v) + 0); // + 0: never -0
+    const [before, style] = [at('.terms-box').height, (s, k) => getComputedStyle(document.querySelector(s))[k]];
+    const find = async (text) => {
+      fireEvent.change(document.querySelector('.terms-text'), { target: { value: text } });
+      fireEvent.click(screen.getByRole('button', { name: t('terms.search') }));
+      await waitFor(() => expect(document.querySelector('.progress')).toBeNull());
+    };
+    await find('a '.repeat(150));
+    fireEvent.click(screen.getByRole('radio', { name: t('terms.inResults') }));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const [box, bar, line, name, x, text] = ['.terms-box', '.terms-steps', '.terms-steps li', '.terms-step', '.terms-step-x', '.terms-text'].map(at);
+    const one = [round(box.height - before, bar.top - box.top, bar.height, line.height, text.top - bar.bottom, x.width, x.height, box.right - x.right, x.left - name.right, box.height - at('.terms-hits').height),
+      style('.terms-step', 'paddingLeft'), document.querySelector('.terms-step').scrollWidth > Math.round(name.width), style('.terms-box', 'border'), style('.terms-text', 'borderWidth'), style('.terms-rules', 'visibility')];
+    const [info, pair, ...buttons] = [...document.querySelector('.terms-bar').children].map((e) => e.getBoundingClientRect());
+    const middle = (b) => b.top + b.height / 2;
+    const row = [...round(pair.height, pair.left - info.right, buttons[1].left - buttons[0].right, buttons[2].left - buttons[1].right, box.right - buttons[2].right), Math.abs(middle(info) - middle(pair)) < 1,
+      oneLine ? Math.round(buttons[0].left - pair.right) : Math.round(buttons[0].top - Math.max(info.bottom, pair.bottom)), new Set(buttons.map((b) => `${b.width}x${b.height}x${b.top}`)).size];
+    await find('b');
+    await find('c');
+    const three = [Math.abs(at('.terms-steps').height - (at('.terms-box').height - 2) / 2) < 1, document.querySelector('.terms-steps').scrollHeight, Math.round(at('.terms-box').right - at('.terms-step-x').right)];
+    await page.viewport(1280, 800);
+    expect([one, row, three]).toEqual([
+      [[0, 1, 25, 24, 0, 18, 18, 13, 6, 0], '12px', true, '1px solid rgb(134, 144, 160)', '0px', oneLine ? 'visible' : 'hidden'],
+      [29, 8, 8, 8, 0, true, oneLine ? 8 : 4, 1],
+      [true, 72, 13],
+    ]);
+  });
+
+  // owner 31/12: the grid of the Advanced Search with the mark column of the Data tab (the box 13 px, the column as wide),
+  // Only marked and Unmark all (as tall as the page buttons of the Data tab) at the right end of the line under it, in a second line
+  // at 720 px, the first mark moves nothing at 1280; and the two questions about the marked rows whole in the box
+  it.each(LANGS.flatMap((l) => [[l, 1280], [l, 720]]))('marks the rows of the Advanced Search as the Data tab and asks whole (%s, %i px)', async (lang, width) => {
+    const t = (key, ...args) => translate(lang, key, ...args);
+    await page.viewport(width, 800);
+    mount(lang, {
+      SearchTerms: async (terms) => ({ terms, repeated: 0, hits: [], tables: [{ table: 'RANGER_SOACCU', rows: 1234567 }], notFound: [] }),
+      TermRows: async () => ({ columns: ['ID', 'NAME'], rows: [{ [ROWID]: 1, ID: 1, NAME: 'Alpha' }], more: true }),
+    });
+    await open(t);
+    const mark = (grid) => [' td.mark', ' td.mark input'].map((s) => document.querySelector(grid + s)).map((e) => [e.offsetWidth, e.offsetHeight]);
+    const data = mark('.table-container');
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
+    fireEvent.change(document.querySelector('.terms-text'), { target: { value: 'Alpha' } });
+    fireEvent.click(screen.getByRole('button', { name: t('terms.search') }));
+    await waitFor(() => expect(document.querySelector('.terms-hits td.mark')).not.toBeNull());
+    const lineHeight = () => document.querySelector('.terms-result footer').getBoundingClientRect().height;
+    const before = lineHeight();
+    fireEvent.click(document.querySelector('.terms-hits td.mark input'));
+    const [line, only, off] = ['.terms-result footer', '.terms-result .only-marked', '.marks button'].map((s) => document.querySelector(s).getBoundingClientRect());
+    const seen = [mark('.terms-hits'), Math.round(line.right - only.right - off.width), only.bottom <= line.bottom + 0.5, Math.round(line.right - off.right), off.height, width < 1280 || lineHeight() === before];
+    for (const [button, title] of [['terms.copyRows', 'status.copy'], ['terms.save', 'exportAsk.title']]) {
+      fireEvent.click(screen.getByRole('button', { name: t(button) }));
+      seen.push(problems(await dialog(t(title))));
+      fireEvent.keyDown(window, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+    await page.viewport(1280, 800);
+    expect(seen).toEqual([data, 12, true, 0, 24, true, [], []]);
+  });
+
   // 1.5.3: before a run the SQL result is the empty frame, as wide as the SQL box, as Python and Rust (it had an empty
   // title strip; Zig only a line)
   it('shows the SQL result as an empty frame before a run, as wide as the SQL box', async () => {
@@ -698,11 +772,20 @@ describe('dialog layout in Edge', () => {
     fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
     const [tab, box, pair] = ['.terms', '.terms-box', '.terms-head .tabs'].map((s) => document.querySelector(s));
     const items = [...document.querySelectorAll('.terms-bar .info > span')];
+    // 1.5.11: at 704 px New search | In results, Clear, Back and Search break into more lines (as Python), so there the tab
+    // may scroll: only down, only because the 3 boxes are at their 80 px, and with the last Copy whole at the end
+    const mayScroll = () => {
+      const least = ['.terms-box', '.terms-hits', '.terms-missing textarea'].every((s) => Math.round(document.querySelector(s).getBoundingClientRect().height) === 80);
+      tab.scrollTop = tab.scrollHeight;
+      const whole = document.querySelector('.terms-missing button').getBoundingClientRect().bottom <= tab.getBoundingClientRect().bottom + 0.5;
+      tab.scrollTop = 0;
+      return width === 704 && least && whole && tab.scrollWidth <= tab.clientWidth;
+    };
     const terms = [
       Math.round(pair.getBoundingClientRect().width),
       [...['.terms-text', '.terms-missing textarea'].map((s) => getComputedStyle(document.querySelector(s)).padding), sqlPad],
       items.map((s, i) => s.getClientRects().length === 1 && s.textContent.endsWith('·') === i < items.length - 1),
-      [tab.scrollHeight <= tab.clientHeight, tab.clientWidth === Math.round(box.getBoundingClientRect().width)],
+      [tab.scrollHeight <= tab.clientHeight || mayScroll(), tab.clientWidth === Math.round(box.getBoundingClientRect().width)],
     ];
     fireEvent.click(screen.getByRole('button', { name: t('terms.how') }));
     const how = await dialog(t('terms.how'));

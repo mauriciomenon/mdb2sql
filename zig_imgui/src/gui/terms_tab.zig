@@ -10,6 +10,7 @@ const App = @import("app.zig").App;
 const widgets = @import("widgets.zig");
 const style = @import("style.zig");
 const grid = @import("grid.zig");
+const status = @import("status.zig");
 const termsReportFormats = @import("exporting.zig").termsReportFormats;
 const rawWidth = widgets.rawWidth;
 const fitLine = widgets.fitLine;
@@ -36,9 +37,10 @@ const found_line: f32 = 1;
 const hint_rows_min: usize = 2;
 
 // Aba Pesquisa Avançada (secao 22, mockup v8 aprovado pelo dono), de cima para baixo: o rotulo e a caixa dos termos
-// (Enter pesquisa, Ctrl+Enter quebra a linha); "N linhas de entrada" | Limpar Pesquisar; linha tenue; o resultado
-// (resumo, tabelas e grade, a contagem); Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao
-// encontrados com Copiar embaixo a direita. Botoes da mesma largura; em destaque so Pesquisar, Salvar e esse Copiar.
+// (Enter pesquisa, Ctrl+Enter quebra a linha), com as etapas ja pesquisadas no alto dela; "N linhas de entrada" | Nova
+// pesquisa / No resultado, Limpar Voltar Pesquisar; linha tenue; o resultado (resumo, tabelas e grade, a contagem);
+// Preferencias... | Exportar... Copiar Dados Salvar; linha tenue; os nao encontrados com Copiar embaixo a direita. Botoes
+// da mesma largura; em destaque so Pesquisar, Salvar e esse Copiar.
 // A aba rola quando nao cabe (o resultado tem no minimo 80 px); nada rola sozinho
 pub fn drawTerms(app: *App) void {
     const st = ig.igGetStyle();
@@ -82,35 +84,73 @@ pub fn drawTerms(app: *App) void {
         dbm.screen.matchName(app.terms_match),
         if (app.terms_scope == .table) tr("scope_table") else tr("scope_all"),
     });
-    const mode_w = @max(px(120), ig.igGetContentRegionAvail().x - (2 * bw + 2 * gap));
+    // 1.5.11: a direita dela Nova pesquisa | No resultado, Limpar, Voltar e Pesquisar; quando a contagem ficaria com menos
+    // de `count_min`, os 3 botoes descem juntos para a linha de baixo
+    const target_l = [_][:0]const u8{ tr("terms_new_search"), tr("terms_in_results") };
+    const target_w = widgets.buttonWidth(target_l[0]) + widgets.buttonWidth(target_l[1]) - 1; // as bordas do meio sao uma so
+    const three_w = 3 * bw + 2 * gap;
+    const room = ig.igGetContentRegionAvail().x;
+    const one_row = room >= px(style.count_min) + target_w + three_w + 2 * gap;
+    const mode_w = @max(px(120), room - target_w - gap - (if (one_row) three_w + gap else 0));
     const mode_h = @max(frame, ig.igCalcTextSize(mode.ptr, mode.ptr + mode.len, false, mode_w).y + st.*.FramePadding.y);
-    const fixed = frame + 2 * (2 * faint_pad + 1) + (line_h + sp + frame + sp) + (frame * rows + sp * (rows - 1)) + line_h + frame + 8 * sp + (mode_h - frame);
+    const buttons_h = if (one_row) 0 else frame + px(style.tight);
+    // o resumo e a contagem das achadas que quebram a linha aumentam a aba (terms_wrap_h), como nas outras
+    const fixed = frame + 2 * (2 * faint_pad + 1) + (line_h + sp + frame + sp) + (frame * rows + sp * (rows - 1)) + line_h + frame + 8 * sp + buttons_h + app.terms_wrap_h + (mode_h - frame);
     const h = dbm.screen.shareHeights(ig.igGetContentRegionAvail().y - fixed, app.terms_share, px(80));
     const box_h = h[0];
     // dono 26/11: Enter pesquisa; Ctrl+Enter quebra a linha (colar uma coluna do Excel ja traz as linhas)
     // WordWrap (1.5.0): a linha longa quebra na tela, como nas outras 3
     // pedido 102: vazia, a caixa fica sem fundo e o fundo e as regras dos dois modos vao por baixo dela (drawRules)
+    // com etapas, a caixa e desenhada por baixo (drawRules) das linhas delas e do texto, que fica so com a parte de baixo
     const empty = app.terms_text[0] == 0;
+    const steps_h = dbm.screen.stepsHeight(app.steps.shown().len, box_h, px(style.step_line));
+    ig.igBeginGroup();
+    if (steps_h > 0) {
+        drawSteps(app, steps_h);
+        ig.igPushStyleColor_Vec4(ig.ImGuiCol_NavCursor, .{ .x = 0, .y = 0, .z = 0, .w = 0 }); // o anel do foco cortava as linhas das etapas: o cursor do texto ja diz onde esta o foco
+        ig.igPushStyleColor_U32(ig.ImGuiCol_FrameBg, 0);
+        ig.igPushStyleVar_Float(ig.ImGuiStyleVar_FrameBorderSize, 0);
+    }
+    ig.igPushID_Int(app.terms_box);
+    if (app.focus_terms) ig.igSetKeyboardFocusHere(0);
+    app.focus_terms = false;
     if (empty) ig.igPushStyleColor_U32(ig.ImGuiCol_FrameBg, 0);
-    if (ig.igInputTextEx("##terms", null, app.terms_text.ptr, @intCast(app.terms_text.len), .{ .x = -1, .y = box_h }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_CtrlEnterForNewLine | ig.ImGuiInputTextFlags_WordWrap, null, null)) app.want_terms = true;
+    if (ig.igInputTextEx("##terms", null, app.terms_text.ptr, @intCast(app.terms_text.len), .{ .x = -1, .y = box_h - steps_h }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_CtrlEnterForNewLine | ig.ImGuiInputTextFlags_WordWrap, null, null)) app.want_terms = true;
     if (empty) ig.igPopStyleColor(1);
+    ig.igPopID();
     if (ig.igIsItemEdited()) app.countTerms();
+    if (steps_h > 0) {
+        ig.igPopStyleVar(1);
+        ig.igPopStyleColor(2);
+    }
+    ig.igEndGroup();
     if (empty) drawRules(app, ig.igGetItemRectMin(), ig.igGetItemRectMax());
+    if (steps_h > 0 and !empty) drawRules(app, ig.igGetItemRectMin(), ig.igGetItemRectMax());
 
-    // o modo (mode, acima) | a direita Limpar e Pesquisar; na janela estreita o texto quebra antes dos botoes
+    // o modo (mode, acima) | a direita o alvo e os botoes; na janela estreita o texto quebra antes deles
     ig.igAlignTextToFramePadding();
     ig.igPushTextWrapPos(ig.igGetCursorPosX() + mode_w);
     textSlice(mode);
     ig.igPopTextWrapPos();
     ig.igSameLine(0, -1);
-    ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - (2 * bw + gap)));
-    // Limpar: os termos e o resultado (nada a limpar com um trabalho rodando); cada botao le o estado de agora
+    widgets.rightAlign(target_w + (if (one_row) three_w + gap else 0), 0);
+    if (segmented(2, &target_l, @intFromBool(app.steps.in_results), if (app.termsButtons().in_results) null else 1)) |i| app.pickTarget(i == 1);
+    if (one_row) ig.igSameLine(0, -1) else {
+        ig.igSetCursorPosY(ig.igGetCursorPosY() - sp + px(style.tight));
+        widgets.rightAlign(three_w, 0);
+    }
+    // Limpar: os termos, as etapas e o resultado (nada a limpar com um trabalho rodando); cada botao le o estado de agora
     ig.igBeginDisabled(!app.termsButtons().clear);
     if (sizedButton(tr("terms_clear"), bw, false)) {
         app.terms_text[0] = 0;
-        app.countTerms();
+        app.boxChanged();
+        app.clearSteps();
         app.clearTerms();
     }
+    ig.igEndDisabled();
+    ig.igSameLine(0, -1);
+    ig.igBeginDisabled(!app.termsButtons().back);
+    if (sizedButton(tr("btn_back"), bw, false)) app.want_step = .back;
     ig.igEndDisabled();
     ig.igSameLine(0, -1);
     ig.igBeginDisabled(!app.termsButtons().search);
@@ -121,7 +161,7 @@ pub fn drawTerms(app: *App) void {
 
     // o resultado (achou): a caixa (lista e grade) mais as linhas do resumo e do "mostrando", que ficam dentro dele
     const nf_box_h = h[2];
-    const area_h = h[1] + (line_h + sp) + (frame + sp);
+    const area_h = h[1] + (line_h + sp) + (frame + sp) + app.terms_wrap_h;
     _ = ig.igBeginChild_Str("##terms_result", .{ .x = 0, .y = area_h }, 0, ig.ImGuiWindowFlags_NoScrollbar);
     app.drawTermsResult();
     ig.igEndChild();
@@ -168,7 +208,10 @@ pub fn drawTerms(app: *App) void {
     ig.igPopStyleVar(1);
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - bw));
     ig.igBeginDisabled(!app.termsButtons().copy_missing);
-    if (sizedButton(tr("copy"), bw, true)) setClipboard(nf);
+    if (sizedButton(tr("copy"), bw, true)) {
+        setClipboard(nf);
+        status.copied = .{ .terms = dbm.screen.missingTerms(res) };
+    }
     ig.igEndDisabled();
 }
 
@@ -184,6 +227,9 @@ fn drawRules(app: *const App, min: ig.ImVec2, max: ig.ImVec2) void {
     // depois do InputText, cobria a dele e a caixa vazia ficava sem borda)
     ig.ImDrawList_AddRect(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);
     if (app.terms_text[0] != 0) return; // o texto chegou neste quadro: so o fundo e a borda
+    // embaixo das etapas as regras so entram com altura para elas (1.5.11)
+    const steps_h = dbm.screen.stepsHeight(app.steps.shown().len, max.y - min.y, px(style.step_line));
+    if (!dbm.screen.rulesFit(max.y - min.y, steps_h, st.*.FramePadding.y, px(style.rules_room))) return;
     const examples = dbm.terms.examples;
     var bufs: [examples.len][3][160]u8 = undefined;
     var cells: [examples.len][3][]const u8 = undefined;
@@ -216,7 +262,7 @@ fn drawRules(app: *const App, min: ig.ImVec2, max: ig.ImVec2) void {
     const shown: usize = if (need <= (room - between) / 2) 2 else 1;
     const width = if (shown == 2) (room - between) / 2 else room;
     var x = min.x + pad.x;
-    const y = min.y + pad.y;
+    const y = min.y + steps_h + pad.y;
     for (order[0..shown]) |m| {
         ig.ImDrawList_PushClipRect(dl, .{ .x = x, .y = y }, .{ .x = x + width - pad.x, .y = max.y }, true);
         const rule = ruleText(m);
@@ -244,30 +290,122 @@ fn ruleText(m: dbm.settings.TermMatch) [:0]const u8 {
     return if (m == .contains) tr("terms_rule_contains") else tr("terms_rule_whole");
 }
 
+// As etapas ja pesquisadas no alto da caixa dos termos, uma por linha (dbm.screen.stepLine), por dentro da borda dela, com uma
+// linha tenue embaixo; o que nao cabe rola com a roda. O clique na linha poe a etapa na caixa para editar e no x a tira; o
+// cursor fica onde o texto comeca
+fn drawSteps(app: *App, h: f32) void {
+    const at = ig.igGetCursorScreenPos();
+    const line = px(style.step_line);
+    ig.igSetCursorScreenPos(.{ .x = at.x + 1, .y = at.y + 1 });
+    if (ig.igBeginChild_Str("##terms_steps", .{ .x = ig.igGetContentRegionAvail().x - 1, .y = h - 1 }, 0, ig.ImGuiWindowFlags_NoScrollbar)) {
+        const min = ig.igGetWindowPos();
+        const max: ig.ImVec2 = .{ .x = min.x + ig.igGetWindowWidth(), .y = min.y + ig.igGetWindowHeight() };
+        // o fundo aqui e nao no ChildBg: o ImGui desenha esse na janela de tras, por baixo do fundo da caixa (drawRules)
+        ig.ImDrawList_AddRectFilled(ig.igGetWindowDrawList(), min, max, ig.igGetColorU32_Col(ig.ImGuiCol_TableRowBgAlt, 1), 0, 0);
+        const steps = app.steps.shown();
+        for (steps, 0..) |*step, i| {
+            ig.igPushID_Int(@intCast(i));
+            if (stepRow(i, step, .{ .x = at.x + 1, .y = at.y + 1 + @as(f32, @floatFromInt(i)) * line - ig.igGetScrollY() }, line)) |ask| if (!app.slot.busyWith(.terms)) {
+                app.want_step = ask;
+            };
+            ig.igPopID();
+        }
+        ig.ImDrawList_AddRectFilled(ig.igGetWindowDrawList(), .{ .x = min.x, .y = max.y - 1 }, max, ig.igGetColorU32_Col(ig.ImGuiCol_TableBorderStrong, 1), 0, 0);
+    }
+    ig.igEndChild();
+    ig.igSetCursorScreenPos(.{ .x = at.x, .y = at.y + h });
+}
+
+fn stepRow(i: usize, step: *const dbm.terms.Step, at: ig.ImVec2, h: f32) ?@import("app.zig").StepAsk {
+    const pad = ig.igGetStyle().*.FramePadding.x;
+    const w = ig.igGetWindowWidth();
+    const side = px(style.step_x);
+    const x: ig.ImVec2 = .{ .x = at.x + w - pad - side, .y = at.y + (h - side) / 2 };
+    var tip: [4096]u8 = undefined;
+    var ask: ?@import("app.zig").StepAsk = null;
+    ig.igSetCursorScreenPos(at);
+    ig.igSetNextItemAllowOverlap();
+    if (ig.igInvisibleButton("##step", .{ .x = w, .y = h }, ig.ImGuiButtonFlags_EnableNav)) ask = .{ .edit = i };
+    const on_line = ig.igIsItemHovered(0);
+    if (ig.igIsItemHovered(ig.ImGuiHoveredFlags_ForTooltip)) tooltip(dbm.screen.stepTip(&tip, i, step));
+    ig.igSetCursorScreenPos(x);
+    if (ig.igInvisibleButton("##drop", .{ .x = side, .y = side }, ig.ImGuiButtonFlags_EnableNav)) ask = .{ .remove = i };
+    const on_x = ig.igIsItemHovered(0);
+    if (ig.igIsItemHovered(ig.ImGuiHoveredFlags_ForTooltip)) tooltip(i18n.fmt(&tip, "terms_step_remove", .{i + 1}));
+    const over = on_line or on_x;
+    if (over) ig.igSetMouseCursor(ig.ImGuiMouseCursor_Hand);
+
+    const dl = ig.igGetWindowDrawList();
+    const muted = ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1);
+    const text = ig.igGetColorU32_Col(ig.ImGuiCol_Text, 1);
+    if (over) ig.ImDrawList_AddRectFilled(dl, at, .{ .x = at.x + w, .y = at.y + h }, ig.igGetColorU32_Col(ig.ImGuiCol_HeaderHovered, 1), 0, 0);
+    if (i > 0) ig.ImDrawList_AddRectFilled(dl, at, .{ .x = at.x + w, .y = at.y + 1 }, ig.igGetColorU32_Col(ig.ImGuiCol_TableBorderStrong, 1), 0, 0);
+    var sb: [2048]u8 = undefined;
+    var fb: [2048]u8 = undefined;
+    const label = fitLine(&fb, dbm.screen.stepLine(&sb, i, step), x.x - at.x - pad - px(style.step_x_gap));
+    ig.ImDrawList_AddText_Vec2(dl, .{ .x = at.x + pad, .y = at.y + (h - ig.igGetFontSize()) / 2 }, if (on_line and !on_x) text else muted, label.ptr, label.ptr + label.len);
+    if (over) {
+        const end: ig.ImVec2 = .{ .x = x.x + side, .y = x.y + side };
+        const round = px(style.step_x_round);
+        ig.ImDrawList_AddRectFilled(dl, x, end, ig.igGetColorU32_Col(ig.ImGuiCol_FrameBg, 1), round, 0);
+        ig.ImDrawList_AddRect(dl, x, end, if (on_x) ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1) else ig.igGetColorU32_Vec4(style.panel), round, 1, 0);
+    }
+    const c: ig.ImVec2 = .{ .x = x.x + side / 2, .y = x.y + side / 2 };
+    const ink = px(style.step_x_ink);
+    const pen = px(style.step_x_pen);
+    ig.ImDrawList_AddLine(dl, .{ .x = c.x - ink, .y = c.y - ink }, .{ .x = c.x + ink, .y = c.y + ink }, if (over) text else muted, pen, 0);
+    ig.ImDrawList_AddLine(dl, .{ .x = c.x + ink, .y = c.y - ink }, .{ .x = c.x - ink, .y = c.y + ink }, if (over) text else muted, pen, 0);
+    return ask;
+}
+
 // O resultado da Pesquisa Avançada: o resumo, as tabelas e a grade e, embaixo, "tabela: mostrando X de Y linhas"
 pub fn drawTermsResult(app: *App) void {
-    const st = ig.igGetStyle();
     const res: *const dbm.terms.Result = if (app.terms_res) |*x| x else return emptyResult(app);
-    // "8 de 8 termos encontrados: 16 linhas em 2 tabelas" e, com Tabela atual, "(so em X)" (item 17)
+    var sb: [2200]u8 = undefined;
+    ig.igPushTextWrapPos(0); // janela estreita: quebra a linha, nada cortado
+    textSlice(summaryText(app, &sb, res));
+    ig.igPopTextWrapPos();
+    app.terms_wrap_h = ig.igGetItemRectMax().y - ig.igGetItemRectMin().y - ig.igGetTextLineHeight(); // drawFound soma o da contagem
+    if (res.tables.len == 0) return emptyFrames(app); // nenhuma tabela achada: as molduras vazias ficam, como nas outras 3
+    drawFound(app, res);
+}
+
+// "Encontrados (8 de 8 termos): 16 linhas em 2 tabelas" e, com Tabela atual, "(so em X)" (item 17)
+pub fn summaryText(app: *const App, buf: []u8, res: *const dbm.terms.Result) []const u8 {
     var sb: [3][96]u8 = undefined;
-    var summary: [400]u8 = undefined;
-    textSlice(i18n.fmt(&summary, "terms_summary", .{
+    var part: [1100]u8 = undefined;
+    var summary: std.Io.Writer = .fixed(buf);
+    summary.writeAll(i18n.fmt(&part, "terms_summary", .{
         i18n.fmtCount(&sb[0], "terms_found", res.terms.len, .{ res.found, res.terms.len }),
         i18n.fmtCount(&sb[1], "terms_rows", res.rows, .{res.rows}),
         i18n.fmtCount(&sb[2], "terms_tables", res.tables.len, .{res.tables.len}),
-    }));
-    if (res.only) |ti| if (ti < app.db.table_names.len) {
-        ig.igSameLine(0, 0);
-        var ob: [600]u8 = undefined;
-        textSlice(i18n.fmt(&ob, "terms_only_in", .{app.db.table_names[ti]}));
-    };
-    // pedido 98 b (dono 16/12): o fim diz o modo da pesquisa que deu o resultado, nao o marcado agora
-    ig.igSameLine(0, 0);
-    var mb: [96]u8 = undefined;
-    textSlice(i18n.fmt(&mb, "terms_in_mode", .{dbm.screen.matchName(res.match)}));
-    if (res.tables.len == 0) return emptyFrames(app); // nenhuma tabela achada: as molduras vazias ficam, como nas outras 3
-    const count_h = ig.igGetFrameHeight() + st.*.ItemSpacing.y;
-    const mid_h = @max(ig.igGetFrameHeight() * 3, ig.igGetContentRegionAvail().y - count_h);
+    })) catch {};
+    if (res.only) |ti| if (ti < app.db.table_names.len) summary.writeAll(i18n.fmt(&part, "terms_only_in", .{app.db.table_names[ti]})) catch {};
+    // pedido 98 b (dono 16/12): o fim diz o modo da pesquisa que deu o resultado, nao o marcado agora; com etapas, o de cada
+    // uma (1.5.11: "Exato → Contem")
+    var modes: [1000]u8 = undefined;
+    summary.writeAll(i18n.fmt(&part, "terms_in_mode", .{dbm.screen.matchNames(&modes, res.steps)})) catch {};
+    return summary.buffered();
+}
+
+// As tabelas achadas, a grade da escolhida e a linha da contagem
+fn drawFound(app: *App, res: *const dbm.terms.Result) void {
+    const st = ig.igGetStyle();
+    const hit = if (app.terms_hit < res.tables.len) res.tables[app.terms_hit] else res.tables[0];
+    const name = app.db.table_names[hit.table];
+    // com marcadas nesta tabela, a direita da contagem a caixa "So as marcadas" e o botao Desmarcar todas; a contagem quebra
+    // antes deles
+    const marked = app.term_marks.of(hit.table).len > 0;
+    const only_l = tr("only_marked");
+    const unmark_l = tr("terms_unmark");
+    const marks_w = widgets.checkWidth(only_l) + st.*.ItemSpacing.x + widgets.buttonWidth(unmark_l);
+    var clb: [780]u8 = undefined;
+    const line = countLine(app, &clb, hit, name);
+    const line_w = ig.igGetContentRegionAvail().x - (if (marked) marks_w + 2 * st.*.ItemSpacing.x else 0);
+    const frame = ig.igGetFrameHeight();
+    const text_h = @max(frame, ig.igCalcTextSize(line.ptr, line.ptr + line.len, false, line_w).y + st.*.FramePadding.y);
+    app.terms_wrap_h += text_h - frame;
+    const mid_h = @max(px(80), ig.igGetContentRegionAvail().y - text_h - st.*.ItemSpacing.y); // o minimo da caixa (drawTerms)
     fitTerms(app, mid_h);
     // lista "tabela (n)" com 220 px antes e depois de pesquisar, como as outras 3 (1.5.3; era o nome mais longo, 160 px a 35%)
     var nb: [600]u8 = undefined;
@@ -276,7 +414,7 @@ pub fn drawTermsResult(app: *App) void {
     const tables = ig.igBeginChild_Str("##terms_tables", area.list_size, 0, 0);
     if (tables and ig.igBeginTable("##terms_rows", 1, list_rows, .{ .x = 0, .y = 0 }, 0)) {
         defer ig.igEndTable();
-        for (res.tables, 0..) |hit, i| {
+        for (res.tables, 0..) |found, i| {
             ig.igTableNextRow(0, 0);
             _ = ig.igTableNextColumn();
             ig.igPushID_Int(@intCast(i));
@@ -286,36 +424,57 @@ pub fn drawTermsResult(app: *App) void {
             }
             const hovered = ig.igIsItemHovered(0);
             ig.igPopID();
-            ig.igSameLine(0, 0);
-            const label = std.fmt.bufPrint(&nb, "{s} ({d})", .{ app.db.table_names[hit.table], hit.rows }) catch app.db.table_names[hit.table];
+            ig.igSameLine(0, st.*.FramePadding.x); // o respiro das outras caixas da aba: o nome colava na borda da moldura
+            const label = std.fmt.bufPrint(&nb, "{s} ({d})", .{ app.db.table_names[found.table], found.rows }) catch app.db.table_names[found.table];
             if (hovered and rawWidth(label) > ig.igGetContentRegionAvail().x) tooltip(label); // nome mais largo que a lista: na dica
             selectedText(app.terms_hit == i, label);
         }
     }
     ig.igEndChild();
-    const hit = if (app.terms_hit < res.tables.len) res.tables[app.terms_hit] else res.tables[0];
-    const name = app.db.table_names[hit.table];
     ig.igSetCursorScreenPos(area.grid);
     if (ig.igBeginChild_Str("##terms_grid", area.grid_size, 0, 0)) {
-        if (app.terms_grid) |*g| _ = drawGrid("##termsgrid", g, null, &app.terms_sel, null, .terms, &app.prefs, name, 0, null, 1);
+        if (app.terms_grid) |*g| _ = drawGrid("##termsgrid", g, null, &app.terms_sel, null, .terms, &app.prefs, name, 0, .{ .marks = &app.term_marks, .table = hit.table }, 1);
     }
     ig.igEndChild();
     endFound(area);
-    // pedidos do menu da grade
-    if (app.terms_sel.want_copy_hits) app.want_terms_copy = true;
-    if (app.terms_sel.want_export) |k| app.want_export = k;
-    app.terms_sel.want_copy_hits = false;
-    app.terms_sel.want_export = null;
-    // "<tabela>: mostrando X de Y linhas" (as linhas achadas; copiar e exportar usam todas)
-    const shown: u64 = if (app.terms_grid) |g| g.rows.len else 0;
-    var rlb: [700]u8 = undefined;
-    var fb: [760]u8 = undefined;
-    // 1.5.3, como as outras 3: a tabela escolhida que carrega ha mais de 1 s fica no lugar da contagem
-    const line = if (app.loadingTable(true)) |table| i18n.fmt(&rlb, "busy_loading", .{table}) else i18n.fmtCount(&rlb, "rows_showing", hit.rows, .{ name, shown, hit.rows });
+    // pedidos da grade (caixas de marcar) e do menu dela
+    const sel = &app.terms_sel;
+    if (sel.want_copy_hits) app.want_terms_copy = true;
+    if (sel.want_export) |k| app.want_export = k;
+    if (sel.want_mark) |r| app.want_term_mark = r;
+    if (sel.want_unmark_all) app.want_term_unmark = true;
+    sel.want_copy_hits = false;
+    sel.want_export = null;
+    sel.want_mark = null;
+    sel.want_unmark_all = false;
     ig.igAlignTextToFramePadding();
-    const fitted = fitLine(&fb, line, ig.igGetContentRegionAvail().x);
-    textSlice(fitted);
-    if (fitted.len != line.len and ig.igIsItemHovered(0)) tooltip(line);
+    ig.igPushTextWrapPos(ig.igGetCursorPosX() + line_w);
+    textSlice(line);
+    ig.igPopTextWrapPos();
+    if (!marked) return;
+    ig.igSameLine(0, -1);
+    widgets.rightAlign(marks_w, 0);
+    var only = app.terms_only_marked;
+    if (widgets.checkItem(only_l, &only, ig.igGetFrameHeight())) {
+        app.terms_only_marked = only;
+        app.want_terms_page = app.termsHitWanted();
+    }
+    ig.igSameLine(0, -1);
+    if (widgets.sizedButton(unmark_l, widgets.buttonWidth(unmark_l), false)) app.want_term_unmark = true;
+}
+
+// "<tabela>: mostrando X de Y linhas" (as linhas achadas; copiar e exportar usam todas) e, com marcadas, ", N marcadas"
+fn countLine(app: *const App, buf: []u8, hit: dbm.terms.Table, name: []const u8) []const u8 {
+    const marked = app.term_marks.of(hit.table).len;
+    const shown: u64 = if (app.terms_grid) |g| g.rows.len else 0;
+    const listed = dbm.screen.termRows(hit.rows, shown, marked, app.terms_shown_only);
+    // 1.5.3, como as outras 3: a tabela escolhida que carrega ha mais de 1 s fica no lugar da contagem
+    var rlb: [700]u8 = undefined;
+    const loading = app.loadingTable(true) != null;
+    const rows = if (app.loadingTable(true)) |table| i18n.fmt(&rlb, "busy_loading", .{table}) else i18n.fmtCount(&rlb, "rows_showing", listed, .{ name, shown, listed });
+    var mb: [64]u8 = undefined;
+    const marks = if (marked > 0 and !loading) i18n.fmtCount(&mb, "marked_count", marked, .{marked}) else "";
+    return std.fmt.bufPrint(buf, "{s}{s}", .{ rows, marks }) catch "";
 }
 
 // Ajustar a janela (1.5.4): as linhas que cabem na grade da tabela achada (ou na moldura vazia), `h` px de altura com a
@@ -328,6 +487,7 @@ fn fitTerms(app: *App, h: f32) void {
 // Antes de pesquisar: a lista e a grade vazias, desenhadas como a pesquisa e os nao encontrados (e o Python), no lugar
 // delas com um resultado (abaixo da linha do resumo, acima da do "mostrando")
 fn emptyResult(app: *App) void {
+    app.terms_wrap_h = 0;
     textT("terms_found_title", .{@as(usize, 0)}); // dono 17/12: "Encontrados (0)", como "Nao encontrados (0)"
     emptyFrames(app);
 }

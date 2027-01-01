@@ -10,9 +10,13 @@ const EXPORT = [
   'Tabela atual >',
   '  CSV...',
   '  Excel (.xlsx)...',
+  '  SQLite (.sqlite)...', // 1.5.11 (dono 31/12)
+  '  DuckDB (.duckdb)...',
   'Linhas marcadas >',
   '  CSV...',
   '  Excel (.xlsx)...',
+  '  SQLite (.sqlite)...', // 1.5.11 (dono 31/12)
+  '  DuckDB (.duckdb)...',
   'Schema da tabela atual >',
   '  CSV...',
   '  Excel (.xlsx)...',
@@ -23,10 +27,17 @@ const EXPORT = [
   'Resultado do SQL >',
   '  CSV...',
   '  Excel (.xlsx)...',
+  '  SQLite (.sqlite)...',
+  '  DuckDB (.duckdb)...',
   'Resultado da busca em todas as tabelas (Excel)...',
   'Relatório da Pesquisa Avançada >',
   '  Excel (.xlsx)...',
   '  CSV...',
+  '  SQLite (.sqlite)...',
+  '  DuckDB (.duckdb)...',
+  '--',
+  'Banco inteiro >', // 1.5.11 (dono 31/12)
+  '  Excel (.xlsx)...',
   '  SQLite (.sqlite)...',
   '  DuckDB (.duckdb)...',
 ];
@@ -111,11 +122,11 @@ test('the menu tree is the agreed one, in this order', () => {
   assert.deepEqual(menuLines(EXPORT_MENU, pt), EXPORT);
   // ingles e espanhol: os itens novos com o texto combinado
   const en = menuLines(MENUS, translator('en'));
-  for (const line of ['  Open the typed path', '  Reopen  F5', '  Save  Ctrl+S', '  Save as...  Ctrl+Shift+S', '  Copy the whole log', '  Mark or unmark row  Space', '  Unmark all rows', '  Only marked rows', '  Go to the table list', '  Run SQL  Ctrl+Enter', '  Search terms  Enter', '  Advanced Search', '    Exact', '    Contains', '    Advanced Search report >', '    All tables to CSV (one file per table)...', '    All-tables search result (Excel)...']) {
+  for (const line of ['  Open the typed path', '  Reopen  F5', '  Save  Ctrl+S', '  Save as...  Ctrl+Shift+S', '  Copy the whole log', '  Mark or unmark row  Space', '  Unmark all rows', '  Only marked rows', '  Go to the table list', '  Run SQL  Ctrl+Enter', '  Search terms  Enter', '  Advanced Search', '    Exact', '    Contains', '    Advanced Search report >', '    All tables to CSV (one file per table)...', '    All-tables search result (Excel)...', '    Whole database >']) {
     assert.ok(en.includes(line), `en: ${line}`);
   }
   const es = menuLines(MENUS, translator('es'));
-  for (const line of ['  Abrir la ruta escrita', '  Guardar como...  Ctrl+Shift+S', '  Copiar todo el log', '  Marcar o desmarcar fila  Espacio', '  Desmarcar todas las filas', '  Solo las filas marcadas', '  Ir a la lista de tablas', '  Ejecutar SQL  Ctrl+Enter', '  Buscar términos  Enter', '  Búsqueda Avanzada', '  Comparación de términos >', '    Informe de la Búsqueda Avanzada >']) {
+  for (const line of ['  Abrir la ruta escrita', '  Guardar como...  Ctrl+Shift+S', '  Copiar todo el log', '  Marcar o desmarcar fila  Espacio', '  Desmarcar todas las filas', '  Solo las filas marcadas', '  Ir a la lista de tablas', '  Ejecutar SQL  Ctrl+Enter', '  Buscar términos  Enter', '  Búsqueda Avanzada', '  Comparación de términos >', '    Informe de la Búsqueda Avanzada >', '    Base de datos entera >']) {
     assert.ok(es.includes(line), `es: ${line}`);
   }
 });

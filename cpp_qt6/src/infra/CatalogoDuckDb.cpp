@@ -1,8 +1,11 @@
 #include "infra/CatalogoDuckDb.h"
 
+#include "dominio/Arquivos.h"
 #include "dominio/Formatacao.h"
+#include "dominio/Idioma.h"
 #include "dominio/ValidadorSql.h"
 #include "infra/ClausulasSql.h"
+#include "infra/LinhasMarcadas.h"
 #include "infra/Exportador.h"
 
 #include <QDir>
@@ -62,17 +65,28 @@ namespace mdb2sql {
             if (st != DuckDBSuccessC && erroOut) {
                 const char* msg = api.result_error(&res);
                 *erroOut = resumirErroMotor(msg ? QString::fromUtf8(msg)
-                                                : QStringLiteral("Erro ao executar consulta DuckDB"));
+                                                : t("error.duck_run"));
             }
             api.destroy_result(&res);
             return st == DuckDBSuccessC;
         }
 
+        // DuckDB keeps "infinity" in the two ends of the number, and its library throws when asked for their date. Empty: a date.
+        template <typename T>
+        QString infinitoDuck(T valor) {
+            constexpr T kInfinito = (std::numeric_limits<T>::max)();
+            return valor == kInfinito    ? QStringLiteral("infinity")
+                   : valor == -kInfinito ? QStringLiteral("-infinity")
+                                         : QString();
+        }
+
         QString formatarDataDuck(const duckdb_date_struct_c& d) {
-            return QStringLiteral("%1-%2-%3")
-                .arg(d.year, 4, 10, QLatin1Char('0'))
+            const bool antesDeCristo = d.year <= 0; // the year 0 is 1 BC
+            return QStringLiteral("%1-%2-%3%4")
+                .arg(antesDeCristo ? 1 - d.year : d.year, 4, 10, QLatin1Char('0'))
                 .arg(static_cast<int>(d.month), 2, 10, QLatin1Char('0'))
-                .arg(static_cast<int>(d.day), 2, 10, QLatin1Char('0'));
+                .arg(static_cast<int>(d.day), 2, 10, QLatin1Char('0'))
+                .arg(antesDeCristo ? QStringLiteral(" (BC)") : QString());
         }
 
         QString formatarHoraDuck(const duckdb_time_struct_c& t) {
@@ -91,11 +105,18 @@ namespace mdb2sql {
             return base;
         }
 
-        QString formatarTimestampDuck(const duckdb_timestamp_struct_c& ts) {
+        QString formatarTimestampDuck(const DuckDbApi& api, int64_t valor, int64_t microsPorUnidade) {
+            if (const QString infinito = infinitoDuck(valor); !infinito.isEmpty()) {
+                return infinito;
+            }
+            const duckdb_timestamp_struct_c ts = api.from_timestamp({valor * microsPorUnidade});
             return formatarDataDuck(ts.date) + QLatin1Char(' ') + formatarHoraDuck(ts.time);
         }
 
         QString formatarTimestampNsDuck(const DuckDbApi& api, int64_t ns) {
+            if (const QString infinito = infinitoDuck(ns); !infinito.isEmpty()) {
+                return infinito;
+            }
             // Floor division toward -inf so negative pre-1970 timestamps keep positive sub-second ns.
             int64_t micros = ns / 1000LL;
             int64_t remNs = ns % 1000LL;
@@ -233,6 +254,37 @@ namespace mdb2sql {
                 }
             }
             return itens.join(QStringLiteral(", "));
+        }
+
+        // The schema with the row number as one more column, for the marks.
+        QList<ColunaEsquema> comNumeroDaLinha(QList<ColunaEsquema> esquema) {
+            esquema.append({QStringLiteral("rowid"), QStringLiteral("BIGINT"), true});
+            return esquema;
+        }
+
+        bool lerLinhas(ICursorDados& cursor, PaginaDados& pagina, QString& erroOut) {
+            pagina.colunas = cursor.colunas();
+            pagina.ehNumerica = cursor.colunasNumericas();
+            pagina.tipos = cursor.tiposDeclarados();
+            const int nCols = static_cast<int>(pagina.colunas.size());
+            while (cursor.proximo()) {
+                QVariantList linha;
+                linha.reserve(nCols);
+                for (int c = 0; c < nCols; ++c) {
+                    linha.append(cursor.valor(c));
+                }
+                pagina.linhas.append(std::move(linha));
+            }
+            erroOut = cursor.erro().isEmpty() ? erroOut : cursor.erro();
+            return cursor.erro().isEmpty();
+        }
+
+        // Twice: the interrupt of a canceled query may fall on the first one, and the next query would find a transaction open.
+        void desfazerTransacao(const DuckDbApi& api, duckdb_connection_c conn) {
+            const QString comando = QStringLiteral("ROLLBACK");
+            if (!executarComandoSimples(api, conn, comando)) {
+                executarComandoSimples(api, conn, comando);
+            }
         }
 
         QString removerPontoEVirgulaFinalSql(const QString& sql) {
@@ -381,26 +433,21 @@ namespace mdb2sql {
                         return DuckDbApi::decodificarBlob(blobs[rowIdx]);
                     }
                     case DUCKDB_TYPE_DATE_C: {
-                        const auto* dates = static_cast<const duckdb_date_c*>(dados);
-                        return formatarDataDuck(api_.from_date(dates[rowIdx]));
+                        const duckdb_date_c dia = static_cast<const duckdb_date_c*>(dados)[rowIdx];
+                        const QString infinito = infinitoDuck(dia.days);
+                        return infinito.isEmpty() ? formatarDataDuck(api_.from_date(dia)) : infinito;
                     }
                     case DUCKDB_TYPE_TIME_C: {
                         const auto* times = static_cast<const duckdb_time_c*>(dados);
                         return formatarHoraDuck(api_.from_time(times[rowIdx]));
                     }
                     case DUCKDB_TYPE_TIMESTAMP_C:
-                    case DUCKDB_TYPE_TIMESTAMP_TZ_C: {
-                        const auto* ts = static_cast<const duckdb_timestamp_c*>(dados);
-                        return formatarTimestampDuck(api_.from_timestamp(ts[rowIdx]));
-                    }
-                    case DUCKDB_TYPE_TIMESTAMP_S_C: {
-                        const int64_t sec = static_cast<const int64_t*>(dados)[rowIdx];
-                        return formatarTimestampDuck(api_.from_timestamp({sec * 1000000LL}));
-                    }
-                    case DUCKDB_TYPE_TIMESTAMP_MS_C: {
-                        const int64_t ms = static_cast<const int64_t*>(dados)[rowIdx];
-                        return formatarTimestampDuck(api_.from_timestamp({ms * 1000LL}));
-                    }
+                    case DUCKDB_TYPE_TIMESTAMP_TZ_C:
+                        return formatarTimestampDuck(api_, static_cast<const int64_t*>(dados)[rowIdx], 1);
+                    case DUCKDB_TYPE_TIMESTAMP_S_C:
+                        return formatarTimestampDuck(api_, static_cast<const int64_t*>(dados)[rowIdx], 1000000);
+                    case DUCKDB_TYPE_TIMESTAMP_MS_C:
+                        return formatarTimestampDuck(api_, static_cast<const int64_t*>(dados)[rowIdx], 1000);
                     case DUCKDB_TYPE_TIMESTAMP_NS_C: {
                         const int64_t ns = static_cast<const int64_t*>(dados)[rowIdx];
                         return formatarTimestampNsDuck(api_, ns);
@@ -475,15 +522,16 @@ namespace mdb2sql {
             if (api.prepare(conn, utf8.constData(), &stmt) != DuckDBSuccessC) {
                 const char* msg = api.prepare_error(stmt);
                 erroOut = resumirErroMotor(msg ? QString::fromUtf8(msg)
-                                               : QStringLiteral("Erro ao preparar consulta DuckDB"));
+                                               : t("error.duck_prepare"));
                 api.destroy_prepare(&stmt);
                 return nullptr;
             }
 
             const duckdb_statement_type_c stType = api.prepared_statement_type(stmt);
             if (stType != DUCKDB_STATEMENT_SELECT_C && stType != DUCKDB_STATEMENT_EXPLAIN_C &&
-                stType != DUCKDB_STATEMENT_PRAGMA_C && stType != DUCKDB_STATEMENT_RELATION_C) {
-                erroOut = QStringLiteral("Apenas consultas somente leitura são permitidas.");
+                stType != DUCKDB_STATEMENT_PRAGMA_C && stType != DUCKDB_STATEMENT_RELATION_C &&
+                stType != DUCKDB_STATEMENT_MULTI_C) {
+                erroOut = t("error.duck_read_only");
                 api.destroy_prepare(&stmt);
                 return nullptr;
             }
@@ -494,7 +542,7 @@ namespace mdb2sql {
                     const char* msg = api.prepare_error(stmt);
                     erroOut = resumirErroMotor(
                         msg ? QString::fromUtf8(msg)
-                            : QStringLiteral("Erro ao vincular parâmetro DuckDB"));
+                            : t("error.duck_bind"));
                     api.destroy_prepare(&stmt);
                     return nullptr;
                 }
@@ -510,7 +558,7 @@ namespace mdb2sql {
                     const char* msg = (msgRes && *msgRes != '\0') ? msgRes : msgPend;
                     erroOut = resumirErroMotor(
                         msg ? QString::fromUtf8(msg)
-                            : QStringLiteral("Erro ao executar consulta DuckDB"));
+                            : t("error.duck_run"));
                     api.destroy_pending(&pending);
                     api.destroy_result(&res);
                     api.destroy_prepare(&stmt);
@@ -523,7 +571,7 @@ namespace mdb2sql {
                     const char* msg = api.result_error(&res);
                     erroOut = resumirErroMotor(
                         msg ? QString::fromUtf8(msg)
-                            : QStringLiteral("Erro ao executar consulta DuckDB"));
+                            : t("error.duck_run"));
                     api.destroy_result(&res);
                     api.destroy_prepare(&stmt);
                     return nullptr;
@@ -608,9 +656,12 @@ namespace mdb2sql {
         }
 
         // Rows with the same sort value follow the table order, so the pages never repeat or skip a
-        // row: rowid in a table, the other columns in a view.
+        // row and a file has the order of the grid: rowid in a table, the other columns in a view.
         QString desempateDuckDb(const DuckDbApi& api, duckdb_connection_c conn, const QString& tabela,
                                 const QList<ColunaEsquema>& esquema, const QString& colunaOrdem) {
+            if (colunaOrdem.isEmpty()) {
+                return {};
+            }
             if (executarComandoSimples(
                     api, conn,
                     QStringLiteral("SELECT rowid FROM %1 LIMIT 0").arg(citarIdentificadorSql(tabela)))) {
@@ -619,7 +670,7 @@ namespace mdb2sql {
             QString outras;
             for (const ColunaEsquema& col : esquema) {
                 if (col.nome != colunaOrdem) {
-                    outras += QStringLiteral(", ") + citarIdentificadorSql(col.nome);
+                    outras += QStringLiteral(", %1.%2").arg(citarIdentificadorSql(tabela), citarIdentificadorSql(col.nome));
                 }
             }
             return outras;
@@ -642,20 +693,20 @@ namespace mdb2sql {
         }
         const QFileInfo info(caminho);
         if (!info.exists() || !info.isFile()) {
-            erro_ = QStringLiteral("Arquivo não encontrado: %1").arg(caminho);
+            erro_ = t("status.not_found").arg(caminho);
             return false;
         }
 
         duckdb_config_c cfg{};
         if (api.create_config(&cfg) != DuckDBSuccessC) {
-            erro_ = QStringLiteral("Falha ao criar configuração do DuckDB.");
+            erro_ = t("error.duck_config");
             return false;
         }
         if (api.set_config(cfg, "access_mode", "READ_ONLY") != DuckDBSuccessC ||
             api.set_config(cfg, "autoinstall_known_extensions", "false") != DuckDBSuccessC ||
             api.set_config(cfg, "autoload_known_extensions", "false") != DuckDBSuccessC) {
             api.destroy_config(&cfg);
-            erro_ = QStringLiteral("Falha ao configurar modo somente leitura do DuckDB.");
+            erro_ = t("error.duck_config_read");
             return false;
         }
 
@@ -666,7 +717,7 @@ namespace mdb2sql {
         api.destroy_config(&cfg);
         if (stOpen != DuckDBSuccessC) {
             erro_ = resumirErroMotor(rawErr ? QString::fromUtf8(rawErr)
-                                            : QStringLiteral("Falha ao abrir arquivo DuckDB"));
+                                            : t("error.duck_open"));
             if (rawErr) {
                 api.free_mem(rawErr);
             }
@@ -679,7 +730,7 @@ namespace mdb2sql {
         duckdb_connection_c novaConn{};
         if (api.connect_db(novoDb, &novaConn) != DuckDBSuccessC) {
             api.close_db(&novoDb);
-            erro_ = QStringLiteral("Falha ao conectar ao banco DuckDB.");
+            erro_ = t("error.duck_connect");
             return false;
         }
 
@@ -734,14 +785,13 @@ namespace mdb2sql {
 
     std::optional<QList<EntradaCatalogo>> CatalogoDuckDb::listarEntradas() {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         const DuckDbApi& api = DuckDbApi::instancia();
         const QString sql = QStringLiteral(
             "SELECT table_name, table_type FROM information_schema.tables "
-            "WHERE table_schema = current_schema() AND table_type IN ('BASE TABLE', 'VIEW') "
-            "ORDER BY table_name");
+            "WHERE table_schema = current_schema() AND table_type IN ('BASE TABLE', 'VIEW')");
         auto cursor = executarConsultaStreaming(api, conn_, sql, {}, nullptr, erro_);
         if (!cursor) {
             return std::nullopt;
@@ -758,13 +808,14 @@ namespace mdb2sql {
             erro_ = cursor->erro();
             return std::nullopt;
         }
+        ordenarPorNome(lista);
         return lista;
     }
 
     ResultadoContagem CatalogoDuckDb::contarTabela(const QString& nome) {
         ResultadoContagem res;
         if (!aberto()) {
-            res.erro = kNenhumBancoAberto.toString();
+            res.erro = t("status.empty");
             return res;
         }
         const DuckDbApi& api = DuckDbApi::instancia();
@@ -783,7 +834,7 @@ namespace mdb2sql {
 
     std::optional<QList<ColunaEsquema>> CatalogoDuckDb::esquemaTabela(const QString& nome) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         const DuckDbApi& api = DuckDbApi::instancia();
@@ -817,7 +868,7 @@ namespace mdb2sql {
 
     std::optional<PaginaDados> CatalogoDuckDb::paginaTabela(const ConsultaPagina& req) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         const auto esquema = esquemaTabela(req.tabela);
@@ -830,9 +881,16 @@ namespace mdb2sql {
         }
 
         const DuckDbApi& api = DuckDbApi::instancia();
-        if (!clausulas.orderSql.isEmpty()) {
-            clausulas.orderSql += desempateDuckDb(api, conn_, req.tabela, *esquema, req.colunaOrdem);
+        const bool temNumero = temNumeroDaLinha(req.tabela, *esquema);
+        std::optional<PaginaDados> marcadas;
+        if (!req.marcadas.isEmpty() || req.soMarcadas) {
+            marcadas = linhasMarcadas(req.tabela, temNumero, *esquema, req.marcadas);
+            if (!marcadas || req.soMarcadas) {
+                return marcadas;
+            }
         }
+        const QList<ColunaEsquema> lidas = temNumero ? comNumeroDaLinha(*esquema) : *esquema;
+        clausulas.orderSql += desempateDuckDb(api, conn_, req.tabela, *esquema, req.colunaOrdem);
         const std::optional<qint64> totalFiltrado = contarFiltradas(req.tabela, clausulas);
         if (!totalFiltrado) {
             return std::nullopt;
@@ -847,9 +905,9 @@ namespace mdb2sql {
         auto cursor = executarConsultaStreaming(
             api, conn_,
             QStringLiteral("SELECT %1 FROM %2%3%4 LIMIT ? OFFSET ?")
-                .arg(montarProjecaoDuckDb(*esquema), citarIdentificadorSql(req.tabela),
+                .arg(montarProjecaoDuckDb(lidas), citarIdentificadorSql(req.tabela),
                      clausulas.whereSql, clausulas.orderSql),
-            paramsPagina, &(*esquema), erro_);
+            paramsPagina, &lidas, erro_);
         if (!cursor) {
             return std::nullopt;
         }
@@ -858,28 +916,70 @@ namespace mdb2sql {
         pagina.tabela = req.tabela;
         pagina.totalFiltrado = *totalFiltrado;
         pagina.deslocamento = deslocamento;
-        pagina.colunas = cursor->colunas();
-        pagina.ehNumerica = cursor->colunasNumericas();
-        const int nCols = pagina.colunas.size();
-        while (cursor->proximo()) {
-            QVariantList linha;
-            linha.reserve(nCols);
-            for (int c = 0; c < nCols; ++c) {
-                linha.append(cursor->valor(c));
-            }
-            pagina.linhas.append(std::move(linha));
-        }
-        if (!cursor->erro().isEmpty()) {
-            erro_ = cursor->erro();
+        if (!lerLinhas(*cursor, pagina, erro_)) {
             return std::nullopt;
         }
+        preencherChaves(pagina, temNumero);
+        pagina.linhasDaConsulta = pagina.linhas.size();
+        if (marcadas) {
+            porMarcadasNoTopo(pagina, *marcadas);
+        }
         return pagina;
+    }
+
+    // Tables have rowid; views do not, and a column with that name hides it.
+    bool CatalogoDuckDb::temNumeroDaLinha(const QString& tabela, const QList<ColunaEsquema>& esquema) const {
+        const bool ocupado = std::ranges::any_of(
+            esquema, [](const ColunaEsquema& c) { return c.nome.compare(QLatin1StringView("rowid"), Qt::CaseInsensitive) == 0; });
+        return !ocupado && executarComandoSimples(DuckDbApi::instancia(), conn_,
+                                                  QStringLiteral("SELECT rowid FROM %1 LIMIT 0").arg(citarIdentificadorSql(tabela)));
+    }
+
+    std::optional<PaginaDados> CatalogoDuckDb::linhasMarcadas(const QString& tabela, bool temNumero,
+                                                              const QList<ColunaEsquema>& esquema, const QSet<qint64>& chaves) {
+        std::optional<PaginaDados> pagina;
+        if (!temNumero) {
+            pagina = marcadasPorConteudo(*this, tabela, chaves, erro_);
+        } else {
+            const QList<ColunaEsquema> lidas = comNumeroDaLinha(esquema);
+            const auto cursor = executarConsultaStreaming(
+                DuckDbApi::instancia(), conn_,
+                QStringLiteral("SELECT %1 FROM %2 WHERE rowid IN (%3) ORDER BY rowid")
+                    .arg(montarProjecaoDuckDb(lidas), citarIdentificadorSql(tabela),
+                         chaves.isEmpty() ? QStringLiteral("NULL") : listaDeChaves(chaves)),
+                {}, &lidas, erro_);
+            pagina.emplace();
+            pagina->tabela = tabela;
+            if (!cursor || !lerLinhas(*cursor, *pagina, erro_)) {
+                return std::nullopt;
+            }
+            preencherChaves(*pagina, true);
+        }
+        if (pagina) {
+            pagina->linhasDaConsulta = pagina->totalFiltrado = pagina->linhas.size();
+        }
+        return pagina;
+    }
+
+    ResultadoContagem CatalogoDuckDb::contarEncontradas(const ConsultaPagina& consulta) {
+        ResultadoContagem res;
+        const auto esquema = esquemaTabela(consulta.tabela);
+        ClausulasTabela clausulas;
+        if (esquema && montarClausulasTabela(consulta, *esquema, true, clausulas, erro_)) {
+            if (const std::optional<qint64> linhas = contarFiltradas(consulta.tabela, clausulas)) {
+                res.ok = true;
+                res.linhas = *linhas;
+                return res;
+            }
+        }
+        res.erro = erro_;
+        return res;
     }
 
     std::optional<PaginaDados> CatalogoDuckDb::executarSqlSomenteLeitura(const QString& sql,
                                                                          int limite) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         QString motivo;
@@ -899,12 +999,12 @@ namespace mdb2sql {
         auto cursor =
             executarConsultaStreaming(api, conn_, consulta.sql, {}, &consulta.esquema, erro_);
         if (!cursor) {
-            executarComandoSimples(api, conn_, QStringLiteral("ROLLBACK"));
+            desfazerTransacao(api, conn_);
             return std::nullopt;
         }
 
         PaginaDados pagina;
-        pagina.colunas = cursor->colunas();
+        pagina.colunas = nomesUnicosColunas(cursor->colunas());
         pagina.ehNumerica = cursor->colunasNumericas();
         const int nCols = pagina.colunas.size();
         int lidas = 0;
@@ -923,7 +1023,7 @@ namespace mdb2sql {
         }
         const QString erroCur = cursor->erro();
         cursor.reset();
-        executarComandoSimples(api, conn_, QStringLiteral("ROLLBACK"));
+        desfazerTransacao(api, conn_);
         if (!erroCur.isEmpty()) {
             erro_ = erroCur;
             return std::nullopt;
@@ -935,19 +1035,25 @@ namespace mdb2sql {
     std::unique_ptr<ICursorDados>
     CatalogoDuckDb::abrirCursorConsulta(const ConsultaPagina& consulta) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return nullptr;
         }
         const auto esquema = esquemaTabela(consulta.tabela);
         if (!esquema) {
             return nullptr;
         }
+        if (consulta.soMarcadas) {
+            auto marcadas = linhasMarcadas(consulta.tabela, temNumeroDaLinha(consulta.tabela, *esquema), *esquema, consulta.marcadas);
+            return marcadas ? cursorDaPagina(std::move(*marcadas)) : nullptr;
+        }
         ClausulasTabela clausulas;
         if (!montarClausulasTabela(consulta, *esquema, true, clausulas, erro_)) {
             return nullptr;
         }
+        const DuckDbApi& api = DuckDbApi::instancia();
+        clausulas.orderSql += desempateDuckDb(api, conn_, consulta.tabela, *esquema, consulta.colunaOrdem);
         return executarConsultaStreaming(
-            DuckDbApi::instancia(), conn_,
+            api, conn_,
             QStringLiteral("SELECT %1 FROM %2%3%4")
                 .arg(montarProjecaoDuckDb(*esquema), citarIdentificadorSql(consulta.tabela),
                      clausulas.whereSql, clausulas.orderSql),
@@ -956,7 +1062,7 @@ namespace mdb2sql {
 
     std::unique_ptr<ICursorDados> CatalogoDuckDb::abrirCursorSql(const QString& sql) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return nullptr;
         }
         QString motivo;
@@ -972,7 +1078,7 @@ namespace mdb2sql {
     std::unique_ptr<ICursorDados>
     CatalogoDuckDb::abrirCursorVarredura(const QString& tabela, QList<ColunaEsquema>* esquemaOut) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return nullptr;
         }
         const auto esquema = esquemaTabela(tabela);
@@ -993,20 +1099,20 @@ namespace mdb2sql {
                                           QString* erroOut) const {
         if (!aberto()) {
             if (erroOut) {
-                *erroOut = kNenhumBancoAberto.toString();
+                *erroOut = t("status.empty");
             }
             return false;
         }
         if (mesmoCaminho(caminho_, destino)) {
             if (erroOut) {
                 *erroOut =
-                    kDestinoAberto.toString();
+                    t("error.save_open");
             }
             return false;
         }
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = kExportacaoCancelada.toString();
+                *erroOut = t("error.export_cancelled");
             }
             return false;
         }

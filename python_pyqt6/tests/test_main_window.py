@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 from unittest.mock import Mock
@@ -27,7 +28,7 @@ def test_starts_empty(qtbot) -> None:
     qtbot.addWidget(win)
 
     assert win.stack.currentWidget() is win.empty_label
-    assert win.windowTitle() == "mdb2sql 1.5.10 - Python"
+    assert win.windowTitle() == "mdb2sql 1.5.11 - Python"
     assert win.empty_label.text() == "No database loaded" and win.status_label.text() == ""
     assert win.progress.isHidden()
     assert not win.templates_action.isEnabled()  # Exibir > Modelos... so com um banco aberto, como nas outras 3
@@ -116,10 +117,10 @@ def test_open_lists_tables_and_loads_first(window: MainWindow) -> None:
     assert all(w.alternatingRowColors() for w in (window.table_list, window.found_list, window.terms_found))
     assert window.status_label.text() == "Loaded: people.duckdb (2 tables)"
     assert window.reader_label.text() == "Opened via DuckDB"  # fixo a direita da barra de baixo
-    assert window.windowTitle() == "people.duckdb - mdb2sql 1.5.10 - Python"
+    assert window.windowTitle() == "people.duckdb - mdb2sql 1.5.11 - Python"
     assert window.stack.currentWidget() is window.tabs
     # tabela vazia ainda mostra as colunas do schema
-    assert window.info_label.text() == "empty_table: 0 rows"
+    assert window.info_label.text() == "empty_table: showing 0 of 0 rows"
     assert window.data_table.empty_text == "This table has no rows."
     assert window.table_model.columns == ["code", "label"]
     assert window.progress.isHidden()
@@ -168,7 +169,7 @@ def test_open_shows_the_list_and_the_first_table_before_the_row_counts(qtbot, pe
         assert win.table_filter.placeholderText() == win.table_filter.accessibleName() == "Filter 2 tables"
         assert win.table_names() == ["empty_table", "people"]
         assert [win.table_list.topLevelItem(i).text(1) for i in range(2)] == ["", ""]
-        assert win.info_label.text() == "empty_table: 0 rows" and win.table_model.columns == ["code", "label"]
+        assert win.info_label.text() == "empty_table: showing 0 of 0 rows" and win.table_model.columns == ["code", "label"]
     finally:
         counted.set()
     qtbot.waitUntil(lambda: win._busy == 0, timeout=10000)
@@ -212,6 +213,17 @@ def test_closing_or_opening_another_file_stops_the_row_counts(qtbot, people_db: 
     win.release_database()  # Arquivo > Fechar
     qtbot.waitUntil(lambda: win._busy == 0, timeout=10000)
     assert stopped == [True, True] and win.table_list.topLevelItemCount() == 0
+
+
+def test_schema_shows_the_primary_key_only_in_a_table_with_one(window: MainWindow) -> None:
+    model = window.schema_model
+    keyed = [{"column_name": "x", "column_type": "INTEGER", "null": "NO", "key": 1}, {"column_name": "y", "column_type": "TEXT", "null": "YES", "key": None}]
+    window.set_show_null(True)  # a coluna fora da chave fica vazia: nao e um NULL do banco
+    for schema, title, cells in ((keyed, "Primary key", ["1", ""]), ([{k: v for k, v in c.items() if k != "key"} for c in keyed], "Nullable", ["No", "Yes"])):
+        window.loaded_schema = schema
+        window._show_schema()
+        last = model.columnCount() - 1
+        assert model.headerData(last, Qt.Orientation.Horizontal) == title and [model.index(r, last).data() for r in range(2)] == cells
 
 
 def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
@@ -555,11 +567,13 @@ def test_menu_tree_is_the_same_in_the_four_versions(window: MainWindow) -> None:
     # secao 4 do brief 27-33: todo botao tem menu; arvore igual nas 4 versoes, nesta ordem
     titles = [a.text() for a in window.menuBar().actions()]
     assert titles == ["&File", "&Edit", "&View", "&Settings", "&Help"]
-    formats = ["CSV...", "Excel (.xlsx)..."]
-    export = [("Current table", formats), ("Marked rows", formats), ("Current table schema", formats),
-              ("Database schema", formats), "All tables to CSV (one file per table)...", ("SQL result", formats),
+    schema = ["CSV...", "Excel (.xlsx)..."]
+    formats = [*schema, "SQLite (.sqlite)...", "DuckDB (.duckdb)..."]
+    export = [("Current table", formats), ("Marked rows", formats), ("Current table schema", schema),
+              ("Database schema", schema), "All tables to CSV (one file per table)...", ("SQL result", formats),
               "All-tables search result (Excel)...",
-              ("Advanced Search report", ["Excel (.xlsx)...", "CSV...", "SQLite (.sqlite)...", "DuckDB (.duckdb)..."])]
+              ("Advanced Search report", ["Excel (.xlsx)...", "CSV...", "SQLite (.sqlite)...", "DuckDB (.duckdb)..."]), "-",
+              ("Whole database", ["Excel (.xlsx)...", "SQLite (.sqlite)...", "DuckDB (.duckdb)..."])]  # 5 versoes, dono 31/12
     assert _tree(_menu(window, "&File")) == [
         "Open... Ctrl+O", "Open the typed path", "Reopen F5", "-", "Save Ctrl+S", "Save as... Ctrl+Shift+S",
         ("Export", export), "-", "Close Ctrl+W", "-", "Exit Ctrl+Q"]
@@ -867,6 +881,17 @@ def test_cancelled_step_edit_does_not_duplicate_the_step(window: MainWindow, mon
     assert window.terms_edit.toPlainText() == "Ana"
 
 
+def test_cancelled_new_search_keeps_the_scope_of_the_steps(window: MainWindow, monkeypatch) -> None:
+    # Nova pesquisa em outro escopo e Cancelar (done nunca chega): o No resultado seguinte pesquisava nas tabelas erradas
+    window.terms_steps = [{"text": "Ana", "terms": ["Ana"], "contains": False}]
+    window._terms_scope = ("people", ["people"])
+    monkeypatch.setattr(window, "_start_job", lambda *_args, **_kwargs: None)
+    window.terms_scope_actions["all"].setChecked(True)
+    window.terms_edit.setPlainText("9.5")
+    window.run_terms()
+    assert window._terms_scope == ("people", ["people"])
+
+
 def test_terms_this_table_without_a_table_does_not_search(qtbot, window: MainWindow, monkeypatch) -> None:
     # revisao 1.4.1: "Tabela atual" sem tabela aberta nao pesquisa por nenhum caminho (botao, Ctrl+Enter, Enter na
     # caixa, chamada direta); o Enter da caixa chama run_terms sem passar pelo botao desligado
@@ -1171,7 +1196,7 @@ def test_menu_items_are_disabled_like_their_buttons(qtbot, window: MainWindow) -
     window.copy_log_action.trigger()
     assert QApplication.clipboard().text().endswith("line one")
     window.release_database()  # sem banco: so Abrir, Abrir o caminho digitado, Reabrir e Sair
-    assert not window.export_button.isEnabled() and not any(a.isEnabled() for a in window.export_menu.actions())
+    assert not window.export_button.isEnabled() and not any(a.isEnabled() for a in window.export_menu.actions() if not a.isSeparator())
     assert window.open_typed_action.isEnabled() and not window.save_action.isEnabled()
     window.path_edit.setText(' "" ')  # so aspas: o campo esta vazio, como para o Enter (1.5.2)
     assert not window.open_typed_action.isEnabled()
@@ -1466,7 +1491,7 @@ def test_search_all_tables_never_shows_an_old_result_and_reports_failure(qtbot, 
     window.search_edit.setText("foo")
     qtbot.waitUntil(lambda: "broken view" in window.status_label.text() and window._busy == 0, timeout=30000)
     assert window.status_label.text() == "Error: broken view"
-    assert window.info_label.text() == "a: 0 rows" and not window.progress.isVisible()
+    assert window.info_label.text() == "a: showing 0 of 0 rows" and not window.progress.isVisible()
 
 
 def test_opening_a_found_table_clears_its_value_filters(qtbot, window: MainWindow) -> None:
@@ -1643,7 +1668,7 @@ def test_sql_error_clears_the_grid_and_success_clears_the_error(qtbot, window: M
     qtbot.waitUntil(lambda: window._busy == 0 and window.sql_model.rowCount() == 1, timeout=30000)
     assert (window.sql_info.text(), window.status_label.text()) == ("1 row, 1 column", opened)  # o erro saiu da barra
     assert window.sql_info.styleSheet() == window.status_label.styleSheet() == ""
-    assert window.log_unread.isHidden() and window.log_view.toPlainText().endswith("1 row, 1 column")
+    assert window.log_unread.isHidden() and re.search(r"  SQL: 1 row, 1 column in [\d,]+ ms$", window.log_view.toPlainText())
     window.log("next action")  # o erro resolvido nao volta para a barra
     assert window.status_label.text() == opened
 
@@ -1719,10 +1744,12 @@ def test_save_and_export_actions_write_files_next_to_source(qtbot, window: MainW
     window.run_sql()
     qtbot.waitUntil(lambda: window.sql_model.rowCount() == 3 and window._busy == 0, timeout=30000)
 
-    def done() -> None:
+    def done() -> str:
         qtbot.waitUntil(lambda: window.status_label.text().startswith("Export") and window._job is None, timeout=60000)
         assert window.status_label.text().startswith("Exported"), window.status_label.text()
+        text = window.status_label.text()
         window.status_label.setText("")
+        return text.split(" to ")[0]
 
     # Arquivo > Salvar (item 28): o banco inteiro em SQLite, DuckDB ou Excel; o tipo do aberto (DuckDB) ja marcado e
     # o proprio arquivo aberto nunca sugerido
@@ -1752,22 +1779,45 @@ def test_save_and_export_actions_write_files_next_to_source(qtbot, window: MainW
     window.set_log_visible(False)
     monkeypatch.setattr(QFileDialog, "getSaveFileName", fake_save)
 
-    # Exportar: tabela atual e resultado do SQL, para CSV e Excel (os 3 "Banco para ..." sairam: sao o Salvar)
+    # Exportar: tabela atual, resultado do SQL e o banco inteiro (dono 31/12: igual nas 5, alem do Salvar)
     asked.clear()
     picked.clear()
-    actions = window.export_table_actions + window.export_sql_actions
-    assert [a.text().replace("&", "") for a in actions] == ["CSV...", "Excel (.xlsx)..."] * 2
+    actions = window.export_table_actions + window.export_sql_actions + window.export_database_actions
+    formats = ["CSV...", "Excel (.xlsx)...", "SQLite (.sqlite)...", "DuckDB (.duckdb)..."]
+    assert [a.text().replace("&", "") for a in actions] == [*formats, *formats, *formats[1:]]
+    ends = []
     for action in actions:
         action.trigger()
-        done()
+        ends.append(done())
+    assert ends == ["Exported 3 rows"] * 8 + ["Exported 2 tables"] * 3
+    assert "converted_files" not in QSettings().allKeys()  # so uma copia: nada lembrado como o Salvar de um Access
 
-    # pasta sugerida = pasta do banco aberto; resultado SQL = query.csv (nas 4)
-    assert [a[1].parent for a in asked] == [people_db.parent] * 4
-    assert [a[1].name for a in asked] == ["people.csv", "people.xlsx", "query.csv", "query.xlsx"]
-    assert sorted(p.name for p in people_db.parent.glob("out.*")) == ["out.csv", "out.xlsx"]
+    # pasta sugerida = pasta do banco aberto; resultado SQL = query.csv (nas 4); o banco: o nome do arquivo, sem ser ele
+    assert [a[1].parent for a in asked] == [people_db.parent] * 11
+    assert [a[1].name for a in asked] == [
+        "people.csv", "people.xlsx", "people.sqlite", "people (copy).duckdb", "query.csv", "query.xlsx", "query.sqlite",
+        "query.duckdb", "people.xlsx", "people.sqlite", "people (copy).duckdb"]
+    assert sorted(p.name for p in people_db.parent.glob("out.*")) == ["out.csv", "out.duckdb", "out.sqlite", "out.xlsx"]
     assert QSettings().value("last_dir") == str(people_db.parent)
     # cada exportacao fecha e apaga o seu dialogo "Export": nenhum fica acumulado na janela
     qtbot.waitUntil(lambda: not window.findChildren(QProgressDialog), timeout=5000)
+
+
+def test_a_text_cut_in_excel_is_a_warning(qtbot, tmp_path: Path, monkeypatch) -> None:
+    import duckdb
+
+    db_file = tmp_path / "long.duckdb"
+    with duckdb.connect(str(db_file)) as conn:
+        conn.execute("CREATE TABLE t AS SELECT repeat('a', 40000) AS txt")
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_database(db_file)
+    qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a: (str(tmp_path / "t.xlsx"), ""))
+    win.export_table_actions[1].trigger()
+    qtbot.waitUntil(lambda: win._job is None and win.status_label.text().startswith("Exported"), timeout=30000)
+    assert win.status_label.text().endswith("t.xlsx (1 text cut at 32,767 characters, the limit of an Excel cell)")
+    assert win.status_label.property("alert") == "warning"
 
 
 def test_schema_all_tables_csv_and_search_result_exports(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:
@@ -2205,13 +2255,16 @@ def test_terms_tab_lists_hits_in_list_order_copies_and_reports(qtbot, tmp_path: 
             "52\t8\tu9a\t")
     qtbot.waitUntil(lambda: clipboard.text() == want, timeout=30000)
     assert clipboard.text() == want
+    assert win.status_label.text() == "Copied 3 rows"  # o aviso ao copiar, como Go e Rust
     win.terms_table.selectRow(1)
     win.copy_row_action.trigger()
-    assert clipboard.text() == "50\t242\tU9A\tturbina cgi"
+    assert clipboard.text() == "50\t242\tU9A\tturbina cgi" and win.status_label.text() == "Copied row"
+    win.not_found_copy.click()
+    assert clipboard.text() == "PNTNAM" and win.status_label.text() == "Copied 1 term"
     assert win.copy_hits_action in win.terms_table.actions()
     # 1.5.3: o relatorio no menu da celula e a copia com a largura dos submenus da grade (160 px, como as outras 3)
     assert win.terms_table.actions()[-1].menu() is win.terms_cell_menu
-    assert win.terms_cell_menu.actions() == win.terms_report_menu.actions() and win.terms_cell_menu.minimumWidth() == 160
+    assert win.terms_cell_menu.actions() == win.export_terms_actions and win.terms_cell_menu.minimumWidth() == 160
 
     # relatorio: Excel ("<banco> - Advanced Search", BRIEF 19 e) e CSV (pasta; os que ja existem: uma pergunta so)
     asked = []
@@ -3213,7 +3266,7 @@ def test_table_switch_clears_filters(qtbot, points_window: MainWindow) -> None:
     _select_table(qtbot, win, "other")
 
     assert win.filters == [] and _chips(win) == [] and win.hidden_columns == set()
-    assert win.info_label.text() == "other: 0 rows"
+    assert win.info_label.text() == "other: showing 0 of 0 rows"
 
 
 def test_data_header_sorts_the_whole_table_in_the_database(qtbot, window: MainWindow) -> None:
@@ -3350,6 +3403,10 @@ def test_advanced_search_filter_on_filter_steps_back_edit_and_remove(real_font, 
     win.terms_run_button.click()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and len(win.terms_steps) == 1, timeout=30000)
     win.terms_target_buttons[1].click()
+    win.match_actions["contains"].setChecked(True)
+    win.terms_back_button.click()  # com uma etapa so: os termos e a comparacao dela
+    assert (win.terms_edit.toPlainText(), win.terms_options()["match"]) == ("U9A\nturbina cgi\nMISSING_1", "whole")
+    win.terms_target_buttons[1].click()
     assert win.terms_edit.toPlainText() == ""
     win.load_database()
     qtbot.waitUntil(lambda: win._opening is None and not win.terms_steps, timeout=30000)
@@ -3418,6 +3475,8 @@ def test_advanced_search_independent_marks_and_confirmations(real_font, qtbot, m
     book.close()
 
     # Desmarcar na Pesquisa Avancada nao mexe nas marcas da aba Dados
-    window.unmark_all_terms()
+    assert window.terms_unmark_button.isVisible()
+    window.terms_unmark_button.click()
+    assert not window.terms_unmark_button.isVisible()
     assert window.terms_marks["people"] == set() and len(window.marks["people"]) == 1
 

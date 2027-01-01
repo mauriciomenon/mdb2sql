@@ -12,6 +12,8 @@
 #include <QStringList>
 #include <QTest>
 
+#include <utility>
+
 namespace mdb2sql::testes {
 
     // Runs one SQL statement and fails the current test with the driver message on error.
@@ -70,5 +72,29 @@ namespace mdb2sql::testes {
         marco->moveToThread(controlador.threadWorker());
         QMetaObject::invokeMethod(marco, &QObject::deleteLater, Qt::BlockingQueuedConnection);
     }
+
+    // Minutes of work for DuckDB.
+    inline constexpr auto kSqlLongo = "SELECT count(*) FROM range(1000000) a, range(1000000) b WHERE a.range * b.range % 7 = 3";
+
+    // One row ("novo") and, when the rows end, somebody cancels: the last moment of an export.
+    class CursorCanceladoNoFim final : public ICursorDados {
+    public:
+        explicit CursorCanceladoNoFim(TokenCancelamento token) : token_(std::move(token)) {}
+        [[nodiscard]] QStringList colunas() const override { return {QStringLiteral("x")}; }
+        [[nodiscard]] QList<bool> colunasNumericas() const override { return {false}; }
+        [[nodiscard]] bool proximo() override {
+            if (std::exchange(leu_, true)) {
+                token_.cancelar();
+                return false;
+            }
+            return true;
+        }
+        [[nodiscard]] QVariant valor(int /*coluna*/) const override { return QStringLiteral("novo"); }
+        [[nodiscard]] QString erro() const override { return {}; }
+
+    private:
+        TokenCancelamento token_;
+        bool leu_ = false;
+    };
 
 } // namespace mdb2sql::testes

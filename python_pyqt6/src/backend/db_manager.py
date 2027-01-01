@@ -119,15 +119,16 @@ def reads_only(query: str) -> bool:
 
 
 def unique_names(names: Iterable[str]) -> list[str]:
-    """Nomes de coluna sem repeticao (SELECT a, a: a, a_2): as linhas sao dicts por nome."""
+    """Nomes de coluna sem repeticao (SELECT a, a, A: a, a_2, A_3), na tela e nos arquivos: as linhas sao dicts por nome,
+    e o SQLite e o DuckDB nao diferenciam maiusculas."""
     columns: list[str] = []
     seen: set[str] = set()  # a busca no conjunto, nao na lista (muitas colunas: O(n), nao O(n^2))
     for name in names:
         unique, n = name, 2
-        while unique in seen:
+        while unique.lower() in seen:
             unique, n = f"{name}_{n}", n + 1
         columns.append(unique)
-        seen.add(unique)
+        seen.add(unique.lower())
     return columns
 
 
@@ -214,7 +215,8 @@ def column_expr(name: str, declared: str) -> str:
 def sqlite_views(path: str) -> tuple[list[tuple[str, str, str | None, bool]], dict[str, str]]:
     """(nome, SELECT ..., SELECT com o rowid na coluna MARK_KEY ou None, precisa de view) de cada tabela e view do
     SQLite, lidas por source_db, com os tipos declarados. Sem rowid: view e tabela WITHOUT ROWID. Precisa de view: uma
-    coluna DECIMAL/BOOLEAN (o cast) ou uma view do SQLite (o DuckDB nao da as colunas dela no information_schema).
+    coluna DECIMAL/BOOLEAN (o cast), uma view do SQLite (o DuckDB nao da as colunas dela no information_schema) ou uma
+    tabela WITHOUT ROWID (todo indice FTS5 tem duas: o DuckDB pede o rowid dela para contar as linhas, e falha).
     Uma coluna DECIMAL/BOOLEAN so ganha o tipo quando todo valor guardado cabe nele (uma consulta por tabela).
     Devolve tambem as views que nao se leem (a tabela delas foi apagada) com o erro de cada uma (pendencia 412)."""
     lite = sqlite3.connect(Path(path).as_uri() + "?mode=ro", uri=True)
@@ -243,7 +245,9 @@ def sqlite_views(path: str) -> tuple[list[tuple[str, str, str | None, bool]], di
             select = ", ".join(exprs) or "*"
             keyed = f"SELECT rowid AS {MARK_KEY}, {select} FROM source_db.{quote(name)}" if rowid else None
             cast = exprs != [quote(column[1]) for column in columns]
-            views.append((name, f"SELECT {select} FROM source_db.{quote(name)}", keyed, bool(is_view) or cast))
+            # !T: Always true, but it makes the engine read a column, not the rowid (a plain "true" is dropped)
+            count = "" if rowid or is_view else f" WHERE ({quote(columns[0][1])} IS NULL) IS NOT NULL"
+            views.append((name, f"SELECT {select} FROM source_db.{quote(name)}{count}", keyed, not rowid or cast))
         return views, broken
     finally:
         lite.close()
@@ -444,25 +448,31 @@ class DBManager:
         self._validate_table_name(table_name)
         with self.cursor() as cursor:
             result = cursor.execute(*self.schema_query([table_name])).fetchall()
-        return [{"column_name": name, "column_type": kind, "null": "NO" if required else "YES"}
-                for _table, name, kind, required in result]
+        has_key = any(row[4] for row in result)  # "key", so com chave primaria: a posicao da coluna nela; None nas outras
+        return [{"column_name": name, "column_type": kind, "null": "NO" if required else "YES",
+                 **({"key": key or None} if has_key else {})}
+                for _table, name, kind, required, key in result]
 
     def schema_query(self, tables: Sequence[str]) -> tuple[str, list[Any]]:
-        """Tabela, coluna, tipo e NOT NULL das colunas de tables, na ordem delas."""
+        """Tabela, coluna, tipo, NOT NULL e chave primaria (a posicao nela; 0 fora) das colunas de tables, na ordem delas."""
         # SQLite (e o Access convertido): o tipo e o NOT NULL que estao no arquivo (DECIMAL(19,4), DATETIME), como o C++
         names = ", ".join(sql_string(table) for table in tables if table not in self._broken)
-        source = ("(SELECT table_name, column_name, data_type, is_nullable = 'NO' AS required, ordinal_position AS position"
-                  " FROM information_schema.columns WHERE table_catalog = current_database()"
-                  f" AND table_schema = current_schema() AND table_name IN ({names}))")
+        keys = ("(SELECT table_name, unnest(constraint_column_names) AS column_name, 1 AS pk FROM duckdb_constraints() WHERE"
+                " constraint_type = 'PRIMARY KEY' AND database_name = current_database() AND schema_name = current_schema())")
+        source = ("(SELECT c.table_name, c.column_name, data_type, is_nullable = 'NO' AS required, ordinal_position AS position,"
+                  f" coalesce(k.pk, 0) AS pk FROM information_schema.columns c LEFT JOIN {keys} k"
+                  " ON k.table_name = c.table_name AND k.column_name = c.column_name WHERE table_catalog = current_database()"
+                  f" AND table_schema = current_schema() AND c.table_name IN ({names}))")
         params: list[Any] = [list(tables)]
         if self.sqlite_file:
             inner = (
                 "SELECT m.name AS table_name, p.name AS column_name, p.type AS data_type, p.\"notnull\" AS required, p.cid AS"
-                " position FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view')"
+                " position, p.pk FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view')"
                 f" AND m.name IN ({names})")
             source, params = "sqlite_query('source_db', ?)", [inner, *params]
         # CAST: o sqlite_query devolve como texto ("0", "10") o que o PRAGMA da sem tipo
-        query = (f"SELECT table_name, column_name, data_type, CAST(required AS BOOLEAN) AS required FROM {source}"
+        query = ("SELECT table_name, column_name, data_type, CAST(required AS BOOLEAN) AS required, CAST(pk AS INTEGER) AS pk"
+                 f" FROM {source}"
                  " ORDER BY list_position(?, table_name), CAST(position AS INTEGER)")
         return query, params
 
@@ -480,14 +490,21 @@ class DBManager:
                 or f"SELECT CAST(mdb2sql_q AS VARCHAR) AS {MARK_KEY}, mdb2sql_q.* FROM {quote(table_name)} mdb2sql_q")
 
     def select_table(
-        self, table_name: str, filters: Filters = (), search: str = "", keyed: bool = False
+        self, table_name: str, filters: Filters = (), search: str = "", keyed: bool = False,
+        sort: tuple[str, bool] | None = None,
     ) -> tuple[str, list[Any]]:
         """SELECT da tabela inteira com os filtros e a pesquisa (o que a grade mostra) e os parametros; keyed: com a
-        identidade da linha na coluna MARK_KEY."""
+        identidade da linha na coluna MARK_KEY; sort: (coluna, decrescente), os NULL no fim e os empates na ordem da
+        tabela."""
         self._validate_table_name(table_name)
         where, params = self._where(table_name, filters, search)
-        source = f"({self.keyed_table(table_name)}) t" if keyed else quote(table_name)
-        return f"SELECT * FROM {source}{where}", params
+        if sort is None:
+            return f"SELECT * FROM {f'({self.keyed_table(table_name)}) t' if keyed else quote(table_name)}{where}", params
+        column, desc = sort
+        if column not in self.table_columns().get(table_name, ()):
+            raise ValueError(tr("error.column_not_found", column=column))
+        return (f"SELECT {'*' if keyed else f'* EXCLUDE ({MARK_KEY})'} FROM ({self.keyed_table(table_name)}) t{where}"
+                f" ORDER BY {quote(column)} {'DESC' if desc else 'ASC'} NULLS LAST, {MARK_KEY}", params)
 
     def marked_query(self, table_name: str, keys: Sequence[Any], keyed: bool = False) -> tuple[str, list[Any]]:
         """SELECT das linhas marcadas (identidades `keys`), na ordem da tabela; sem keyed, so as colunas da tabela."""
@@ -522,14 +539,7 @@ class DBManager:
             return []
 
         # SELECT com LIMIT para nao carregar tabela inteira
-        select, params = self.select_table(table_name, filters, search, keyed)
-        if sort is not None:
-            column, desc = sort
-            if column not in self.table_columns().get(table_name, ()):
-                raise ValueError(tr("error.column_not_found", column=column))
-            tie = f", {MARK_KEY}" if keyed else ""
-            select += f" ORDER BY {quote(column)} {'DESC' if desc else 'ASC'} NULLS LAST{tie}"
-        return self.fetch_rows(select, params, limit, offset)
+        return self.fetch_rows(*self.select_table(table_name, filters, search, keyed, sort), limit, offset)
 
     def column_types(self) -> Dict[str, Dict[str, str]]:
         """Tipo de cada coluna de cada tabela (o do DuckDB: INTEGER, DOUBLE, DECIMAL(10,2), VARCHAR...)."""

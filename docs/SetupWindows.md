@@ -140,7 +140,7 @@ winget install GoLang.Go
 
 **Direct download alternative:**
 - URL: https://go.dev/dl/
-- Download go1.26.11.windows-amd64.msi (Go 1.27 also works; see the Wails step)
+- Download go1.26.12.windows-amd64.msi (Go 1.27 also works; see the Wails step)
 - Run installer with default options
 
 **Verify installation:**
@@ -151,7 +151,7 @@ go version
 **C toolchain (cgo):** o DuckDB (duckdb-go v2.20000.0 = DuckDB 2.0.0) e linkado estaticamente no exe, sem DLL.
 O link exige MinGW-w64 GCC com runtime UCRT (WinLibs GCC 16.2.0 UCRT r3 testado) primeiro no PATH; llvm-mingw e
 MinGW msvcrt (o do Qt) falham no link. Download, SHA-256 e comandos: secao "Install a C toolchain for cgo" de
-[SetupWindows11.md](SetupWindows11.md). Com Go 1.27, rode o Wails CLI com `$env:GOTOOLCHAIN = "go1.26.11"`.
+[SetupWindows11.md](SetupWindows11.md). Com Go 1.27, rode o Wails CLI com `$env:GOTOOLCHAIN = "go1.26.12"`.
 
 ---
 
@@ -471,7 +471,7 @@ npm: 10.9.0
 pnpm: 12.23.0 (in <stack>\.tools, not on the system)
 Python: 3.12.x
 uv: latest
-Go: 1.26.11
+Go: 1.26.12
 Wails: v2.13.0 (duckdb-go v2.20000.0 = DuckDB 2.0.0, GCC UCRT 16.2.0)
 Rust: 1.90+ (Tauri 2.12)
 Cargo: 1.90+

@@ -1,9 +1,10 @@
-// Pesquisa de termos (aba Termos): uma lista colada, um termo por linha, procurada em todas as colunas das tabelas
-// do escopo. Generica: vale para qualquer banco e qualquer tabela.
+// Pesquisa de termos (aba Pesquisa Avancada): uma lista colada, um termo por linha, procurada em todas as colunas das
+// tabelas do escopo. Generica: vale para qualquer banco e qualquer tabela.
 // !T: Term search. The pasted list goes into a temporary table of the engine (temp.main.mdb2sql_terms) and each
 // table of the scope is matched against it by a join, never row by row in the UI: every column as text (CAST AS
 // VARCHAR), equal to the term without the spaces at the ends (whole value) or holding it (contains), ignoring case.
-// A row found by two terms counts and shows twice, once per term, in the order of the pasted list.
+// A row found by two terms counts and shows twice, once per term, in the order of the pasted list. Several steps ("In
+// results"): each one looks only at the rows the one before it found.
 
 const std = @import("std");
 const dbm = @import("db.zig");
@@ -11,12 +12,13 @@ const query = dbm.query;
 const exporter = @import("exporter.zig");
 const gridtools = @import("gridtools.zig");
 const Progress = exporter.Progress;
+const Marks = dbm.marks.Marks;
 const Allocator = std.mem.Allocator;
 const Db = dbm.Db;
 
 pub const Match = @import("settings.zig").TermMatch; // whole | contains
 
-const terms_table = "temp.main.mdb2sql_terms"; // ord, term, k (o termo em minusculas)
+const terms_table = "temp.main.mdb2sql_terms"; // step, ord, term, k (o termo em minusculas)
 const row = query.row_alias;
 
 // Termos da caixa: cada linha sem espacos nas pontas (a linha inteira e um termo, com os espacos de dentro); o
@@ -119,18 +121,36 @@ fn baseRune(c: u21) u21 {
     };
 }
 
-// A chave do repetido: o termo em minusculas e sem acentos, como a comparacao (UTF-8 invalido: so as letras ASCII)
-fn foldKey(a: Allocator, term: []const u8) Allocator.Error![]u8 {
-    const view = std.unicode.Utf8View.init(term) catch return std.ascii.allocLowerString(a, term);
+// A chave do repetido: o texto em minusculas e, nos termos, sem acentos, como a comparacao (UTF-8 invalido: so as letras ASCII)
+pub fn foldKey(a: Allocator, text: []const u8, fold: enum { case, accents }) Allocator.Error![]u8 {
+    const view = std.unicode.Utf8View.init(text) catch return std.ascii.allocLowerString(a, text);
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
     var it = view.iterator();
     while (it.nextCodepoint()) |c| {
         var buf: [4]u8 = undefined;
-        const n = std.unicode.utf8Encode(baseRune(lowerRune(c)), &buf) catch unreachable; // so letras validas
+        const lower = lowerRune(c);
+        const n = std.unicode.utf8Encode(if (fold == .accents) baseRune(lower) else lower, &buf) catch unreachable; // so letras validas
         try out.appendSlice(a, buf[0..n]);
     }
     return out.toOwnedSlice(a);
+}
+
+// A linha sem os espacos das pontas, tambem os do Unicode, como o strip do Python (UTF-8 invalido: so os ASCII)
+fn trimLine(line: []const u8) []const u8 {
+    const view = std.unicode.Utf8View.init(line) catch return std.mem.trim(u8, line, &std.ascii.whitespace);
+    var it = view.iterator();
+    var start = line.len;
+    var end: usize = 0;
+    var at: usize = 0; // onde comeca a letra lida
+    while (it.nextCodepoint()) |c| : (at = it.i) switch (c) {
+        0x09...0x0D, 0x1C...0x20, 0x85, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000 => {},
+        else => {
+            start = @min(start, at);
+            end = it.i;
+        },
+    };
+    return line[@min(start, end)..end];
 }
 
 // Termos da caixa e repetidos ("8 termos, 1 repetido"; o Pesquisar so com algum termo): refeitos quando o texto ou
@@ -153,10 +173,10 @@ pub fn parse(a: Allocator, text: []const u8, ignore: Ignore) Allocator.Error!Lis
     var repeated: usize = 0;
     var lines = Lines.init(text);
     while (lines.next()) |raw| {
-        const term = std.mem.trim(u8, raw, &std.ascii.whitespace);
+        const term = trimLine(raw);
         if ((ignore.blank and term.len == 0) or (ignore.dash and std.mem.eql(u8, term, "-"))) continue;
         // repetido sem diferenciar maiusculas, acentuadas tambem (Tensao/TENSAO), como nas outras 3 e como a comparacao
-        const key = try foldKey(a, term);
+        const key = try foldKey(a, term, .accents);
         const slot = try seen.getOrPut(a, key);
         if (slot.found_existing) {
             a.free(key);
@@ -166,114 +186,196 @@ pub fn parse(a: Allocator, text: []const u8, ignore: Ignore) Allocator.Error!Lis
     return .{ .terms = try terms.toOwnedSlice(a), .repeated = repeated };
 }
 
-pub const Pair = struct { term: usize, table: usize, rows: u64 };
+// Uma etapa da pesquisa como a tela a guarda: a lista colada, os termos dela (fatias do texto), o modo e as linhas que as
+// Preferencias deixaram de fora. Tudo do gpa de init
+pub const Step = struct {
+    text: []const u8,
+    list: List,
+    match: Match = .whole,
+    ignore: Ignore = .{},
+
+    pub fn init(gpa: Allocator, text: []const u8, match: Match, ignore: Ignore) Allocator.Error!Step {
+        const own = try gpa.dupe(u8, text);
+        errdefer gpa.free(own);
+        return .{ .text = own, .list = try parse(gpa, own, ignore), .match = match, .ignore = ignore };
+    }
+
+    pub fn deinit(s: *const Step, gpa: Allocator) void {
+        gpa.free(s.list.terms);
+        gpa.free(s.text);
+    }
+};
+
+pub const Pair = struct { term: usize, table: usize, rows: u64 }; // term: o indice na ultima etapa
 
 // Tabela com acerto: indice em db.table_names, linhas achadas (cada linha uma vez, item 19 d), identidade de linha e
-// as colunas (do arena do resultado). numeric: quais colunas sao numericas, quando os numeros casam pelo valor
-// (Exato com algum termo que e numero); null = so texto
+// as colunas (do arena do resultado). numeric: quais colunas sao numericas (o Exato com numero as compara pelo valor)
 pub const Table = struct {
     table: usize,
-    rows: u64,
+    rows: u64 = 0,
     key: query.RowKey,
     columns: []const []const u8,
-    numeric: ?[]const bool = null,
+    numeric: []const bool,
     from: ?[]const u8 = null, // a SELECT com chave da tabela (Db.keyed), so com key .rowid; copia do resultado
 };
 
+// Uma etapa pesquisada: os termos sem os repetidos, na ordem colada; numbers: Exato com algum termo que e numero
+pub const StepTerms = struct { match: Match, terms: []const []const u8 = &.{}, numbers: bool = false };
+
 pub const Result = struct {
     arena: std.heap.ArenaAllocator,
-    match: Match = .whole,
-    terms: []const []const u8 = &.{}, // sem os repetidos, na ordem colada
-    repeated: usize = 0,
-    pairs: []const Pair = &.{}, // na ordem das tabelas; dentro da tabela, na ordem dos termos
+    steps: []const StepTerms = &.{}, // na ordem em que foram pesquisadas; as linhas achadas sao as da ultima
+    terms: []const []const u8 = &.{}, // os termos de todas as etapas, cada um uma vez, na ordem delas e da lista colada
+    repeated: usize = 0, // na lista da ultima etapa
+    pairs: []const Pair = &.{}, // da ultima etapa, na ordem das tabelas; dentro da tabela, na ordem dos termos
     tables: []const Table = &.{}, // na ordem da lista de tabelas
     only: ?usize = null, // pesquisou so esta tabela ("Tabela atual"); null = todas
     found: usize = 0, // termos com pelo menos uma linha
     rows: u64 = 0,
-    not_found: [:0]const u8 = "", // os termos sem acerto, um por linha, na ordem colada (a caixa copiavel da tela)
+    not_found: [:0]const u8 = "", // os termos sem acerto na etapa deles, um por linha (a caixa copiavel da tela)
 
     pub fn deinit(r: *Result) void {
         r.arena.deinit();
     }
 };
 
-// Pesquisa os termos de `text` em todas as tabelas (only = null) ou so na tabela `only`. Cancelar: error.Canceled
-// (ou o erro do DuckDB interrompido); nada pela metade e devolvido.
+// Pesquisa de uma etapa so
 pub fn search(db: *Db, gpa: Allocator, text: []const u8, match: Match, only: ?usize, ignore: Ignore, progress: *Progress) !Result {
-    var res: Result = .{ .arena = .init(gpa), .match = match, .only = only };
+    const step = try Step.init(gpa, text, match, ignore);
+    defer step.deinit(gpa);
+    return searchSteps(db, gpa, &.{step}, only, progress);
+}
+
+// Pesquisa as etapas em todas as tabelas (only = null) ou so na tabela `only`: uma linha fica quando toda etapa a acha.
+// Cancelar: error.Canceled (ou o erro do DuckDB interrompido); nada pela metade e devolvido.
+pub fn searchSteps(db: *Db, gpa: Allocator, steps: []const Step, only: ?usize, progress: *Progress) !Result {
+    var res: Result = .{ .arena = .init(gpa), .only = only };
     errdefer res.deinit();
     const a = res.arena.allocator();
-    const list = try parse(a, try a.dupe(u8, text), ignore);
-    res.terms = list.terms;
-    res.repeated = list.repeated;
     const names = db.table_names;
     const first: usize = @min(only orelse 0, names.len);
     const last: usize = if (only != null) @min(first + 1, names.len) else names.len;
     progress.begin(last - first);
 
-    try storeTerms(db, gpa, res.terms);
-    try dropRepeated(db, a, &res);
-    const numbers = match == .whole and try hasNumbers(db);
+    const searched = try a.alloc(StepTerms, steps.len);
+    const found = try a.alloc([]bool, steps.len); // por etapa e termo
+    for (steps, searched) |step, *s| {
+        const own = try a.alloc([]const u8, step.list.terms.len);
+        for (step.list.terms, own) |term, *o| o.* = try a.dupe(u8, term);
+        s.* = .{ .match = step.match, .terms = own };
+        res.repeated = step.list.repeated;
+    }
+    const keys = try loadTerms(db, a, searched, &res.repeated);
+    var any = searched.len > 0;
+    for (searched, found) |s, *f| {
+        f.* = try a.alloc(bool, s.terms.len);
+        @memset(f.*, false);
+        any = any and s.terms.len > 0;
+    }
+    try findNumbers(db, searched);
+    res.steps = searched;
+
     var cols = try db.runMax(columns_sql, &.{}, std.math.maxInt(usize));
     defer cols.deinit();
     var pairs: std.ArrayList(Pair) = .empty;
     var tables: std.ArrayList(Table) = .empty;
-    var parts: std.ArrayList(Part) = .empty;
+    var parts: std.ArrayList(Table) = .empty;
     defer parts.deinit(gpa);
-    const found = try a.alloc(bool, res.terms.len);
-    @memset(found, false);
     var i = first;
     while (i < last) {
         try progress.check();
         const end = @min(i + batch, last);
         parts.clearRetainingCapacity();
-        for (i..end) |ti| {
+        if (any) for (i..end) |ti| {
             if (db.isBroken(names[ti])) continue; // 412: sem colunas, como o Rust; o schema dela daria o erro
             const tc = try tableColumns(db, a, &cols, names[ti]);
-            if (tc.names.len == 0 or res.terms.len == 0) continue;
+            if (tc.names.len == 0) continue;
             const key: query.RowKey = if (query.hasRowidColumn(tc.names)) .hash else .rowid;
-            try parts.append(gpa, .{ .table = ti, .columns = tc.names, .numeric = if (numbers) tc.numeric else null, .key = key, .from = if (key == .rowid) db.keyed.get(names[ti]) else null });
-        }
+            try parts.append(gpa, .{ .table = ti, .columns = tc.names, .numeric = tc.numeric, .key = key, .from = if (key == .rowid) db.keyed.get(names[ti]) else null });
+        };
         if (parts.items.len > 0) {
             // as tabelas do lote numa consulta so; se ela falhar (view sem rowid), uma por uma
-            if (batchCounts(db, gpa, names, parts.items, match)) |grid| {
+            if (countRows(db, gpa, names, parts.items, searched)) |grid| {
                 var g = grid;
                 defer g.deinit();
                 for (g.rows) |r| {
                     const p = std.fmt.parseInt(usize, r[0] orelse continue, 10) catch continue;
-                    if (p < parts.items.len) try addCount(a, &pairs, found, &parts.items[p], r[1], r[2], r[3]);
+                    if (p < parts.items.len) try addCount(a, &pairs, found, &parts.items[p], r);
                 }
             } else |e| {
                 if (e != error.DuckDb or progress.cancel.load(.monotonic)) return e;
                 for (parts.items) |*part| {
-                    var g = try tableCounts(db, gpa, names[part.table], part.from, part.columns, part.numeric, match, &part.key, progress);
+                    var g = try countAlone(db, gpa, names, part, searched, progress);
                     defer g.deinit();
-                    for (g.rows) |r| try addCount(a, &pairs, found, part, r[0], r[1], r[2]);
+                    for (g.rows) |r| try addCount(a, &pairs, found, part, r);
                 }
             }
             for (parts.items) |part| if (part.rows > 0) {
-                const from = if (part.key == .rowid) part.from else null;
-                try tables.append(a, .{ .table = part.table, .rows = part.rows, .key = part.key, .columns = part.columns, .numeric = part.numeric, .from = if (from) |f| try a.dupe(u8, f) else null });
+                var hit = part;
+                if (part.from) |f| hit.from = try a.dupe(u8, f);
+                try tables.append(a, hit);
                 res.rows += part.rows;
             };
         }
         progress.add(end - i);
         i = end;
     }
+    try progress.check(); // Cancelar durante a ultima tabela tambem e cancelar
     res.pairs = pairs.items;
     res.tables = tables.items;
-
-    var missing: std.ArrayList(u8) = .empty;
-    for (res.terms, found) |term, hit| {
-        if (hit) {
-            res.found += 1;
-            continue;
-        }
-        if (missing.items.len > 0) try missing.append(a, '\n');
-        try missing.appendSlice(a, term);
-    }
-    res.not_found = try missing.toOwnedSliceSentinel(a, 0);
+    try listMissing(a, &res, keys, found);
     return res;
+}
+
+// Os termos de todas as etapas e os que nao acharam nada na etapa deles, cada um uma vez (o mesmo termo em duas etapas e um
+// so: `keys`, de loadTerms), na ordem das etapas
+fn listMissing(a: Allocator, res: *Result, keys: []const []const usize, found: []const []const bool) Allocator.Error!void {
+    var total: usize = 0;
+    for (res.steps) |s| total += s.terms.len;
+    const listed = try a.alloc(bool, total);
+    const lost = try a.alloc(bool, total);
+    @memset(listed, false);
+    @memset(lost, false);
+    var terms: std.ArrayList([]const u8) = .empty;
+    var missing: std.ArrayList(u8) = .empty;
+    var n_missing: usize = 0;
+    for (res.steps, keys, found) |s, step_keys, hits| for (s.terms, step_keys, hits) |term, key, hit| {
+        if (!listed[key]) try terms.append(a, term);
+        listed[key] = true;
+        if (hit or lost[key]) continue;
+        lost[key] = true;
+        if (n_missing > 0) try missing.append(a, '\n');
+        try missing.appendSlice(a, term);
+        n_missing += 1;
+    };
+    res.terms = terms.items;
+    res.found = terms.items.len - n_missing;
+    res.not_found = try missing.toOwnedSliceSentinel(a, 0);
+}
+
+// As marcas das linhas que continuam no resultado; as outras saem
+pub fn survivingMarks(db: *Db, gpa: Allocator, res: *const Result, marks: *const Marks, progress: *Progress) !Marks {
+    var kept = try Marks.init(gpa, marks.tables.len);
+    errdefer kept.deinit(gpa);
+    for (res.tables) |hit| {
+        const keys = marks.of(hit.table);
+        if (keys.len == 0) continue;
+        try progress.check();
+        var sql: std.ArrayList(u8) = .empty;
+        defer sql.deinit(gpa);
+        var params: std.ArrayList([]const u8) = .empty;
+        defer params.deinit(gpa);
+        try sql.appendSlice(gpa, "WITH ");
+        try writeSteps(&sql, gpa, db.table_names[hit.table], hit, res.steps, 0, false);
+        try sql.print(gpa, " SELECT DISTINCT m.k FROM " ++ step_name ++ " m WHERE m.k IN ", .{ 0, res.steps.len - 1 });
+        try query.writeKeys(&sql, &params, gpa, hit.key, keys);
+        try sql.append(gpa, 0);
+        var g = try db.runMax(sql.items[0 .. sql.items.len - 1 :0], params.items, std.math.maxInt(usize));
+        defer g.deinit();
+        for (g.rows) |r| try kept.add(gpa, hit.table, r[0] orelse continue);
+    }
+    try progress.check(); // Cancelar durante a ultima tabela tambem e cancelar
+    return kept;
 }
 
 const columns_sql = "SELECT table_name, column_name, data_type FROM duckdb_columns() WHERE database_name = current_database() " ++
@@ -304,24 +406,24 @@ const number_macros = [_][:0]const u8{
 };
 
 // Chaves de Exato com numeros: o termo em minusculas sem acentos e as leituras dele como numero
-const number_keys = "(SELECT ord, term, k FROM " ++ terms_table ++ " UNION ALL SELECT ord, term, n FROM (SELECT ord, term, " ++
+const number_keys = "(SELECT step, ord, term, k FROM " ++ terms_table ++ " UNION ALL SELECT step, ord, term, n FROM (SELECT step, ord, term, " ++
     "unnest([mdb2sql_n1(trim(term)), mdb2sql_n2(trim(term))]) AS n FROM " ++ terms_table ++ ") WHERE n IS NOT NULL)";
 
-// Algum termo se le como numero (so entao as celulas ganham as leituras: sem numero, a pesquisa e a de texto). As duas
-// leituras: "1045,50" so tem a da virgula decimal (dono 16/12, pedido 102: sozinho ele nao achava o 1045.5 numerico,
-// como acha no Python e no Go)
-fn hasNumbers(db: *Db) !bool {
-    var g = try db.runMax("SELECT 1 FROM " ++ terms_table ++ " WHERE coalesce(mdb2sql_n1(trim(term)), mdb2sql_n2(trim(term))) IS NOT NULL LIMIT 1", &.{}, 1);
+// As etapas Exato em que algum termo se le como numero (so entao as celulas ganham as leituras: sem numero, a pesquisa e a
+// de texto). As duas leituras: "1045,50" so tem a da virgula decimal (dono 16/12, pedido 102: sozinho ele nao achava o
+// 1045.5 numerico, como acha no Python e no Go)
+fn findNumbers(db: *Db, steps: []StepTerms) !void {
+    var g = try db.runMax("SELECT DISTINCT step FROM " ++ terms_table ++ " WHERE coalesce(mdb2sql_n1(trim(term)), mdb2sql_n2(trim(term))) IS NOT NULL", &.{}, std.math.maxInt(usize));
     defer g.deinit();
-    return g.rows.len > 0;
+    for (g.rows) |r| {
+        const s = &steps[try std.fmt.parseInt(usize, r[0] orelse return error.DuckDb, 10)];
+        s.numbers = s.match == .whole;
+    }
 }
 
 // Tabelas por consulta (UNION ALL), como a busca em todas as tabelas: uma consulta por tabela custava mais que a
 // leitura dela (em bancos SQLite grandes, centenas de COUNT(*) separados levam varios segundos)
 const batch = 32;
-
-// Tabela de um lote: colunas (da arena do resultado), identidade de linha e as linhas achadas
-const Part = struct { table: usize, columns: []const []const u8, numeric: ?[]const bool, key: query.RowKey, rows: u64 = 0, from: ?[]const u8 = null };
 
 const TableColumns = struct { names: []const []const u8, numeric: []const bool };
 
@@ -345,138 +447,229 @@ fn tableColumns(db: *Db, a: Allocator, cols: *const dbm.Grid, table: []const u8)
     return .{ .names = names.items, .numeric = numeric.items };
 }
 
-// Uma linha (termo, n, d) da contagem: o par entra no resultado e o termo conta como achado. A linha sem termo
-// (ord NULL, o total da tabela) da as linhas achadas da tabela, cada linha uma vez (d = linhas distintas)
-fn addCount(a: Allocator, pairs: *std.ArrayList(Pair), found: []bool, part: *Part, ord_text: ?[]const u8, n_text: ?[]const u8, d_text: ?[]const u8) Allocator.Error!void {
-    const ord_s = ord_text orelse {
-        part.rows = std.fmt.parseInt(u64, d_text orelse "0", 10) catch 0;
+// Uma linha da contagem (tabela do lote, etapa, termo, n, d): o termo conta como achado na etapa dele e, na ultima, o par
+// entra no resultado. A linha sem termo (ord NULL, o total) da as linhas achadas da tabela, as da ultima etapa, cada linha
+// uma vez (d = linhas distintas)
+fn addCount(a: Allocator, pairs: *std.ArrayList(Pair), found: []const []bool, part: *Table, r: []const ?[]const u8) Allocator.Error!void {
+    const step = std.fmt.parseInt(usize, r[1] orelse return, 10) catch return;
+    if (step >= found.len) return;
+    const is_last = step + 1 == found.len;
+    const ord_s = r[2] orelse {
+        if (is_last) part.rows = std.fmt.parseInt(u64, r[4] orelse "0", 10) catch 0;
         return;
     };
     const ord = std.fmt.parseInt(usize, ord_s, 10) catch return;
-    const n = std.fmt.parseInt(u64, n_text orelse "0", 10) catch 0;
-    if (ord >= found.len or n == 0) return;
-    try pairs.append(a, .{ .term = ord, .table = part.table, .rows = n });
-    found[ord] = true;
+    const n = std.fmt.parseInt(u64, r[3] orelse "0", 10) catch 0;
+    if (ord >= found[step].len or n == 0) return;
+    if (is_last) try pairs.append(a, .{ .term = ord, .table = part.table, .rows = n });
+    found[step][ord] = true;
 }
 
-// Por termo e o total da tabela (GROUPING SETS: a tabela e lida uma vez): ord, linhas do termo e linhas distintas
-const count_cols = "m.ord, COUNT(*) AS n, COUNT(DISTINCT m.k) AS d FROM ";
-const count_groups = " m GROUP BY GROUPING SETS ((m.ord), ())";
-
-// Linhas por termo de varias tabelas numa consulta: (parte, ord, n, d), na ordem das tabelas e dos termos
-fn batchCounts(db: *Db, gpa: Allocator, names: []const []const u8, parts: []const Part, match: Match) !dbm.Grid {
+// Linhas por termo de cada etapa em varias tabelas, numa consulta: (tabela do lote, etapa, ord, n, d), na ordem das
+// tabelas, das etapas e dos termos; os totais de cada etapa pelo GROUPING SETS (a tabela e lida uma vez)
+fn countRows(db: *Db, gpa: Allocator, names: []const []const u8, parts: []const Table, steps: []const StepTerms) !dbm.Grid {
     var sql: std.ArrayList(u8) = .empty;
     defer sql.deinit(gpa);
     for (parts, 0..) |part, p| {
-        if (p > 0) try sql.appendSlice(gpa, " UNION ALL ");
-        try sql.print(gpa, "SELECT {d} AS p, " ++ count_cols, .{p});
-        try writeMatches(&sql, gpa, names[part.table], part.from, part.columns, part.numeric, match, query.idExpr(part.key, part.from), false);
-        try sql.appendSlice(gpa, count_groups);
+        try sql.appendSlice(gpa, if (p == 0) "WITH " else ", ");
+        try writeSteps(&sql, gpa, names[part.table], part, steps, p, false);
     }
-    try sql.appendSlice(gpa, " ORDER BY 1, 2");
+    for (0..parts.len) |p| for (0..steps.len) |i| {
+        try sql.appendSlice(gpa, if (p + i == 0) " " else " UNION ALL ");
+        try sql.print(gpa, "SELECT {d} AS p, {d} AS s, m.ord, COUNT(*) AS n, COUNT(DISTINCT m.k) AS d FROM " ++ step_name ++ " m GROUP BY GROUPING SETS ((m.ord), ())", .{ p, i, p, i });
+    };
+    try sql.appendSlice(gpa, " ORDER BY 1, 2, 3");
     try sql.append(gpa, 0);
     return db.runMax(sql.items[0 .. sql.items.len - 1 :0], &.{}, std.math.maxInt(usize));
 }
 
-// Linhas por termo de uma tabela: (ord, n, d). A identidade de linha e o rowid do motor; a tabela sem rowid (view, ou
-// com uma coluna chamada rowid) usa o texto da linha inteira.
-fn tableCounts(db: *Db, gpa: Allocator, table: []const u8, keyed: ?[]const u8, columns: []const []const u8, numeric: ?[]const bool, match: Match, key: *query.RowKey, progress: *Progress) !dbm.Grid {
-    key.* = if (query.hasRowidColumn(columns)) .hash else .rowid;
-    while (true) {
-        var sql: std.ArrayList(u8) = .empty;
-        defer sql.deinit(gpa);
-        // os pares (linha, termo) sem repetir ja contam: a tabela e lida uma vez
-        try sql.appendSlice(gpa, "SELECT " ++ count_cols);
-        const from = if (key.* == .rowid) keyed else null;
-        try writeMatches(&sql, gpa, table, from, columns, numeric, match, query.idExpr(key.*, from), false);
-        try sql.appendSlice(gpa, count_groups ++ " ORDER BY 1");
-        try sql.append(gpa, 0);
-        return db.runMax(sql.items[0 .. sql.items.len - 1 :0], &.{}, std.math.maxInt(usize)) catch |e| {
-            if (key.* == .hash or e != error.DuckDb or progress.cancel.load(.monotonic)) return e;
-            key.* = .hash;
-            continue;
-        };
-    }
+// A mesma contagem de uma tabela so. A identidade de linha e o rowid do motor; a tabela sem rowid (view, ou com uma coluna
+// chamada rowid) usa o texto da linha inteira.
+fn countAlone(db: *Db, gpa: Allocator, names: []const []const u8, part: *Table, steps: []const StepTerms, progress: *Progress) !dbm.Grid {
+    return countRows(db, gpa, names, part[0..1], steps) catch |e| {
+        if (part.key == .hash or e != error.DuckDb or progress.cancel.load(.monotonic)) return e;
+        part.key = .hash;
+        part.from = null;
+        return countRows(db, gpa, names, part[0..1], steps);
+    };
 }
 
-// !T: The (row, term) pairs of a table, each once: the cells of every row become a list (unnest) matched against the
-// terms table in a join; DISTINCT ON: a term in two columns of the same row counts once. With `whole_row` the row
-// itself goes along as the struct mdb2sql_r, so the grid, the copy and the report come from this one scan: joining
-// the table again by rowid gave no rows at random on SQLite files attached through the sqlite extension.
-// `numeric` (Exato com numeros): a coluna numerica do schema entra pelo valor; a de texto, so pelo texto.
-// `from`: the keyed SELECT of the table (Db.keyed), read in its place; its row has no mdb2sql_id.
-fn writeMatches(out: *std.ArrayList(u8), a: Allocator, table: []const u8, from: ?[]const u8, columns: []const []const u8, numeric: ?[]const bool, match: Match, key_sql: []const u8, whole_row: bool) Allocator.Error!void {
-    try out.print(a, "(SELECT DISTINCT ON (c.k, t.ord) c.k, t.ord, t.term{s} FROM (SELECT {s} AS k, ", .{ if (whole_row) ", c.mdb2sql_r" else "", key_sql });
-    if (whole_row and from != null) {
-        // a linha so com as colunas da tabela, na ordem delas (sem a mdb2sql_id da SELECT com chave)
-        try out.appendSlice(a, "struct_pack(");
-        for (columns, 0..) |col, i| {
-            if (i > 0) try out.appendSlice(a, ", ");
-            try query.writeIdent(out, a, col);
-            try out.appendSlice(a, " := " ++ row ++ ".");
-            try query.writeIdent(out, a, col);
-        }
-        try out.appendSlice(a, ") AS mdb2sql_r, ");
-    } else if (whole_row) try out.appendSlice(a, row ++ " AS mdb2sql_r, ");
-    try out.appendSlice(a, "unnest([");
-    for (columns, 0..) |col, i| {
-        if (i > 0) try out.appendSlice(a, ", ");
-        const nums = numeric orelse {
-            try out.appendSlice(a, if (match == .whole) "strip_accents(lower(trim(CAST(" ++ row ++ "." else "strip_accents(lower(CAST(" ++ row ++ ".");
-            try query.writeIdent(out, a, col);
-            try out.appendSlice(a, if (match == .whole) " AS VARCHAR))))" else " AS VARCHAR)))");
-            continue;
-        };
-        if (i < nums.len and nums[i]) {
-            try out.appendSlice(a, "chr(1) || CAST(TRY_CAST(" ++ row ++ ".");
-            try query.writeIdent(out, a, col);
-            try out.appendSlice(a, " AS DOUBLE) + 0 AS VARCHAR), ");
-        }
-        // coluna de texto (e tambem texto exato de numericas >53 bits / notacao cientifica)
-        try out.appendSlice(a, "strip_accents(lower(trim(CAST(" ++ row ++ ".");
-        try query.writeIdent(out, a, col);
-        try out.appendSlice(a, " AS VARCHAR))))");
+// As partes da consulta de uma tabela: a tabela do lote e, nas de etapa, a etapa. As linhas que a 1a etapa achou (so quando
+// alguem as le: buildRows), os textos das linhas que a etapa le e os pares (linha, termo) dela
+const rows_name = "mdb2sql_r{d}";
+const cells_name = "mdb2sql_s{d}_{d}";
+const step_name = "mdb2sql_h{d}_{d}";
+const key_col = "mdb2sql_k"; // a identidade da linha em rows_name
+const term_col = "mdb2sql_o"; // o primeiro termo da 1a etapa que a achou
+const place_col = "mdb2sql_n"; // a posicao dela na tabela (so sem rowid)
+const text_col = "mdb2sql_x"; // o texto que a etapa compara com os termos
+const found_col = "c{d}"; // em rows_name, a coluna da tabela pela posicao: o nome dela pode ser um dos de cima
+
+const From = enum { table, rows }; // as celulas da linha lidas da tabela ou de rows_name
+
+// !T: The steps in one table as CTEs: cells_name of step 0, each row of the table with its identity and all its cells in
+// one list (as text, and the numeric ones also by value when a step needs it); of each other step, the rows the one before
+// it found; and step_name, the pairs of each step, each once (DISTINCT ON: a term in two columns of the same row counts
+// once). `rows`: the rows step 0 finds come first (writeFound) and the rest reads only them. One list, not one expression per
+// column and step, nor the row as a struct: three steps on tables of 1,800 columns took minutes, and seconds on the 255 of an
+// Access table.
+fn writeSteps(out: *std.ArrayList(u8), a: Allocator, table: []const u8, hit: Table, steps: []const StepTerms, n: usize, rows: bool) Allocator.Error!void {
+    const from: From = if (rows) .rows else .table;
+    if (rows) try writeFound(out, a, table, hit, steps, n);
+    try out.print(a, cells_name ++ " AS {s}MATERIALIZED (SELECT {s} AS k, ", .{ n, 0, if (steps.len > 1) "" else "NOT ", if (rows) row ++ "." ++ key_col else query.idExpr(hit.key, hit.from) });
+    try writeTexts(out, a, hit, from);
+    try out.appendSlice(a, " AS v");
+    if (byValue(hit, steps)) {
+        try out.appendSlice(a, ", ");
+        try writeValues(out, a, hit, from);
+        try out.appendSlice(a, " AS w");
     }
-    try out.appendSlice(a, "]) AS v FROM ");
-    if (from) |f| {
-        try out.append(a, '(');
-        try out.appendSlice(a, f);
+    if (rows) try out.print(a, " FROM " ++ rows_name ++ " AS " ++ row, .{n}) else try writeSource(out, a, table, hit);
+    try out.append(a, ')');
+    for (steps, 0..) |step, i| {
+        if (i > 0) try out.print(a, ", " ++ cells_name ++ " AS (SELECT * FROM " ++ cells_name ++ " WHERE k IN (SELECT k FROM " ++ step_name ++ "))", .{ n, i, n, i - 1, n, i - 1 });
+        try out.print(a, ", " ++ step_name ++ " AS (", .{ n, i });
+        if (rows and i == 0) {
+            try out.print(a, "SELECT " ++ key_col ++ " AS k, " ++ term_col ++ " AS ord FROM " ++ rows_name ++ ")", .{n});
+            continue;
+        }
+        const text = compared(step.match);
+        try out.print(a, "SELECT DISTINCT ON (c.k, t.ord) c.k, t.ord FROM (SELECT k, {s}{s}{s} AS " ++ text_col ++ " FROM " ++ cells_name ++ ") c", .{ text[0], if (byValue(hit, steps[i..][0..1])) "v || w" else "v", text[1], n, i });
+        try writeJoin(out, a, step, i);
         try out.append(a, ')');
-    } else try query.writeIdent(out, a, table);
-    // Contem com o termo vazio (linha em branco mantida pelas Preferencias): a celula vazia, como no valor inteiro,
-    // nunca toda celula; um termo so de acento (a chave fica vazia) nao acha nada, como Python, Go e Rust (9f918f8)
-    try out.print(a, " AS " ++ row ++ ") c JOIN {s} t ON {s})", .{
-        if (numeric != null) number_keys else terms_table,
-        if (match == .whole) "c.v = t.k" else "CASE WHEN t.term = '' THEN trim(c.v) = '' ELSE t.k <> '' AND contains(c.v, t.k) END",
-    });
+    }
 }
 
-// !T: The rows found in a table (item 19 d): only the table's columns, with their names, order and types (the row
-// struct opened), each row once, in the order of the first term that found it and then the table's. limit 0 = all.
-pub fn buildRows(a: Allocator, table: []const u8, hit: Table, match: Match, limit: u32) Allocator.Error![:0]u8 {
+// !T: The rows step 0 finds, each once, with its identity, the first term that found it and its columns, which follow the
+// cells up to the match (any_value: they are the same in every match of the row). The table is read once and only the rows
+// found are kept. Not read again by rowid: on 2026-11-26 that join gave no rows at random on three converted SQLite files (the
+// counts were right); generated files did not repeat it.
+fn writeFound(out: *std.ArrayList(u8), a: Allocator, table: []const u8, hit: Table, steps: []const StepTerms, n: usize) Allocator.Error!void {
+    const once = hit.key == .hash; // linhas iguais de uma view sao uma so, no lugar da primeira
+    try out.print(a, rows_name ++ " AS MATERIALIZED (SELECT " ++ key_col ++ ", MIN(t.ord) AS " ++ term_col ++ "{s}", .{ n, if (once) ", MIN(" ++ place_col ++ ") AS " ++ place_col else "" });
+    for (0..hit.columns.len) |c| {
+        try writeCell(out, a, hit, c, .rows, ", any_value(", ")");
+        try out.print(a, " AS " ++ found_col, .{c});
+    }
+    try out.print(a, " FROM (SELECT {s} AS " ++ key_col ++ "{s}", .{ query.idExpr(hit.key, hit.from), if (once) ", row_number() OVER () AS " ++ place_col else "" });
+    for (0..hit.columns.len) |c| {
+        try writeCell(out, a, hit, c, .table, ", ", "");
+        try out.print(a, " AS " ++ found_col, .{c});
+    }
+    const text = compared(steps[0].match);
+    try out.print(a, ", {s}", .{text[0]});
+    try writeTexts(out, a, hit, .table);
+    if (byValue(hit, steps[0..1])) {
+        try out.appendSlice(a, " || ");
+        try writeValues(out, a, hit, .table);
+    }
+    try out.print(a, "{s} AS " ++ text_col, .{text[1]});
+    try writeSource(out, a, table, hit);
+    try out.appendSlice(a, ") AS " ++ row);
+    try writeJoin(out, a, steps[0], 0);
+    try out.appendSlice(a, " GROUP BY " ++ key_col ++ "), ");
+}
+
+// Exato com numeros: a coluna numerica do schema entra tambem pelo valor; a de texto, so pelo texto
+fn byValue(hit: Table, steps: []const StepTerms) bool {
+    for (steps) |s| if (s.numbers) return std.mem.indexOfScalar(bool, hit.numeric, true) != null;
+    return false;
+}
+
+fn writeCell(out: *std.ArrayList(u8), a: Allocator, hit: Table, c: usize, from: From, before: []const u8, after: []const u8) Allocator.Error!void {
+    try out.print(a, "{s}" ++ row ++ ".", .{before});
+    if (from == .rows) try out.print(a, found_col, .{c}) else try query.writeIdent(out, a, hit.columns[c]);
+    try out.appendSlice(a, after);
+}
+
+// As celulas da linha numa lista, como texto
+fn writeTexts(out: *std.ArrayList(u8), a: Allocator, hit: Table, from: From) Allocator.Error!void {
+    for (0..hit.columns.len) |c| try writeCell(out, a, hit, c, from, if (c > 0) ", CAST(" else "[CAST(", " AS VARCHAR)");
+    try out.append(a, ']');
+}
+
+// As numericas pelo valor, na forma das leituras do termo (number_macros)
+fn writeValues(out: *std.ArrayList(u8), a: Allocator, hit: Table, from: From) Allocator.Error!void {
+    var before: []const u8 = "[chr(1) || CAST(TRY_CAST(";
+    for (hit.numeric, 0..) |numeric, c| if (numeric) {
+        try writeCell(out, a, hit, c, from, before, " AS DOUBLE) + 0 AS VARCHAR)");
+        before = ", chr(1) || CAST(TRY_CAST(";
+    };
+    try out.append(a, ']');
+}
+
+// A tabela, ou a SELECT com chave dela (Db.keyed)
+fn writeSource(out: *std.ArrayList(u8), a: Allocator, table: []const u8, hit: Table) Allocator.Error!void {
+    try out.appendSlice(a, " FROM ");
+    if (hit.from) |f| try out.print(a, "({s})", .{f}) else try query.writeIdent(out, a, table);
+    try out.appendSlice(a, " AS " ++ row);
+}
+
+// O que se compara com os termos, em volta da lista de celulas. Exato: uma celula por vez, pela juncao. Contem: as da linha num
+// texto so, separadas por um caractere que nenhum termo tem (200 termos em 255 colunas: uma comparacao por linha e termo)
+fn compared(match: Match) [2][]const u8 {
+    return switch (match) {
+        .whole => .{ "strip_accents(lower(trim(unnest(", "))))" },
+        .contains => .{ "strip_accents(lower(array_to_string(", ", chr(31))))" },
+    };
+}
+
+// Os termos da etapa `i` que casam com text_col. Contem com o termo vazio (linha em branco mantida pelas Preferencias): a
+// celula vazia, como no valor inteiro, nunca toda celula; um termo so de acento (a chave fica vazia) nao acha nada, como
+// Python, Go e Rust (9f918f8)
+fn writeJoin(out: *std.ArrayList(u8), a: Allocator, step: StepTerms, i: usize) Allocator.Error!void {
+    try out.print(a, " JOIN {s} t ON t.step = {d} AND {s}", .{ if (step.numbers) number_keys else terms_table, i, switch (step.match) {
+        .whole => text_col ++ " = t.k",
+        .contains => "CASE WHEN t.term = '' THEN regexp_matches(" ++ text_col ++ ", '(^|\\x1f)\\p{Zs}*(\\x1f|$)') ELSE t.k <> '' AND contains(" ++ text_col ++ ", t.k) END",
+    } });
+}
+
+// Quais linhas achadas de uma tabela: as primeiras `limit` (0 = todas) e, com `marks`, so as destas identidades
+pub const Rows = struct { limit: u32 = 0, marks: []const []const u8 = &.{} };
+
+// !T: The rows found in a table (item 19 d): only the table's columns, with their names, order and types, each row once,
+// in the order of the first term (of the last step) that found it and then the table's.
+// `with_key`: the row identity as the first column (the grid and the marked rows). The caller frees it.
+fn buildRows(a: Allocator, table: []const u8, hit: Table, steps: []const StepTerms, which: Rows, with_key: bool) Allocator.Error!query.Built {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
-    try out.appendSlice(a, "SELECT mdb2sql_r.* FROM (SELECT DISTINCT ON (m.k) m.k, m.ord, m.mdb2sql_r FROM ");
-    const from = if (hit.key == .rowid) hit.from else null;
-    try writeMatches(&out, a, table, from, hit.columns, hit.numeric, match, query.idExpr(hit.key, from), true);
-    try out.appendSlice(a, if (hit.key == .rowid) " m ORDER BY m.k, m.ord) m ORDER BY m.ord, m.k" else " m ORDER BY m.k, m.ord) m ORDER BY m.ord");
-    if (limit > 0) try out.print(a, " LIMIT {d}", .{limit});
-    return out.toOwnedSliceSentinel(a, 0);
+    var params: std.ArrayList([]const u8) = .empty;
+    errdefer params.deinit(a);
+    try out.appendSlice(a, "WITH ");
+    try writeSteps(&out, a, table, hit, steps, 0, true);
+    try out.appendSlice(a, if (with_key) " SELECT r." ++ key_col else " SELECT ");
+    for (hit.columns, 0..) |col, c| {
+        try out.print(a, "{s}r." ++ found_col ++ " AS ", .{ if (c > 0 or with_key) ", " else "", c });
+        try query.writeIdent(&out, a, col);
+    }
+    try out.print(a, " FROM (SELECT k, MIN(ord) AS ord FROM " ++ step_name, .{ 0, steps.len - 1 });
+    if (which.marks.len > 0) {
+        try out.appendSlice(a, " WHERE k IN ");
+        try query.writeKeys(&out, &params, a, hit.key, which.marks);
+    }
+    try out.print(a, " GROUP BY k) m JOIN " ++ rows_name ++ " r ON r." ++ key_col ++ " = m.k ORDER BY m.ord, r.{s}", .{ 0, if (hit.key == .hash) place_col else key_col });
+    if (which.limit > 0) try out.print(a, " LIMIT {d}", .{which.limit});
+    return query.finish(&out, &params, a);
 }
 
-// As primeiras `limit` linhas achadas da tabela, so com as colunas dela
-pub fn page(db: *Db, gpa: Allocator, res: *const Result, hit: Table, limit: u32) !dbm.Grid {
-    const sql = try buildRows(gpa, db.table_names[hit.table], hit, res.match, limit);
-    defer gpa.free(sql);
-    return db.runMax(sql, &.{}, std.math.maxInt(usize));
+// As linhas achadas da tabela para a grade: so com as colunas dela e a identidade de cada uma em Grid.keys
+pub fn page(db: *Db, gpa: Allocator, res: *const Result, hit: Table, which: Rows) !dbm.Grid {
+    const built = try buildRows(gpa, db.table_names[hit.table], hit, res.steps, which, true);
+    defer built.deinit(gpa);
+    var g = try db.runMax(built.sql, built.params, std.math.maxInt(usize));
+    errdefer g.deinit();
+    try g.splitKeys();
+    return g;
 }
 
-// !T: "Copy the rows found in this table": every row found, with the header, TAB separated, without the term column
-// and with no line in between (pasting into Excel gives exactly the rows found). The caller frees the text.
-pub fn copyText(db: *Db, gpa: Allocator, res: *const Result, hit: Table, progress: *Progress) ![]u8 {
-    const sql = try buildRows(gpa, db.table_names[hit.table], hit, res.match, 0);
-    defer gpa.free(sql);
-    var rows = try db.stream(sql, &.{}, .{});
+// !T: "Copy the rows found in this table": every row found (with `marks`, only these), with the header, TAB separated,
+// without the term column and with no line in between (pasting into Excel gives exactly the rows found); the rows are
+// counted in `progress`. The caller frees the text.
+pub fn copyText(db: *Db, gpa: Allocator, res: *const Result, hit: Table, marks: []const []const u8, progress: *Progress) ![]u8 {
+    const built = try buildRows(gpa, db.table_names[hit.table], hit, res.steps, .{ .marks = marks }, false);
+    defer built.deinit(gpa);
+    progress.begin(0);
+    var rows = try db.stream(built.sql, built.params, .{});
     defer rows.deinit();
     var out: std.Io.Writer.Allocating = .init(gpa);
     errdefer out.deinit();
@@ -495,18 +688,24 @@ pub fn copyText(db: *Db, gpa: Allocator, res: *const Result, hit: Table, progres
                 try gridtools.writeTsvField(w, rows.cell(col, r, &buf));
             }
         }
+        progress.add(rows.size);
     }
     return out.toOwnedSlice();
 }
 
 // !T: Report of the term search, as a list of (name, query) for exporter.bundle (item 19 d): one item per table with
-// rows found, named after the table, with only its own columns, each row once in the order of the terms. No summary
-// sheet, no term column. Everything is allocated in `a` (an arena).
-pub fn reportItems(a: Allocator, names: []const []const u8, res: *const Result) Allocator.Error![]exporter.Select {
-    const items = try a.alloc(exporter.Select, res.tables.len);
-    for (res.tables, items) |hit, *item|
-        item.* = .{ .sql = try buildRows(a, names[hit.table], hit, res.match, 0), .sheet = names[hit.table] };
-    return items;
+// rows found (with `marks`, per table with marked rows, and only those rows), named after the table, with only its own
+// columns, each row once in the order of the terms. No summary sheet, no term column. Everything is allocated in `a` (an
+// arena).
+pub fn reportItems(a: Allocator, names: []const []const u8, res: *const Result, marks: ?*const Marks) Allocator.Error![]exporter.Select {
+    var items: std.ArrayList(exporter.Select) = .empty;
+    for (res.tables) |hit| {
+        const keys: []const []const u8 = if (marks) |m| m.of(hit.table) else &.{};
+        if (marks != null and keys.len == 0) continue;
+        const built = try buildRows(a, names[hit.table], hit, res.steps, .{ .marks = keys }, false);
+        try items.append(a, .{ .sql = built.sql, .params = built.params, .sheet = names[hit.table] });
+    }
+    return items.items;
 }
 
 // A tabela temporaria da pesquisa sai com o arquivo: o SHOW TABLES do proximo arquivo a listaria
@@ -520,39 +719,61 @@ fn exec(db: *Db, gpa: Allocator, sql: *std.ArrayList(u8)) !void {
     try db.exec(sql.items[0 .. sql.items.len - 1 :0]);
 }
 
-// O repetido pela regra da comparacao, em todo o Unicode (strip_accents do motor), como Python, Go e Rust: o parse
-// (e a contagem ao vivo da caixa) so tira os acentos do Latin. Sobra o primeiro de cada chave, na ordem colada, e a
-// tabela dos termos e refeita com os indices novos (os acertos voltam pelo indice em res.terms). A chave vazia (so
-// marcas de acento) fica o proprio termo: nao e a linha em branco (PR 35, como o foldKey do parse)
-fn dropRepeated(db: *Db, a: Allocator, res: *Result) !void {
-    if (res.terms.len < 2) return;
-    var kept = try db.runMax("SELECT ord FROM " ++ terms_table ++ " t WHERE NOT EXISTS (SELECT 1 FROM " ++ terms_table ++
-        " o WHERE o.ord < t.ord AND coalesce(nullif(o.k, ''), o.term) = coalesce(nullif(t.k, ''), t.term)) ORDER BY ord", &.{}, std.math.maxInt(usize));
-    defer kept.deinit();
-    if (kept.rows.len == res.terms.len) return;
-    const terms = try a.alloc([]const u8, kept.rows.len);
-    for (kept.rows, terms) |r, *term| term.* = res.terms[try std.fmt.parseInt(usize, r[0] orelse return error.DuckDb, 10)];
-    res.repeated += res.terms.len - terms.len;
-    res.terms = terms;
-    try storeTerms(db, res.arena.child_allocator, res.terms);
+// Os termos das etapas na tabela do motor, cada etapa sem os repetidos pela regra da comparacao em todo o Unicode
+// (strip_accents do motor), como Python, Go e Rust: o parse (e a contagem ao vivo da caixa) so tira os acentos do Latin.
+// Sobra o primeiro de cada chave, na ordem colada, e a tabela e refeita com os indices novos (os acertos voltam pelo indice
+// na etapa). A chave vazia (so marcas de acento) fica o proprio termo: nao e a linha em branco (PR 35, como o foldKey do
+// parse). Devolve o numero da chave de cada termo: o mesmo numero em duas etapas e o mesmo termo. `repeated`: os
+// repetidos da ultima etapa que o parse nao viu somam aqui
+fn loadTerms(db: *Db, a: Allocator, steps: []StepTerms, repeated: *usize) ![]const []const usize {
+    try storeTerms(db, a, steps);
+    var g = try db.runMax("SELECT dense_rank() OVER (ORDER BY coalesce(nullif(k, ''), term)) - 1 FROM " ++ terms_table ++ " ORDER BY step, ord", &.{}, std.math.maxInt(usize));
+    defer g.deinit();
+    const out = try a.alloc([]const usize, steps.len);
+    const last_step = try a.alloc(?usize, g.rows.len); // por chave: a ultima etapa que a teve
+    @memset(last_step, null);
+    var at: usize = 0;
+    var dropped = false;
+    for (steps, out, 0..) |*s, *step_keys, i| {
+        const terms = try a.alloc([]const u8, s.terms.len);
+        const keys = try a.alloc(usize, s.terms.len);
+        var n: usize = 0;
+        for (s.terms) |term| {
+            const key = try std.fmt.parseInt(usize, g.rows[at][0] orelse return error.DuckDb, 10);
+            at += 1;
+            if (last_step[key] == i) continue;
+            last_step[key] = i;
+            terms[n] = term;
+            keys[n] = key;
+            n += 1;
+        }
+        dropped = dropped or n < s.terms.len;
+        if (i + 1 == steps.len) repeated.* += s.terms.len - n;
+        s.terms = terms[0..n];
+        step_keys.* = keys[0..n];
+    }
+    if (dropped) try storeTerms(db, a, steps);
+    return out;
 }
 
-// A lista de termos vira uma tabela temporaria do motor (em lotes: o SQL nao cresce sem limite)
-fn storeTerms(db: *Db, gpa: Allocator, terms: []const []const u8) !void {
-    try db.exec("CREATE OR REPLACE TEMP TABLE mdb2sql_terms (ord INTEGER, term VARCHAR, k VARCHAR)");
+// As listas de termos viram uma tabela temporaria do motor (em lotes: o SQL nao cresce sem limite)
+fn storeTerms(db: *Db, gpa: Allocator, steps: []const StepTerms) !void {
+    try db.exec("CREATE OR REPLACE TEMP TABLE mdb2sql_terms (step INTEGER, ord INTEGER, term VARCHAR, k VARCHAR)");
     for (number_macros) |m| try db.exec(m);
     var sql: std.ArrayList(u8) = .empty;
     defer sql.deinit(gpa);
-    var first: usize = 0;
-    while (first < terms.len) : (first += 500) {
-        try sql.appendSlice(gpa, "INSERT INTO " ++ terms_table ++ " SELECT ord, term, strip_accents(lower(term)) FROM (VALUES ");
-        for (terms[first..@min(first + 500, terms.len)], first..) |term, ord| {
-            try sql.print(gpa, "{s}({d}, ", .{ if (ord > first) ", " else "", ord });
-            try query.writeLiteral(&sql, gpa, term);
-            try sql.append(gpa, ')');
+    for (steps, 0..) |s, step| {
+        var first: usize = 0;
+        while (first < s.terms.len) : (first += 500) {
+            try sql.print(gpa, "INSERT INTO " ++ terms_table ++ " SELECT {d}, ord, term, strip_accents(lower(term)) FROM (VALUES ", .{step});
+            for (s.terms[first..@min(first + 500, s.terms.len)], first..) |term, ord| {
+                try sql.print(gpa, "{s}({d}, ", .{ if (ord > first) ", " else "", ord });
+                try query.writeLiteral(&sql, gpa, term);
+                try sql.append(gpa, ')');
+            }
+            try sql.appendSlice(gpa, ") v(ord, term)");
+            try exec(db, gpa, &sql);
         }
-        try sql.appendSlice(gpa, ") v(ord, term)");
-        try exec(db, gpa, &sql);
     }
 }
 
@@ -646,6 +867,18 @@ test "preferences: blank lines and lines with only a dash" {
     try t.expectEqual(1, greek.repeated);
     try t.expectEqual(1, greek.found);
     try t.expectEqual(1, greek.rows);
+    // Contem compara a linha num texto so: o vazio acha a celula vazia do meio e a so com espacos, nao a NULL nem a linha toda
+    // NULL; um termo nao passa de uma celula para a outra
+    try db.open(":memory:", false);
+    try db.open(duck, false);
+    try db.exec("CREATE OR REPLACE TABLE b AS SELECT * FROM (VALUES ('a', '', 'b'), ('a', NULL, 'b'), (NULL, NULL, NULL), ('a', 'b', '\u{a0}')) v(x, y, z)");
+    try db.open(":memory:", false);
+    try db.openReadOnly(duck);
+    for ([_][]const u8{ "\nq", "ab\nq", "a\nb" }, [_]u64{ 2, 0, 3 }) |list, rows| {
+        var res = try search(&db, t.allocator, list, .contains, null, .{ .blank = false }, &p);
+        defer res.deinit();
+        try t.expectEqual(rows, res.rows);
+    }
 }
 
 // PR 35 (item C de 16/12 22h3x): uma linha so com uma marca de acento solta (U+0301) e a linha em branco mantida davam a
@@ -669,6 +902,53 @@ test "a line with only a lone accent mark does not drop the kept blank line" {
     try t.expectEqual(0, res.repeated);
     try t.expectEqual(1, res.found);
     try t.expectEqual(2, res.rows);
+}
+
+// O texto copiado da web ou do Word traz espacos do Unicode (U+00A0, o mais comum): nas pontas saem, como o trim do motor tira
+// os da celula; no meio ficam
+test "the Unicode spaces at the ends of a term go, as the other four do; a line with only them is a blank line" {
+    const text = "\u{A0}bomba\u{A0}1\u{2003}\u{A0}\r\n\u{A0}\u{3000}\n-\u{202F}\nbomba\u{A0}1\n\u{85}x\u{2028}";
+    const list = try parse(t.allocator, text, .{});
+    defer t.allocator.free(list.terms);
+    try t.expectEqual(2, list.terms.len);
+    try t.expectEqualStrings("bomba\u{A0}1", list.terms[0]);
+    try t.expectEqualStrings("x", list.terms[1]);
+    try t.expectEqual(1, list.repeated);
+    const kept = try parse(t.allocator, text, .{ .blank = false, .dash = false });
+    defer t.allocator.free(kept.terms);
+    try t.expectEqual(4, kept.terms.len);
+    try t.expect(kept.terms[1].len == 0 and std.mem.eql(u8, kept.terms[2], "-"));
+}
+
+// Uma coluna da tabela com o nome de uma das que a consulta acrescenta: os valores dela, nao o rowid nem a posicao do termo
+test "a table with columns named as the helper columns of the search keeps its own values, one step and two, table and view" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [256]u8 = undefined;
+    const duck = dbm.tmpPath(&b, &tmp, "helpers.duckdb");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.open(duck, false);
+    try db.exec("CREATE TABLE h AS SELECT * FROM (VALUES ('x', 'o1', 'n1', 'q', 'c1'), ('a', 'o2', 'n2', 'x', 'c2')) v(mdb2sql_k, mdb2sql_o, mdb2sql_n, mdb2sql_x, c0)");
+    try db.exec("CREATE VIEW hv AS SELECT * FROM h");
+    try db.open(":memory:", false);
+    try db.openReadOnly(duck);
+    var p: Progress = .{};
+    for ([_][]const []const u8{ &.{"q\nx"}, &.{ "q\nx", "c2\nc1" } }, [_][]const u8{ "x|o1|n1|q|c1; a|o2|n2|x|c2; ", "a|o2|n2|x|c2; x|o1|n1|q|c1; " }) |texts, want| {
+        var res = try searchTexts(&db, texts, ([_]Match{ .whole, .whole })[0..texts.len], null, &p);
+        defer res.deinit();
+        try t.expectEqual(2, res.tables.len);
+        for (res.tables) |hit| {
+            try t.expectEqual(2, hit.rows);
+            var g = try page(&db, t.allocator, &res, hit, .{});
+            defer g.deinit();
+            for (g.columns, hit.columns) |got, name| try t.expectEqualStrings(name, got);
+            var cells: std.ArrayList(u8) = .empty;
+            defer cells.deinit(t.allocator);
+            for (g.rows) |r| for (r, 0..) |cell, c| try cells.print(t.allocator, "{s}{s}", .{ cell orelse "NULL", if (c + 1 < r.len) "|" else "; " });
+            try t.expectEqualStrings(want, cells.items);
+        }
+    }
 }
 
 const sample_ddl = [_][:0]const u8{
@@ -711,7 +991,7 @@ fn expectSample(db: *Db) !void {
 
     // grade (item 19 d): so as colunas da tabela, com os titulos dela; cada linha uma vez, na ordem do 1o termo que a
     // achou e depois na da tabela
-    var g = try page(db, t.allocator, &res, res.tables[1], 100);
+    var g = try page(db, t.allocator, &res, res.tables[1], .{ .limit = 100 });
     defer g.deinit();
     try t.expectEqual(4, g.columns.len);
     try t.expectEqualStrings("id", g.columns[0]);
@@ -719,14 +999,15 @@ fn expectSample(db: *Db) !void {
     try t.expectEqual(5, g.rows.len);
     for (g.rows, [_][]const u8{ "1", "2", "5", "6", "4" }) |r, id| try t.expectEqualStrings(id, r[0].?);
     try t.expectEqualStrings("  bomba 1  ", g.rows[1][1].?); // a celula como esta no banco
-    var cut = try page(db, t.allocator, &res, res.tables[1], 3); // limite de linhas da grade
+    var cut = try page(db, t.allocator, &res, res.tables[1], .{ .limit = 3 }); // limite de linhas da grade
     defer cut.deinit();
     try t.expectEqual(3, cut.rows.len);
 
     // copiar as linhas achadas: cabecalho + linhas, TAB, sem a coluna do termo, sem linha no meio nem no fim
-    const copied = try copyText(db, t.allocator, &res, res.tables[0], &p);
+    const copied = try copyText(db, t.allocator, &res, res.tables[0], &.{}, &p);
     defer t.allocator.free(copied);
     try t.expectEqualStrings("n\tnote\r\n7\tbomba 1\r\n238\tx", copied);
+    try t.expectEqual(2, p.done.load(.monotonic)); // "2 linhas copiadas"
 
     // contem: BOMBA 10 entra; "a" acha muito; termo de outra caixa acha igual
     var c = try search(db, t.allocator, "BOMBA 1\nxyz", .contains, null, .{}, &p);
@@ -745,15 +1026,8 @@ fn expectSample(db: *Db) !void {
     try t.expect(blank.terms.len == 0 and blank.tables.len == 0 and blank.not_found.len == 0);
 }
 
-test "term search on DuckDB and on SQLite: whole value, contains, case, spaces, repeated, order, not found" {
-    var tmp = t.tmpDir(.{});
-    defer tmp.cleanup();
-    var b1: [256]u8 = undefined;
-    var b2: [256]u8 = undefined;
-    const duck = dbm.tmpPath(&b1, &tmp, "terms.duckdb");
-    const lite = dbm.tmpPath(&b2, &tmp, "terms.sqlite");
-    var db = dbm.testDb();
-    defer db.close();
+// sample_ddl num arquivo DuckDB e num SQLite
+fn sampleFiles(db: *Db, duck: [:0]const u8, lite: [:0]const u8) !void {
     try db.open(duck, false);
     for (sample_ddl) |sql| try db.exec(sql);
     try db.open(":memory:", false);
@@ -764,6 +1038,135 @@ test "term search on DuckDB and on SQLite: whole value, contains, case, spaces, 
     for (sample_ddl) |sql| try db.exec(sql);
     try db.exec("USE memory");
     try db.exec("DETACH w");
+}
+
+// A pesquisa por etapas do texto: uma lista e um modo por etapa
+fn searchTexts(db: *Db, texts: []const []const u8, matches: []const Match, only: ?usize, p: *Progress) !Result {
+    var steps: [4]Step = undefined;
+    var n: usize = 0;
+    defer for (steps[0..n]) |*s| s.deinit(t.allocator);
+    for (texts, matches) |text, match| {
+        steps[n] = try Step.init(t.allocator, text, match, .{});
+        n += 1;
+    }
+    return searchSteps(db, t.allocator, steps[0..n], only, p);
+}
+
+fn expectSteps(db: *Db) !void {
+    var p: Progress = .{};
+    const names = db.table_names;
+    // 1a etapa, Contem: points 1, 2, 3 (bomba) e 6 (238); other as duas; seen (view sem rowid) as duas
+    var one = try searchTexts(db, &.{"bomba\nnada\n238"}, &.{.contains}, null, &p);
+    defer one.deinit();
+    try t.expectEqual(8, one.rows);
+    // 2a, Exato, so nas linhas da 1a: o U9A da linha 5 nao conta; a 3 (BOMBA 10) e a 6 saem
+    var two = try searchTexts(db, &.{ "bomba\nnada\n238", "U9A\nBOMBA 1\nu02\nNADA" }, &.{ .contains, .whole }, null, &p);
+    defer two.deinit();
+    try t.expectEqual(3, two.tables.len);
+    for (two.tables, [_][]const u8{ "other", "points", "seen" }, [_]u64{ 1, 2, 2 }) |hit, name, rows| {
+        try t.expectEqualStrings(name, names[hit.table]);
+        try t.expectEqual(rows, hit.rows);
+    }
+    try t.expectEqual(5, two.rows);
+    // os termos das duas etapas, cada um uma vez (NADA e nada sao o mesmo); nao encontrados na ordem das etapas
+    try t.expectEqual(6, two.terms.len);
+    try t.expectEqual(4, two.found);
+    try t.expectEqualStrings("nada\nu02", two.not_found);
+    // os pares sao da ultima etapa: U9A (0) em 2 linhas da points, BOMBA 1 (1) em outras 2
+    for (two.pairs) |pair| if (pair.table == two.tables[1].table) try t.expect(pair.term <= 1 and pair.rows == 2);
+    var g = try page(db, t.allocator, &two, two.tables[1], .{ .limit = 100 });
+    defer g.deinit();
+    try t.expectEqual(4, g.columns.len); // a identidade sai da grade
+    for (g.rows, [_][]const u8{ "1", "2" }) |r, id| try t.expectEqualStrings(id, r[0].?);
+
+    // marcas da 1a etapa: points 2 e 6 e a 1a da view; na 2a a linha 6 saiu e a marca dela tambem
+    const points = one.tables[1];
+    var first = try page(db, t.allocator, &one, points, .{});
+    defer first.deinit();
+    var view = try page(db, t.allocator, &one, one.tables[2], .{});
+    defer view.deinit();
+    // a identidade de cada linha e a da aba Dados (rowid; na view, o md5 da linha)
+    for ([_]Table{ points, one.tables[2] }, [_]*const dbm.Grid{ &first, &view }) |hit, found| {
+        const cols = if (hit.key == .rowid) hit.columns else hit.columns[0..1];
+        var data = try db.page(.{ .table = names[hit.table], .tables = names, .columns = cols, .key = hit.key, .with_key = true, .limit = 0 });
+        defer data.deinit();
+        for (found.keys, found.rows) |key, r| for (data.rows, data.keys) |d, k| {
+            if (std.mem.eql(u8, k, key)) break try t.expectEqualStrings(d[0].?, r[0].?);
+        } else return error.KeyNotInDataTab;
+    }
+    var marks = try Marks.init(t.allocator, names.len);
+    defer marks.deinit(t.allocator);
+    for (first.rows, first.keys) |r, key| if (std.mem.eql(u8, r[0].?, "2") or std.mem.eql(u8, r[0].?, "6")) try marks.add(t.allocator, points.table, key);
+    try marks.add(t.allocator, one.tables[2].table, view.keys[0]);
+    var kept = try survivingMarks(db, t.allocator, &two, &marks, &p);
+    defer kept.deinit(t.allocator);
+    try t.expectEqual(1, kept.of(points.table).len);
+    try t.expectEqual(1, kept.of(one.tables[2].table).len);
+    try t.expectEqualStrings(view.keys[0], kept.of(one.tables[2].table)[0]);
+    // so as marcadas: a consulta as traz mesmo alem do limite de linhas da grade
+    for ([_]usize{ 1, 2 }, [_][]const u8{ "2", "BOMBA 1" }) |i, cell| {
+        var only = try page(db, t.allocator, &two, two.tables[i], .{ .limit = 1, .marks = kept.of(two.tables[i].table) });
+        defer only.deinit();
+        try t.expectEqual(1, only.rows.len);
+        try t.expectEqualStrings(cell, only.rows[0][0].?);
+    }
+    const copied = try copyText(db, t.allocator, &two, two.tables[1], kept.of(points.table), &p);
+    defer t.allocator.free(copied);
+    try t.expectEqualStrings("id\tname\tsub\td\r\n2\t  bomba 1  \tU9A\t", copied);
+    // relatorio so das marcadas: uma tabela por tabela com marcas (a other nao tem)
+    var arena: std.heap.ArenaAllocator = .init(t.allocator);
+    defer arena.deinit();
+    const items = try reportItems(arena.allocator(), names, &two, &kept);
+    try t.expectEqual(2, items.len);
+    try t.expectEqualStrings("points", items[0].sheet);
+    try t.expectEqualStrings("seen", items[1].sheet);
+
+    // Exato com numero so na etapa dele (7,0 acha o 7 de other.n); tres etapas; uma tabela so
+    var three = try searchTexts(db, &.{ "bomba", "7,0", "BOMBA 1" }, &.{ .contains, .whole, .whole }, null, &p);
+    defer three.deinit();
+    try t.expect(!three.steps[0].numbers and three.steps[1].numbers and !three.steps[2].numbers);
+    try t.expectEqual(1, three.rows);
+    var scoped = try searchTexts(db, &.{ "bomba", "U9A" }, &.{ .contains, .whole }, points.table, &p);
+    defer scoped.deinit();
+    try t.expect(scoped.tables.len == 1 and scoped.rows == 2 and scoped.only.? == points.table);
+    // uma etapa sem termo nao acha nada; cancelar nao devolve nada pela metade
+    var none = try searchTexts(db, &.{ "bomba", "\n" }, &.{ .contains, .whole }, null, &p);
+    defer none.deinit();
+    try t.expect(none.rows == 0 and none.tables.len == 0);
+    p.cancel.store(true, .monotonic);
+    try t.expectError(error.Canceled, searchTexts(db, &.{ "bomba", "U9A" }, &.{ .contains, .whole }, null, &p));
+    // nem as marcas: nenhuma tabela com marca a conferir, como depois da ultima
+    var unmarked = try Marks.init(t.allocator, names.len);
+    defer unmarked.deinit(t.allocator);
+    try t.expectError(error.Canceled, survivingMarks(db, t.allocator, &two, &unmarked, &p));
+}
+
+test "search in steps on DuckDB and on SQLite: each step looks at the rows of the one before, marks that stay, only the marked rows" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b1: [256]u8 = undefined;
+    var b2: [256]u8 = undefined;
+    const duck = dbm.tmpPath(&b1, &tmp, "steps.duckdb");
+    const lite = dbm.tmpPath(&b2, &tmp, "steps.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try sampleFiles(&db, duck, lite);
+    for ([_][:0]const u8{ duck, lite }) |path| {
+        try db.openReadOnly(path);
+        try expectSteps(&db);
+    }
+}
+
+test "term search on DuckDB and on SQLite: whole value, contains, case, spaces, repeated, order, not found" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b1: [256]u8 = undefined;
+    var b2: [256]u8 = undefined;
+    const duck = dbm.tmpPath(&b1, &tmp, "terms.duckdb");
+    const lite = dbm.tmpPath(&b2, &tmp, "terms.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try sampleFiles(&db, duck, lite);
 
     try db.openReadOnly(duck);
     try expectSample(&db);
@@ -802,7 +1205,7 @@ test "term search on a real database: every table's grid has the rows counted (o
     var db = dbm.testDb();
     defer db.close();
     try db.openReadOnly(path);
-    // tempo: a pesquisa inteira, a contagem uma consulta por tabela (rowid ou row_number()) e so ler cada tabela
+    // tempo: a pesquisa inteira, a contagem uma consulta por tabela (rowid ou md5 da linha) e so ler cada tabela
     {
         var p: Progress = .{};
         const t0 = std.Io.Timestamp.now(t.io, .awake);
@@ -811,7 +1214,7 @@ test "term search on a real database: every table's grid has the rows counted (o
         std.debug.print("search: {d} ms\n", .{t0.durationTo(std.Io.Timestamp.now(t.io, .awake)).toMilliseconds()});
         var cols = try db.runMax(columns_sql, &.{}, std.math.maxInt(usize));
         defer cols.deinit();
-        for ([_][]const u8{ "rowid", "number", "scan" }) |variant| {
+        for ([_][]const u8{ "rowid", "hash", "scan" }) |variant| {
             const t1 = std.Io.Timestamp.now(t.io, .awake);
             var of: std.ArrayList([]const u8) = .empty;
             defer of.deinit(t.allocator);
@@ -819,15 +1222,19 @@ test "term search on a real database: every table's grid has the rows counted (o
                 of.clearRetainingCapacity();
                 for (cols.rows) |r| if (std.mem.eql(u8, r[0] orelse "", name)) try of.append(t.allocator, r[1] orelse "");
                 if (of.items.len == 0) continue;
+                const texts = try t.allocator.alloc(bool, of.items.len); // todas como texto: so o tempo de ler importa
+                defer t.allocator.free(texts);
+                @memset(texts, false);
                 var sql: std.ArrayList(u8) = .empty;
                 defer sql.deinit(t.allocator);
                 if (std.mem.eql(u8, variant, "scan")) {
                     try sql.appendSlice(t.allocator, "SELECT COUNT(*) FROM ");
                     try query.writeIdent(&sql, t.allocator, name);
                 } else {
-                    try sql.appendSlice(t.allocator, "SELECT m.ord, COUNT(*) FROM ");
-                    try writeMatches(&sql, t.allocator, name, null, of.items, null, .whole, if (std.mem.eql(u8, variant, "rowid")) query.keyExpr(.rowid) else "row_number() OVER ()", false);
-                    try sql.appendSlice(t.allocator, " m GROUP BY m.ord");
+                    try sql.appendSlice(t.allocator, "WITH ");
+                    const hit: Table = .{ .table = 0, .key = if (std.mem.eql(u8, variant, "hash")) .hash else .rowid, .columns = of.items, .numeric = texts };
+                    try writeSteps(&sql, t.allocator, name, hit, &.{.{ .match = .whole }}, 0, false);
+                    try sql.print(t.allocator, " SELECT ord, COUNT(*) FROM " ++ step_name ++ " GROUP BY ord", .{ 0, 0 });
                 }
                 try sql.append(t.allocator, 0);
                 var g = db.runMax(sql.items[0 .. sql.items.len - 1 :0], &.{}, std.math.maxInt(usize)) catch |e| {
@@ -876,7 +1283,7 @@ test "term search on a real database: every table's grid has the rows counted (o
         defer res.deinit();
         for (res.tables) |hit| for ([_]u32{ 100, 0 }) |limit| {
             // a grade da tela (Linhas 100) e a de copiar e exportar (todas)
-            var g = try page(&db, t.allocator, &res, hit, limit);
+            var g = try page(&db, t.allocator, &res, hit, .{ .limit = limit });
             defer g.deinit();
             std.debug.print("{t} {s} limit {d}: {d} counted, {d} in the grid\n", .{ match, db.table_names[hit.table], limit, hit.rows, g.rows.len });
             try t.expectEqual(@min(hit.rows, if (limit == 0) hit.rows else limit), g.rows.len);
@@ -898,7 +1305,7 @@ fn expectNumbers(db: *Db) !void {
     try t.expectEqualSlices(u64, &.{ 2, 1, 1, 0, 2, 1 }, &per);
     try t.expectEqualStrings("216.5", res.not_found);
     // cada linha uma vez (item 19 d): as linhas 1, 3, 5 (id 216) e 6
-    var g = try page(db, t.allocator, &res, res.tables[0], 0);
+    var g = try page(db, t.allocator, &res, res.tables[0], .{});
     defer g.deinit();
     try t.expectEqual(4, g.rows.len);
     try t.expectEqual(4, res.tables[0].rows);
@@ -1000,7 +1407,7 @@ test "request 102: the examples of the empty box and of How the search compares 
         try t.expectEqual(1, res.tables.len);
         try t.expectEqual(want, res.tables[0].rows);
         // as encontradas sao as primeiras linhas (id 0, 1...): nunca as nao encontradas, as ultimas
-        var g = try page(&db, t.allocator, &res, res.tables[0], 0);
+        var g = try page(&db, t.allocator, &res, res.tables[0], .{});
         defer g.deinit();
         try t.expectEqual(want, g.rows.len);
         for (g.rows, 0..) |r, i| try t.expectEqual(i, try std.fmt.parseInt(usize, r[0].?, 10));
@@ -1026,7 +1433,7 @@ test "item 19 f/g: Advanced Search report to Excel read back: the table's titles
     defer res.deinit();
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
-    const items = try reportItems(arena.allocator(), db.table_names, &res);
+    const items = try reportItems(arena.allocator(), db.table_names, &res, null);
     try t.expectEqual(1, try exporter.bundle(&db, t.io, .xlsx, items, out, &p, 0));
     const sheet = try @import("xlsx.zig").readPart(t.allocator, t.io, out, "xl/worksheets/sheet1.xml");
     defer t.allocator.free(sheet);
@@ -1066,18 +1473,18 @@ test "a table column named Termo stays as it is in the grid, the copy and the re
     defer res.deinit();
     try t.expectEqual(1, res.tables.len);
     // so as colunas da tabela, com os titulos dela
-    var g = try page(&db, t.allocator, &res, res.tables[0], 100);
+    var g = try page(&db, t.allocator, &res, res.tables[0], .{ .limit = 100 });
     defer g.deinit();
     try t.expectEqual(2, g.columns.len);
     try t.expectEqualStrings("TERMO", g.columns[0]);
     try t.expectEqualStrings("Termo (2)", g.columns[1]);
     try t.expectEqual(2, g.rows.len);
-    const copied = try copyText(&db, t.allocator, &res, res.tables[0], &p);
+    const copied = try copyText(&db, t.allocator, &res, res.tables[0], &.{}, &p);
     defer t.allocator.free(copied);
     try t.expectEqualStrings("TERMO\tTermo (2)\r\nbomba 1\ta\r\nx\tbomba 1", copied);
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
-    const items = try reportItems(arena.allocator(), db.table_names, &res);
+    const items = try reportItems(arena.allocator(), db.table_names, &res, null);
     try t.expectEqual(1, try exporter.bundle(&db, t.io, .duckdb, items, out, &p, 0));
 }
 
@@ -1099,7 +1506,7 @@ test "item 19 d: term search report: one table per table with rows found, its ow
     defer res.deinit();
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
-    const items = try reportItems(arena.allocator(), db.table_names, &res);
+    const items = try reportItems(arena.allocator(), db.table_names, &res, null);
     // so as 3 tabelas com acerto (other, points, seen), com o nome delas; sem Resultado Filtro
     try t.expectEqual(3, items.len);
     for (items, [_][]const u8{ "other", "points", "seen" }) |item, name| try t.expectEqualStrings(name, item.sheet);

@@ -178,6 +178,25 @@ def _views(manager: DBManager) -> list[str]:
                                                  " AND database_name = 'memory' ORDER BY view_name").fetchall()]
 
 
+def test_schema_has_the_primary_key_when_the_table_has_one(tmp_path: Path) -> None:
+    import sqlite3
+
+    from backend.export import schema_export_query
+
+    lite = sqlite3.connect(tmp_path / "k.sqlite")
+    lite.execute("CREATE TABLE a (x INTEGER, y TEXT, z INTEGER, PRIMARY KEY (z, x))")
+    lite.execute("CREATE TABLE b (x INTEGER)")
+    lite.close()
+    with duckdb.connect(str(tmp_path / "k.duckdb")) as conn:
+        conn.execute("CREATE TABLE a (x INTEGER PRIMARY KEY, y TEXT); CREATE TABLE b (x INTEGER)")
+    for name, keys in (("k.sqlite", [2, None, 1]), ("k.duckdb", [1, None])):
+        with DBManager(str(tmp_path / name)) as manager:
+            assert [column["key"] for column in manager.get_table_schema("a")] == keys, name
+            assert "key" not in manager.get_table_schema("b")[0]
+            rows = manager.fetch_rows(*schema_export_query(manager, ["a"], by_table=False, key=True))
+            assert list(rows[0])[-1] == "Primary key" and [row["Primary key"] for row in rows] == keys
+
+
 def test_sqlite_without_casts_is_read_directly_without_views(tmp_path: Path) -> None:
     # 2.5: sem DECIMAL/BOOLEAN nem view do SQLite (DB3 .sqlite e o Access convertido) nenhuma view e criada ao abrir:
     # lista, dados, linha marcada (rowid), schema, colunas, busca e aba SQL leem as tabelas do anexo em todo cursor;

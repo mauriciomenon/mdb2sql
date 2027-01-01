@@ -1,5 +1,6 @@
 // Self-contained QtTest suite for the Access converter and the CSV / SQLite exporters (zero QSKIP).
 // The real conversion uses tests/data/mdb2sql_test.mdb (generic fixture: Tipos, Medicoes de campo, Vazia).
+#include "dominio/Arquivos.h"
 #include "infra/CatalogoSqlite.h"
 #include "infra/ConversorAccess.h"
 #include "infra/Exportador.h"
@@ -355,6 +356,11 @@ private slots:
         QVERIFY2(mdb2sql::exportarPaginaCsv(pagina, csvPagina, QLatin1Char(','), false, &erro),
                  qPrintable(erro));
         QCOMPARE(lerArquivo(csvPagina), QByteArray("a,b\r\n1,\r\n\"x\ny\",0A00\r\n"));
+        mdb2sql::PaginaDados umaColuna; // its NULL is "": programs that read a CSV skip a blank line
+        umaColuna.colunas = {QStringLiteral("a")};
+        umaColuna.linhas = {{QVariant()}, {QVariant(2)}};
+        QVERIFY2(mdb2sql::exportarPaginaCsv(umaColuna, csvPagina, QLatin1Char(','), false, &erro), qPrintable(erro));
+        QCOMPARE(lerArquivo(csvPagina), QByteArray("a\r\n\"\"\r\n2\r\n"));
 
         // Destination in a missing folder fails without leaving a file.
         const QString semPasta = dir.filePath(QStringLiteral("nao/existe/p.csv"));

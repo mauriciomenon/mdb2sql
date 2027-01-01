@@ -19,6 +19,7 @@ export function Grid({ app }: { app: AppCtx }) {
     dragFrom(e, (dx) => setViewWidths((old) => ({ ...old, [col]: Math.max(24, Math.round(startW + dx)) })));
   }
   const nullText = showNull ? t('cell.null') : '';
+  const boxes = view === 'data' || view === 'terms'; // the boxes that mark rows
   const tableRef = useRef<HTMLTableElement>(null);
   // owner 07/12 (no width change on another page or order): a Data column with no width yet (the table just opened, Size
   // column to fit, a column shown again) takes the width the browser gives it for the rows on screen, before the paint
@@ -38,8 +39,8 @@ export function Grid({ app }: { app: AppCtx }) {
         <tr>
           {/* the row number (as the Python version), no title; not read as a data cell */}
           <th className="n" aria-hidden="true" />
-          {/* Data: the narrow column of the boxes that mark rows, no title (its tip says what it is) */}
-          {view === 'data' && <th className="mark" title={t('mark.tip')} />}
+          {/* the narrow column of the boxes that mark rows, no title (its tip says what it is) */}
+          {boxes && <th className="mark" title={t('mark.tip')} />}
           {shownColumns.map((col) => (
             <th
               key={col}
@@ -75,7 +76,7 @@ export function Grid({ app }: { app: AppCtx }) {
         {gridRows.map((row, idx) => (
           <tr key={idx} className={sel?.row === row ? 'selected' : undefined}>
             <td className="n" aria-hidden="true">{first + idx}</td>
-            {view === 'data' && (
+            {boxes && (
               <td className="mark">
                 <input type="checkbox" aria-label={t('mark.tip')} checked={isMarked(row)} onChange={() => toggleMark(row)} />
               </td>

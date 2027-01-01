@@ -33,8 +33,14 @@ pub fn new_temp_path(name: &str, beside: Option<&Path>) -> Result<PathBuf, Strin
 // NIVEL TECNICO: create_new reserves the name atomically (no check-then-create); a name already taken (another
 // test thread, a leftover) just moves to the next n. SQLite and the CSV writer open the empty file as new.
 // A folder that cannot be created or written sends the file to the next one; the error is that of the last folder.
+// Unix: mode 0600, kept by SQLite and the CSV writer (the default 0644 in /tmp let every user of the machine read the
+// data); on Windows the user's temporary folder is already private.
 pub(crate) fn new_temp_in(dirs: &[PathBuf], name: &str) -> Result<PathBuf, String> {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut failed = String::from("no temporary folder");
     'dirs: for dir in dirs {
         if let Err(e) = std::fs::create_dir_all(dir) {
@@ -44,7 +50,7 @@ pub(crate) fn new_temp_in(dirs: &[PathBuf], name: &str) -> Result<PathBuf, Strin
         loop {
             let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let path = dir.join(format!("{}{n}-{name}", own_prefix()));
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            match options.open(&path) {
                 Ok(_) => return Ok(path),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
                 Err(e) => {

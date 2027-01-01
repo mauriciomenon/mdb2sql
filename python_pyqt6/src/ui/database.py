@@ -3,6 +3,7 @@
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -32,9 +33,8 @@ def open_filter() -> str:
     )
 
 
-def path_key(path: Path) -> str:
-    """Chave do arquivo nas configuracoes: caminho absoluto, sem diferenca de maiusculas (Windows)."""
-    return str(path.resolve()).lower()
+def path_key(path: Path) -> str:  # chave do arquivo nas configuracoes; so no Windows A.mdb e a.mdb sao o mesmo
+    return os.path.normcase(path.resolve())
 
 
 def file_key(path: Path) -> str:

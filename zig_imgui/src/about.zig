@@ -104,13 +104,13 @@ test "About: the app icon as Python, 72 px at the left and 16 px to the text at 
 
 test "window title is short and carries the zon version" {
     _ = try std.SemanticVersion.parse(version);
-    try std.testing.expectEqualStrings("mdb2sql 1.5.10 - Zig", window_title); // muda junto com build.zig.zon
+    try std.testing.expectEqualStrings("mdb2sql 1.5.11 - Zig", window_title); // muda junto com build.zig.zon
     // com arquivo aberto o nome vem antes; sem arquivo, so o titulo
     var b: [128]u8 = undefined;
-    try std.testing.expectEqualStrings("mdb2sql_test.mdb - mdb2sql 1.5.10 - Zig", windowTitleFor(&b, "mdb2sql_test.mdb"));
-    try std.testing.expectEqualStrings("mdb2sql 1.5.10 - Zig", windowTitleFor(&b, ""));
+    try std.testing.expectEqualStrings("mdb2sql_test.mdb - mdb2sql 1.5.11 - Zig", windowTitleFor(&b, "mdb2sql_test.mdb"));
+    try std.testing.expectEqualStrings("mdb2sql 1.5.11 - Zig", windowTitleFor(&b, ""));
     var tiny: [8]u8 = undefined;
-    try std.testing.expectEqualStrings("mdb2sql 1.5.10 - Zig", windowTitleFor(&tiny, "um nome longo demais.accdb"));
+    try std.testing.expectEqualStrings("mdb2sql 1.5.11 - Zig", windowTitleFor(&tiny, "um nome longo demais.accdb"));
 }
 
 test "only the two About links may be opened" {
@@ -282,6 +282,29 @@ test "Rows during the terms search; a new search or Close drops the table asked 
     try expectOrder("pub fn closeFile(", &.{ "app.want_select = null;", "app.want_reload = false;", "app.want_terms = false;", "app.want_terms_copy = false;", "app.want_run = false;", "app.want_global = false;", "app.want_export = null;", "app.start_export = null;", "app.db.closeSource();" });
 }
 
+// 1.5.11: o clique na caixa com outra tabela ou pagina carregando marcava a linha de mesmo numero da grade que chegava; as
+// copias do pedido (worker.Slot) deixam marcar com o trabalho rodando
+test "a mark and Unmark all are for the grid of the click: they apply before the result of a job replaces it" {
+    try expectOrder("pub fn update(", &.{ "app.editMarks();", "app.want_reload = true;", "app.editTermMarks();", "if (app.slot.poll()) |out| app.apply(out);" });
+}
+
+// 1.5.11: o texto cortado no Excel era um erro na barra e na conta de nao lidos; nas outras 4 e um aviso
+test "the last sentence of an export is a warning when Excel cut something, never an error" {
+    try expectOrder("} else if (out.err.? == error.WideIntegers) {", &.{"app.ask_wide = app.slot.progress.wide;"});
+    const done = try between(".export_ => if (out.err == null) {", "} else if (out.err.? == error.WideIntegers) {");
+    try lacks(done, &.{"app.status.setText("});
+    try std.testing.expect(std.mem.indexOf(u8, done, "logEvent(if (p.cut_cells + p.cut_cols > 0) .warn else .info, app.status.text());") != null);
+}
+
+test "Log 1.5.11: Clear beside Copy all with its width and the text of Advanced Search; one line with the time of each SQL that worked" {
+    try expectOrder("const copy_l = tr(\"copy_all\");", &.{ "const clear_l = tr(\"terms_clear\");", "sizedButton(copy_l, w, false)) copyLog();", "sizedButton(clear_l, w, false)) session_log.clear();" });
+    try expectOrder("if (out.err == null) alert.clearSql();", &.{ "if (out.result) |g| {", "app.sql_msg.replace(false, sqlRowsCols(", "logLine(i18n.fmt(&lb, \"log_sql_done\", .{ app.sql_msg.text(), out.sql_ms }));", ".terms => {" });
+}
+
+test "Advanced Search 1.5.11: Unmark all at the right of Only marked, only with marked rows in the table shown" {
+    try expectOrder("fn drawFound(", &.{ "const marked = app.term_marks.of(hit.table).len > 0;", "if (marked) marks_w + 2", "if (!marked) return;", "widgets.rightAlign(marks_w, 0);", "widgets.checkItem(only_l,", "sizedButton(unmark_l, widgets.buttonWidth(unmark_l), false)) app.want_term_unmark = true;" });
+}
+
 test "Data tab below the search (standard 24): filters line, grid, then the count line with the pages (item 13 h)" {
     try expectOrder("fn drawData(", &.{ "tr(\"rows_label\")", "tr(\"columns_button\")", "tr(\"filters_label\")", "\"rows_page_found\"", "\"rows_page\"", "drawGrid(\"##data\"", "tr(\"page_prev\")", "tr(\"page_next\")" });
     // item 7: Colunas vai para a direita so na mesma linha; quebrado, fica a esquerda, como nas outras 3
@@ -420,7 +443,7 @@ test "A46: label line Exact | Contains with help and ?; rules in the empty box; 
     try expectOrder("fn drawRules(", &.{ "ig.ImGuiCol_FrameBg, 1), st.*.FrameRounding, 0);", "ig.ImDrawList_AddRect(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);", "if (app.terms_text[0] != 0) return;" });
     try std.testing.expectEqual(6, @import("terms.zig").examples.len); // 2 por modo; 3 desde 17/12 (U9A, U9)
     // o resumo termina com o modo da pesquisa que deu o resultado
-    try expectOrder("pub fn drawTermsResult(", &.{ "\"terms_only_in\"", "\"terms_in_mode\", .{dbm.screen.matchName(res.match)}" });
+    try expectOrder("pub fn drawTermsResult(", &.{ "\"terms_only_in\"", "\"terms_in_mode\", .{dbm.screen.matchNames(&modes, res.steps)}" });
     // o ? abre o dialogo (desenhado com os outros, a geometria no x_dialogs); Fechar, Enter e Esc fecham
     try expectOrder("app.drawAbout();", &.{"app.drawHow();"});
     try expectOrder("pub fn drawHow(", &.{ "if (app.want_how) {", "widgets.beginDialog(title, &app.how_open,", "geo.geoEnd(\"how\")", "tr(\"match_tip\")", "dbm.terms.examples", "tr(\"terms_how_lines\")", "tr(\"terms_how_where\")", "sizedButton(tr(\"close\"), bw, false) or dialogKeyClose()", "geo.geoButton(\"close\")", "focusOnAppear();" });
@@ -699,6 +722,9 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     // dono 17/12: as caixas de Colunas no minimo da do Go (160 px e o vao de 12), do nome mais longo quando ele e maior
     try expectOrder("const column_cell_min: f32 = 160;", &.{ "const column_cell_gap: f32 = 12;", "px(column_cell_min + column_cell_gap));" });
     try expectOrder("fn drawData(", &.{ "const loading = app.loadingTable(false);", "i18n.fmt(&cb, \"busy_loading\", .{table})", "drawGrid(\"##data\"," });
+    // 1.5.11: a grade sem linhas diz o motivo (depois do fundo do endRows, que o cobria) e o rodape "mostrando 0 de 0"
+    try expectOrder("fn drawData(", &.{ "app.data_sel.empty_text = if (narrowed or app.shown_only) tr(\"empty_no_match\") else tr(\"empty_no_rows\");", "on_page == 0 and narrowed", "drawGrid(\"##data\"," });
+    try expectOrder("pub fn drawGrid(", &.{ "widgets.endRows();", "widgets.emptyText(sel.empty_text);" });
     // toda grade (Dados, Schema, SQL, Pesquisa Avancada) mede de novo com outra tabela ou resultado: o GridSel volta a .{}
     try expectOrder("pub fn drawGrid(", &.{ "const table_id = ig.igGetID_Str(id);", "if (sel.fresh) shim_table_reset(table_id);", "sel.fresh = false;", "ig.igBeginTable(id," });
     try expectOrder(".select => if (out.err == null) {", &.{ "app.clearTable();", "app.takeTable(&out," });
@@ -906,7 +932,9 @@ test "Z F28 F31 F10 F22 F57 F64: headers on the left, joined pair with one borde
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "pub const header_px: f32 = 28;") != null); // 1.5.4: num nome so (fitRows)
     try std.testing.expectEqual(2, std.mem.count(u8, ui_src, "widgets.headerHeight()")); // grade (o Schema tambem, dono 14/12) e lista de tabelas
     try std.testing.expectEqual(1, std.mem.count(u8, ui_src, "px(5 + 6)"));
-    try std.testing.expectEqual(3, std.mem.count(u8, ui_src, ", 0, null, 1);")); // Schema, SQL, Pesquisa Avancada: bottom 0
+    // Schema e SQL: bottom 0; a da Pesquisa Avancada tambem, com a coluna das marcas desde a 1.5.11
+    try std.testing.expectEqual(2, std.mem.count(u8, ui_src, ", 0, null, 1);"));
+    try std.testing.expectEqual(1, std.mem.count(u8, ui_src, ", 0, .{ .marks = &app.term_marks, .table = hit.table }, 1);"));
     try expectOrder("pub fn drawGrid(", &.{ "const below = @max(bottom, ig.igGetStyle().*.ItemSpacing.y);", "const height = -(below + strip);" });
 }
 
@@ -919,7 +947,7 @@ test "Z F12 F45 F46 F47 F48 F61: panel width by gridtools, keyboard navigation o
     try std.testing.expect(std.mem.indexOf(u8, @embedFile("shim.c"), "ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;") != null);
     try expectOrder("pub fn columnHeader(", &.{ "ig.igTableHeader(label.ptr);", "ig.igIsItemFocused() and menuKey()" }); // titulo: item com foco, Enter ou Espaco o aciona
     try expectOrder("pub fn drawGrid(", &.{ "ImGuiTableFlags_Sortable", "selectable(\"##cell\", selected, 0)", "igIsKeyChordPressed_Nil(ig.ImGuiMod_Ctrl | ig.ImGuiKey_C)", "igBeginPopup(\"##copy\"" });
-    try expectOrder("fn drawContent(", &.{ "\"tab_schema\"", "drawGrid(\"##schema\", &shown, null, &app.schema_sel, null, .plain, &app.prefs, table," });
+    try expectOrder("fn drawContent(", &.{ "\"tab_schema\"", "drawGrid(\"##schema\", g, null, &app.schema_sel, null, .plain, &app.prefs, table," });
     // dono 14/12: o menu do cabecalho (Ajustar, Ocultar, Colunas..., Mostrar todas, a lista) em toda grade, o Schema tambem
     try lacks(try between("pub fn drawGrid(", "\"Colunas de <tabela>\""), &.{ "can_hide", "igTableHeadersRow", "igTableGetColumnName_Int" });
     try expectOrder("pub fn hiddenNow(", &.{".schema => hiddenText(buf, &app.schema_sel,"});

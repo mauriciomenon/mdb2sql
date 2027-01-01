@@ -271,7 +271,7 @@ def test_sqlite_declared_type_only_when_every_value_fits(tmp_path: Path) -> None
         for suffix in (".sqlite", ".duckdb"):
             export_database(manager, tmp_path / f"saved{suffix}", lambda *_a: None)
     assert (tmp_path / "t.csv").read_text(encoding="utf-8-sig").splitlines() == [
-        "id,a,b,c,f,g", "1,1.50,1.239,1000000.0,True,2", "2,,2.0,3.0,False,-1"]
+        "id,a,b,c,f,g", "1,1.50,1.239,1000000.0,true,2", "2,,2.0,3.0,false,-1"]
     cells = []
     for path in (source, tmp_path / "saved.sqlite"):
         lite = sqlite3.connect(path)
@@ -556,6 +556,7 @@ def test_a_locked_session_folder_says_it_in_the_app_language(monkeypatch, tmp_pa
 
     monkeypatch.setattr(temp_store.uuid, "uuid4", lambda: SimpleNamespace(hex="0123456789abcdef"))
     first = temp_store.SessionDir(tmp_path)
+    assert os.name == "nt" or first.path.stat().st_mode & 0o077 == 0  # Linux: ninguem mais le o banco convertido
     i18n.set_language("pt_BR")
     try:
         with pytest.raises(OSError, match="^Não foi possível travar a pasta temporária: "):

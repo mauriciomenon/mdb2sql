@@ -221,7 +221,7 @@ fn run(init: std.process.Init) !void {
     const exe_dir = std.process.executableDirPathAlloc(init.io, arena) catch "";
     const sqlite_ext = try std.fs.path.join(arena, &.{ exe_dir, "sqlite_scanner.duckdb_extension" });
     if (std.Io.Dir.cwd().access(init.io, sqlite_ext, .{})) |_| app.db.sqlite_ext = sqlite_ext else |_| {}
-    // temporarios (SQLite convertido do Access, CSVs do mdbtools), na subpasta mdb2sql-zig: a pasta temporaria do
+    // temporarios (SQLite convertido do Access, CSVs do mdbtools), na subpasta access.userSubdir: a pasta temporaria do
     // usuario, senao a do sistema; por ultimo (access.pickTempDir) a pasta do arquivo de origem. Os de um programa
     // que caiu sao apagados aqui (os da pasta do original, ao abrir o arquivo)
     const env = init.environ_map;
@@ -231,8 +231,11 @@ fn run(init: std.process.Init) !void {
     var stale: usize = 0;
     for ([_][]const u8{ user_tmp, sys_tmp }) |dir| {
         if (dir.len == 0 or std.mem.eql(u8, dir, user_tmp) and temp_dirs.items.len > 0) continue;
-        try temp_dirs.append(arena, try std.fs.path.join(arena, &.{ dir, access.temp_subdir }));
+        var sub: [access.temp_subdir.len + 11]u8 = undefined;
+        try temp_dirs.append(arena, try std.fs.path.join(arena, &.{ dir, access.userSubdir(&sub) }));
         stale += access.cleanupStale(init.io, temp_dirs.getLast());
+        // as sobras das versoes de antes da 1.5.11, na pasta com um nome so
+        if (!platform.is_windows) stale += access.cleanupStale(init.io, try std.fs.path.join(arena, &.{ dir, access.temp_subdir }));
     }
     app.slot = .{ .db = &app.db, .gpa = init.gpa, .env = .{ .io = init.io, .access = .{
         .forced = init.environ_map.get("MDB2SQL_ACCESS_READER") orelse "",

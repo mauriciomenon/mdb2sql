@@ -52,7 +52,11 @@ class LogPanel:
         self.log_copy_button = copy_all = QToolButton()
         self._t(copy_all.setText, "log.copy_all")
         copy_all.setAutoRaise(True)
-        copy_all.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.log_view.toPlainText()))
+        copy_all.clicked.connect(self.copy_log)
+        self.log_clear_button = clear = QToolButton()  # dono 31/12: as cinco versoes
+        self._t(clear.setText, "terms.clear")
+        clear.setAutoRaise(True)
+        clear.clicked.connect(self.clear_log)
         self.log_collapse = QToolButton()
         self.log_collapse.setArrowType(Qt.ArrowType.DownArrow)
         self.log_collapse.setAutoRaise(True)
@@ -68,6 +72,7 @@ class LogPanel:
         header_layout.addWidget(title)
         header_layout.addStretch(1)
         header_layout.addWidget(copy_all)
+        header_layout.addWidget(clear)
 
         self.log_dock = QDockWidget(self)
         self._t(self.log_dock.setWindowTitle, "log.title")
@@ -89,12 +94,21 @@ class LogPanel:
     def log(self, text: str, level: str = "info") -> None:
         """Linha do painel Log; level 'error' ou 'warning' entra na barra de status quando o painel esta recolhido."""
         self.log_view.appendPlainText(f"{datetime.now():%H:%M:%S}  {text}")
-        self.copy_log_action.setEnabled(True)
+        self._set_log_filled(True)
         if level in self._latest:
             self._latest[level] = text
             if self.log_dock.isHidden():
                 self._unread[level] += 1
         self._refresh_log_status()
+
+    def clear_log(self) -> None:
+        self.log_view.clear()
+        self._set_log_filled(False)
+
+    def _set_log_filled(self, filled: bool) -> None:
+        # Log vazio: nada a copiar nem a limpar, no menu e nos dois botoes
+        for item in (self.copy_log_action, self.log_copy_button, self.log_clear_button):
+            item.setEnabled(filled)
 
     def set_log_visible(self, visible: bool) -> None:
         self.log_action.setChecked(bool(visible))
@@ -210,10 +224,18 @@ class LogPanel:
         menu = Menu(self, COPY_MENU_WIDTH)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         text = label.text().replace("\u200b", "")  # sem os pontos de quebra do FitLabel
-        copy = menu.addAction(tr("action.copy"), lambda: QGuiApplication.clipboard().setText(text))
+        copy = menu.addAction(tr("action.copy"), lambda: self.copy_text(text, tr("copied.status")))
         copy.setEnabled(bool(label.text()))
         menu.addAction(self.log_action)
         return menu
+
+    def copy_text(self, text: str, done: str) -> None:
+        """Area de transferencia, com o aviso na barra de baixo e no Log (como Go e Rust)."""
+        QGuiApplication.clipboard().setText(text)
+        self._set_message(self.status_label, done)
+
+    def copy_log(self) -> None:
+        self.copy_text(self.log_view.toPlainText(), tr("copied.log"))
 
     def _set_message(self, label: QLabel, text: str, error: bool = False, log: bool = True, warning: bool = False) -> None:
         level = "error" if error else "warning" if warning else "info"

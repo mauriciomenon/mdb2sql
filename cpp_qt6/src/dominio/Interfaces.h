@@ -64,6 +64,7 @@ namespace mdb2sql {
         [[nodiscard]] virtual bool abrir(const QString& caminho) = 0;
         virtual void fechar() = 0;
         virtual void interromper() {}
+        [[nodiscard]] virtual bool interrompivel() const { return false; } // Qt gives no way to stop a query of SQLite
         [[nodiscard]] virtual bool aberto() const = 0;
         [[nodiscard]] virtual const QString& caminho() const = 0;
         [[nodiscard]] virtual const QString& erro() const = 0;
@@ -71,6 +72,8 @@ namespace mdb2sql {
 
         [[nodiscard]] virtual std::optional<QList<EntradaCatalogo>> listarEntradas() = 0;
         [[nodiscard]] virtual ResultadoContagem contarTabela(const QString& nome) = 0;
+        // The rows of a table that pass the search and the filters.
+        [[nodiscard]] virtual ResultadoContagem contarEncontradas(const ConsultaPagina& consulta) = 0;
         [[nodiscard]] virtual std::optional<QList<ColunaEsquema>>
         esquemaTabela(const QString& nome) = 0;
         [[nodiscard]] virtual std::optional<PaginaDados>

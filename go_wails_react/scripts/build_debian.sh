@@ -33,8 +33,8 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 # Fixed versions (the same as scripts/setup_tools.ps1 where both exist). To update: change version and sha256 together.
-go_version=1.26.10
-go_sha256=ccfe7ae822d2c2f41f4fe7c956199967a4dac22d0ee0d2b2bfdb440aab3b20c5 # https://go.dev/dl/?mode=json&include=all
+go_version=1.26.12
+go_sha256=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f # https://go.dev/dl/?mode=json&include=all
 wails_version=v2.13.0
 # mdbtools 1.0.1 of Debian 13 (trixie), sha256 of the .deb files in deb.debian.org (2026-11-17)
 mdb_pool=https://deb.debian.org/debian/pool/main/m/mdbtools

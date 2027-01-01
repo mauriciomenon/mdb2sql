@@ -9,8 +9,8 @@ export function useDatabase(app: WithDialogs) {
   const { setConverted, setCounts, setDbName, setFilter, setFilters, setJob, setMarks, setOnlyMarked } = app;
   const { setOpenedPath, setOpenMenu, setPathText, setProgress, setQuerying, setQuestion, setResult } = app;
   const { setResultSql, setRows, setSchema, setScope, setSearch, setSel, setSelectedTable, setShownTable, setSource, setSqlError } = app;
-  const { setStatusText, setTableFilter, setTables, setTableSearch, setTermsRes, setTermsTable, setWaiting, sqlReq, t } = app;
-  const { tableReq, termsReq, tn, fail, setError, setStatus, loadTable, save, jobCancelled, warn, cancelJob } = app;
+  const { setStatusText, setTableFilter, setTables, setTableSearch, clearSteps, setTermsText, termsStepsRef, setWaiting, sqlReq, t } = app;
+  const { tableReq, tn, fail, setError, setStatus, loadTable, save, jobCancelled, warn, cancelJob } = app;
   const { selectedTable, filters, tableSearch, sortRef, setSort, setHidden, clearGrids, shownRef, setBackTo } = app;
   // nothing of the previous file may survive: pending answers, rows, SQL result and what Export would write
   function clearDatabase() {
@@ -39,9 +39,8 @@ export function useDatabase(app: WithDialogs) {
     // the marks and the term search belong to the file (Close, another file and Reopen clear them)
     setMarks({});
     setOnlyMarked(false);
-    termsReq.current++;
-    setTermsRes(null);
-    setTermsTable('');
+    setTermsText((text) => text || (termsStepsRef.current[0]?.text ?? '')); // In results the pasted list is only in the first step
+    clearSteps();
     clearGrids(); // the hidden columns and widths of SQL and Advanced Search (the old result); the Schema: loadTable
     setBackTo(null); // the way back to an All tables list (another file, F5 and Close take it away, owner 16/12)
   }

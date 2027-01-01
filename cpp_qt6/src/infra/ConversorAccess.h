@@ -27,7 +27,6 @@ namespace mdb2sql {
         bool entreAspas = false;
     };
 
-    [[nodiscard]] bool ehArquivoAccess(const QString& caminho);
     [[nodiscard]] QString mapearTipoAccessParaSqlite(const QString& tipoAccess);
     [[nodiscard]] QList<TabelaAccess> parsearSchemaAccess(const QString& textoSchema);
 
@@ -41,8 +40,6 @@ namespace mdb2sql {
     // Finds a directory containing mdb-schema and mdb-export (empty string if unavailable).
     [[nodiscard]] QString localizarMdbtools(const QString& dirOpcional = {});
 
-    // Generates a unique temporary SQLite path inside the user's temp directory.
-    [[nodiscard]] QString criarCaminhoTemporarioSqlite();
 
     // Converts `caminhoAccess` into a fresh typed SQLite file at `destinoSqlite` in one transaction.
     [[nodiscard]] ResultadoConversaoAccess converterAccessParaSqlite(

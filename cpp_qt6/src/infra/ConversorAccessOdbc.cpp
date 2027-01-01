@@ -1,6 +1,7 @@
 #include "infra/ConversorAccessOdbc.h"
 
 #include "dominio/Formatacao.h"
+#include "dominio/Idioma.h"
 #include "infra/ClausulasSql.h"
 #include "infra/Exportador.h"
 #include "infra/GravadorSqlite.h"
@@ -59,7 +60,7 @@ namespace mdb2sql {
         const QString&, const QString&, const std::function<bool()>&,
         const std::function<void(int, int, const QString&)>&) {
         ResultadoConversaoAccess res;
-        res.erro = QStringLiteral("ODBC Access disponível apenas no Windows.");
+        res.erro = t("error.odbc_windows");
         return res;
     }
 
@@ -92,7 +93,7 @@ namespace mdb2sql {
                                                       static_cast<qsizetype>(msgLen))
                                   .trimmed());
             }
-            return partes.isEmpty() ? QStringLiteral("Erro ODBC desconhecido")
+            return partes.isEmpty() ? t("error.odbc_unknown")
                                     : partes.join(QStringLiteral(" | "));
         }
 
@@ -319,7 +320,7 @@ namespace mdb2sql {
 
         SQLHENV env = SQL_NULL_HENV;
         if (!retornoOdbcOk(SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &env))) {
-            res.erro = QStringLiteral("Falha ao alocar ambiente ODBC.");
+            res.erro = t("error.odbc_start");
             return res;
         }
         SQLSetEnvAttr(env, SQL_ATTR_ODBC_VERSION, reinterpret_cast<SQLPOINTER>(SQL_OV_ODBC3), 0);

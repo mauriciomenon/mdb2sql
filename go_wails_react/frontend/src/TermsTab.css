@@ -31,6 +31,108 @@
   min-height: 0;
 }
 
+/* 1.5.11 (In results, the numbers of Python terms_tab.py): the earlier steps on top inside the box, 24 px a line and the
+   line under them, half of the box at most, then they scroll; the frame and the focus ring go from the text to the box */
+.terms-box:has(> .terms-steps) {
+  container-type: inline-size; /* the 100cqw of a line */
+  grid-template-rows: fit-content(50%) minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+}
+
+.terms-box:has(> .terms-text:focus-visible):has(> .terms-steps) {
+  outline: 2px solid var(--mark);
+  outline-offset: 1px;
+}
+
+.terms-box > .terms-steps ~ * {
+  grid-row: 2;
+  border: 0;
+  outline: 0;
+}
+
+.terms-steps {
+  --step-row: 24px;
+  --step-x: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden auto;
+  background: var(--row-alt);
+  border-bottom: 1px solid var(--line);
+}
+
+.terms-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100cqw; /* the scroll bar goes over the padding at the right: the × keeps its place, as Python */
+  height: var(--step-row);
+  padding-right: var(--field-pad-x);
+}
+
+.terms-steps li + li {
+  border-top: 1px solid var(--line);
+}
+
+.terms-steps li:hover {
+  background: var(--row-hover);
+}
+
+.terms-steps button {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+
+.terms-steps button:focus-visible {
+  outline-offset: -2px;
+}
+
+.terms-step {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  padding: 0 0 0 var(--field-pad-x);
+  border: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.terms-steps .terms-step:hover,
+.terms-steps li:hover .terms-step-x {
+  color: var(--text);
+}
+
+.terms-step-x {
+  flex: none;
+  width: var(--step-x);
+  height: var(--step-x);
+  padding: 0;
+  border-radius: 3px;
+}
+
+.terms-steps li:hover .terms-step-x {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+.terms-steps li .terms-step-x:hover {
+  border-color: var(--control-border);
+}
+
+.terms-step-x svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
 /* owner 16/12 14h10: the two modes side by side, each in one half of the box (the chosen one at the left), never one under
    the other; the hint tone in normal weight (as Rust). ~14h58: the spacing of the theme, never less to fit: the padding of
    the fields from the box to the frames and inside them, the same 12 px between the example columns. A mode wider than
@@ -170,16 +272,23 @@
   flex: none;
 }
 
-/* "N input lines" at the left; Clear and Search at the right */
+/* "N input lines" at the left; New search | In results, Clear, Back and Search at the right: in a narrow window what does not
+   fit goes to a second line, at the right (1.5.11, as Python: 160 px at least for the text, --tight between the lines) */
 .terms-bar,
 .terms-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
 }
 
+.terms-bar {
+  row-gap: var(--tight);
+}
+
 .terms-bar .info {
-  flex: 1; /* the text color of .info (App.css), as Python, Rust and Zig */
+  flex: 1 1 160px; /* the text color of .info (App.css), as Python, Rust and Zig */
 }
 
 .terms-bar .info > span {
@@ -188,17 +297,30 @@
 
 /* Preferences... at the left; Export..., Copy Data and Save at the right; in a narrow window (720 px) the buttons go
    to a second line on the right instead of past the edge (varredura 01/12) */
-.terms-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
 .terms-actions > :first-child {
   margin-right: auto;
 }
 
 .terms-summary {
   margin: 0;
+}
+
+/* owner 31/12: Only marked and Unmark all at the right of the line under the grid, or in a second line in a narrow window;
+   the button, as tall as the ones of the pages, goes into the gaps of the line: marking the first row moves nothing */
+.terms-result > footer.info {
+  flex-wrap: wrap;
+  row-gap: 6px; /* as .terms */
+}
+
+.marks {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.marks button {
+  margin-block: calc(-1 * var(--tight));
 }
 
 /* owner 17/12: the list and the grid in one frame, the border of the text boxes (--control-border, 4 px corners), as

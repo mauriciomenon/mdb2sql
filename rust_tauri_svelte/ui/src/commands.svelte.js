@@ -71,6 +71,7 @@ export function attachCommands(s) {
     // Exportar: "export.<o que>" (com submenu de formatos) ou "export.<o que>.<formato>"
     for (const [id, , formats] of EXPORT_MENU) {
       const [, kind, format] = id.split('.');
+      if (!kind) continue; // o separador
       list[id] = { off: !s.canExport(kind) };
       for (const [leaf] of Array.isArray(formats) ? formats : [[id]]) {
         list[leaf] = { run: () => s.startExport(kind, format ?? leaf.split('.')[2]), off: !s.canExport(kind) };
@@ -120,7 +121,7 @@ export function attachCommands(s) {
 
   async function copyStatus() {
     s.contextMenu = null;
-    await s.copyText(s.headline.text);
+    if (await s.copyText(s.headline.text)) s.showStatus('status.textCopied');
   }
 
   async function copyLog() {

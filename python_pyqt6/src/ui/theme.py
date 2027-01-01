@@ -59,6 +59,7 @@ WAIT_TRACK, WAIT_WIDTH = 6, 120  # px: a altura e a largura da linha (a do <prog
 # px: o respiro dos lados dos botoes com cara de texto (o padding 0 6px do Go) e, no Cancelar da espera, o vao a mais ate
 # a linha (o Qt poe 6 px entre os itens da barra; no Go sao 22 da linha ao texto; medido no exe 17/12)
 LINK_PAD, CANCEL_GAP = 6, 10
+CHECK_FRAME = 127  # %: o Fusion desenha a moldura com o fundo em darker(140) e lighter(110); 140 / 110 desfaz as duas
 SHEET = """
 QMenuBar, QMenu, QAbstractItemView, QHeaderView, QStatusBar {{ font-size: {font}pt; }} QTabBar::tab {{ font-size: {font_tab}pt; }}
 QPushButton, QToolButton {{ background: {surface}; color: {text}; border: 1px solid {control_border}; border-radius: {radius}px;
@@ -146,6 +147,12 @@ def apply(dark: bool) -> None:
     app = QApplication.instance()
     if isinstance(app, QApplication):
         app.setPalette(palette(dark))
+        # Fusion (Debian, Windows 10): a moldura da caixa de marcar sai do fundo da janela escurecido e sumia no tema escuro; com
+        # estas duas cores ela fica na borda de controle sobre a superficie, como paint_check; o windows11 nao as usa
+        boxes = palette(dark)
+        boxes.setColor(QPalette.ColorRole.Window, QColor(COLORS[dark]["control_border"]).lighter(CHECK_FRAME))
+        boxes.setColor(QPalette.ColorRole.Base, QColor(COLORS[dark]["surface"]))
+        app.setPalette(boxes, "QCheckBox")
         # o Qt corta o titulo arrow_pad antes da linha; a seta do estilo (~7 px) fica a 3 px da linha (o lugar: ARROW_X)
         app.setStyleSheet(SHEET.format(**COLORS[dark], **FONTS, header_x=HEADER_X, area_gap=AREA_GAP, cell_x=CELL_X, arrow_pad=ARROW_X - 8, tight=TIGHT, edge=STATUS_EDGE, side=SIDE,
                                        field_y=FIELD_PAD[0], field_x=FIELD_PAD[1], line_y=FIELD_PAD[0] - LINE_MARGIN[0],

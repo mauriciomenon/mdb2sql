@@ -1,4 +1,5 @@
-# Aba Schema da janela principal: Coluna, Tipo, Aceita nulo da tabela aberta, com 6 px a mais de cada lado do texto
+# Aba Schema da janela principal: Coluna, Tipo, Aceita nulo e, se a tabela tem uma, Chave primaria (a posicao da coluna nela),
+# com 6 px a mais de cada lado do texto
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
 from PyQt6.QtWidgets import QApplication, QProxyStyle, QStyle, QStyleFactory
@@ -44,6 +45,8 @@ class SchemaTab:
         # titulos e nulidade traduzidos (Coluna / Tipo / Aceita nulo; Sim / Nao): as chaves e o YES/NO do backend nao
         # vao para a tela
         titles = {"column_name": tr("schema.column"), "column_type": tr("schema.type"), "null": tr("schema.nullable")}
+        if self.loaded_schema and "key" in self.loaded_schema[0]:
+            titles["key"] = tr("schema.key")
         answer = {"YES": tr("schema.yes"), "NO": tr("schema.no")}
         rows = [{titles[k]: answer.get(v, v) if k == "null" else v for k, v in column.items()} for column in self.loaded_schema]
         self.schema_model.set_rows(rows, list(titles.values()))

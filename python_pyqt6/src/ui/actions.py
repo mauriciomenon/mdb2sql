@@ -5,7 +5,7 @@
 from typing import Callable
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QAction, QActionGroup, QGuiApplication, QKeySequence
+from PyQt6.QtGui import QAction, QActionGroup, QKeySequence
 
 from shared import i18n
 from shared.i18n import tr
@@ -38,21 +38,21 @@ class Actions:
         self.save_action = self._action("action.save", lambda: self.save_database(), QKeySequence.StandardKey.Save)
         self.save_as_action = self._action("action.save_as", lambda: self.save_database(save_as=True), "Ctrl+Shift+S")
 
-        def formats(slot: Callable[[str], None]) -> list[QAction]:
-            # CSV... / Excel (.xlsx)... de um submenu de Exportar
-            return [self._action(key, lambda _c=False, s=suffix: slot(s))
-                    for suffix, key in ((".csv", "export.csv"), (".xlsx", "export.xlsx"))]
+        def formats(slot: Callable[[str], None], *suffixes: str) -> list[QAction]:
+            # CSV... / Excel (.xlsx)... / SQLite (.sqlite)... / DuckDB (.duckdb)... de um submenu de Exportar
+            return [self._action(f"export{suffix}", lambda _c=False, s=suffix: slot(s)) for suffix in suffixes]
 
-        self.export_table_actions = formats(self.export_table_as)
-        self.export_marked_actions = formats(self.export_marked_as)
-        self.export_table_schema_actions = formats(self.export_table_schema_as)
-        self.export_db_schema_actions = formats(self.export_db_schema_as)
+        rows, schema = (".csv", ".xlsx", ".sqlite", ".duckdb"), (".csv", ".xlsx")
+        self.export_table_actions = formats(self.export_table_as, *rows)
+        self.export_marked_actions = formats(self.export_marked_as, *rows)
+        self.export_table_schema_actions = formats(self.export_table_schema_as, *schema)
+        self.export_db_schema_actions = formats(self.export_db_schema_as, *schema)
         self.export_all_csv_action = self._action("export.all_csv", self.export_all_csv)
-        self.export_sql_actions = formats(self.export_sql_as)
+        self.export_sql_actions = formats(self.export_sql_as, *rows)
         self.export_search_action = self._action("export.search_all", self.export_search_all)
-        self.copy_log_action = self._action(
-            "action.copy_log", lambda: QGuiApplication.clipboard().setText(self.log_view.toPlainText())
-        )
+        self.export_terms_actions = formats(self.export_terms_as, ".xlsx", ".csv", ".sqlite", ".duckdb")
+        self.export_database_actions = formats(self.export_database_as, ".xlsx", ".sqlite", ".duckdb")
+        self.copy_log_action = self._action("action.copy_log", self.copy_log)
         self.copy_log_action.setEnabled(False)  # Log vazio: nada a copiar (como no Tauri); a 1a linha habilita (log)
 
         # linhas marcadas (aba Dados): Espaco na grade, Editar e o menu da celula marcam/desmarcam a linha atual
@@ -99,10 +99,6 @@ class Actions:
         # aparece no lugar do atalho
         self._t(lambda text: self.run_terms_action.setText(f"{text}\tEnter"), "terms.run")
         self.copy_hits_action = self._action("terms.copy_hits", self.copy_term_hits)
-        self.export_terms_actions = []
-        for suffix, key in ((".xlsx", "export.xlsx"), (".csv", "export.csv"), (".sqlite", "export.sqlite"),
-                            (".duckdb", "export.duckdb")):
-            self.export_terms_actions.append(self._action(key, lambda _c=False, s=suffix: self.export_terms_as(s)))
         # Exato | Contem na aba Termos; o padrao em Configuracoes > Comparacao dos termos (gravado)
         match = self.default_match()
         self.match_group = QActionGroup(self)

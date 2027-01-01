@@ -490,14 +490,15 @@ def test_log_panel_keeps_the_messages_and_copies(qtbot, people_db: Path, monkeyp
     assert lines[1].endswith("Loaded: people.duckdb (2 tables)")
     assert win.log_view.isReadOnly()  # selecionavel; Ctrl+C do proprio campo
 
-    win.log_copy_button.click()  # Copiar tudo
-    assert QApplication.clipboard().text() == win.log_view.toPlainText()
+    whole = win.log_view.toPlainText()
+    win.log_copy_button.click()  # Copiar tudo; o aviso "Copied the log" entra na barra e no Log
+    assert QApplication.clipboard().text() == whole and win.log_view.toPlainText().endswith("Copied the log")
 
     # barra de status: clique direito > Copiar (texto inteiro) e o mesmo Log
     menu = win.status_menu(win.status_label)
     assert [a.text() for a in menu.actions()] == ["&Copy", "&Log"]
     menu.actions()[0].trigger()
-    assert QApplication.clipboard().text() == "Loaded: people.duckdb (2 tables)"
+    assert QApplication.clipboard().text() == "Copied the log" and win.status_label.text() == "Copied the status text"
     shown = []  # 1.5.3: o menu abre acima do clique, como Rust e Zig (a linha de status e a ultima da janela)
     monkeypatch.setattr(type(menu), "popup", lambda m, at: shown.append(at + QPoint(0, m.sizeHint().height())))
     win.status_label.customContextMenuRequested.emit(p := QPoint(win.width(), 5))  # na borda direita: fica 4 px dentro
@@ -539,7 +540,7 @@ def test_log_panel_collapsed_shows_the_most_important_line(qtbot) -> None:
     # clique na mensagem reexibe o log e zera os nao lidos; a seta do cabecalho (1.5.3: a esquerda, como as outras 3) recolhe
     qtbot.mouseClick(win.status_label, Qt.MouseButton.LeftButton)
     assert not win.log_dock.isHidden() and win.log_unread.isHidden()
-    assert (win.log_toggle.arrowType(), (h := win.log_dock.titleBarWidget().layout()).indexOf(win.log_collapse), h.indexOf(win.log_copy_button)) == (Qt.ArrowType.DownArrow, 0, h.count() - 1)
+    assert (win.log_toggle.arrowType(), (h := win.log_dock.titleBarWidget().layout()).indexOf(win.log_collapse), h.indexOf(win.log_copy_button), h.indexOf(win.log_clear_button)) == (Qt.ArrowType.DownArrow, 0, h.count() - 2, h.count() - 1)
     assert "SQL error: boom" in win.log_view.toPlainText()
     bar = win.log_view.verticalScrollBar()
     qtbot.waitUntil(lambda: bar.maximum() > 0 and bar.value() == bar.maximum(), timeout=5000)
@@ -548,6 +549,11 @@ def test_log_panel_collapsed_shows_the_most_important_line(qtbot) -> None:
     assert win.log_dock.isHidden()
     win.log_toggle.click()
     assert not win.log_dock.isHidden()
+    win.log_clear_button.click()
+    log_items = (win.copy_log_action, win.log_copy_button, win.log_clear_button)
+    assert win.log_view.toPlainText() == "" and not any(item.isEnabled() for item in log_items)
+    win.log("x")
+    assert all(item.isEnabled() for item in log_items)
     again = MainWindow()  # proxima abertura: recolhido, mesmo tendo ficado aberto (BRIEF 18 d, igual nas 4)
     qtbot.addWidget(again)
     again.show()
@@ -587,7 +593,7 @@ def test_language_applies_at_once_and_is_saved(qtbot, people_db: Path) -> None:
         # dono 16/12 (pedido 101): a dica diz o escopo e a tabela aberta
         hint = "Pesquisar em todas as tabelas" if win.scope_actions["all"].isChecked() else "Pesquisar na tabela atual empty_table"
         assert win.search_edit.placeholderText() == hint
-        assert win.info_label.text() == "empty_table: 0 linhas"  # a barra da tabela tambem
+        assert win.info_label.text() == "empty_table: mostrando 0 de 0 linhas"  # a barra da tabela tambem
         assert win.reader_label.text() == "Aberto via DuckDB"
         assert [win.schema_model.headerData(c, Qt.Orientation.Horizontal) for c in range(3)] == [
             "Coluna", "Tipo", "Aceita nulo"]

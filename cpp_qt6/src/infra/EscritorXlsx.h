@@ -68,7 +68,7 @@ namespace mdb2sql {
 
         // Writes workbook metadata, styles, central directory, and commits QSaveFile atomically.
         // Success with a text in erroOut is a notice for the user (cells cut at Excel's limit).
-        [[nodiscard]] bool finalizar(QString* erroOut = nullptr);
+        [[nodiscard]] bool finalizar(const TokenCancelamento& token = {}, QString* erroOut = nullptr);
 
         void cancelar();
 

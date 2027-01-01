@@ -2,55 +2,141 @@
 import { Fragment, useEffect, useMemo, useRef } from 'react';
 import './TermsTab.css';
 import type { AppCtx, WithExporting } from './App';
-import { FIT_ROWS, MATCHES, missText, pageRows, parseTerms, REPORT_FORMATS, rowsArea, rowToTsv, SAME_BUTTONS, sumRows, TERM_EXAMPLES, termLines, tsvField } from './logic';
+import type { Marks, Row, TermsResult, TermStep } from './types';
+import { FIT_ROWS, markedRows, MATCHES, missText, pageRows, parseTerms, REPORT_FORMATS, rowKey, rowsArea, rowToTsv, SAME_BUTTONS, sumRows, TERM_EXAMPLES, termKey, termLines, tsvField } from './logic';
+import { OnlyMarked } from './DataTab';
 import { Grid } from './Grid';
 import { MenuList } from './Menu';
 import { Sized } from './Sized';
 
 const MODE_SEP = ' · '; // the separator of the items of terms.mode, in the 3 languages
 const BOX_BASE = 10; // the flex base of the 3 boxes (TermsTab.css: their padding and border), as Rust
+const STEP_NAMED = 2; // the terms a step names in its line, and at most in its tip, as Python
+const STEP_TIP = 30;
+
+// the rows a search left in one table (limit 0 = all); marks: only these of them
+type Found = { res: TermsResult; contains: boolean };
+const rowsFound = ({ res, contains }: Found, table: string, limit: number, marks: Row[] = []) =>
+  res.before?.length || marks.length
+    ? window.go?.main?.App?.StepRows?.(res.before ?? [], table, res.terms, contains, limit, marks)
+    : window.go?.main?.App?.TermRows?.(table, res.terms, contains, limit);
 
 export function useTerms(app: WithExporting) {
   const { busy, ignore, match, selectedTable, setJob, setProgress, setTermsRes, setTermsTable, setTermsText } = app;
   const { t, tables, termsReq, termsRes, termsScope, termsTable, termsText, tn, copyText, fail, failAs, setError } = app;
-  const { jobCancelled, warn } = app;
+  const { jobCancelled, warn, inResults, setInResults, setMatch, termsRef, termsSteps, setTermsSteps } = app;
+  const { askMarked, termsMarks, setTermsMarks } = app;
   // Terms tab (standard item 32): Go searches every column of the tables in the engine, as a job with progress and
   // Cancel; the answer of an older search never shows
   const termsInfo = useMemo(() => parseTerms(termsText, ignore), [termsText, ignore]);
   const inputLines = useMemo(() => termLines(termsText).length, [termsText]); // the lines of the box (BRIEF 22)
   // "Current table" with no table open: nothing to search (review 29/11: it searched every table)
   const canSearchTerms = termsInfo.terms.length > 0 && (termsScope === 'all' || !!selectedTable);
-  async function runTerms() {
+  function runTerms() {
+    if (!window.go?.main?.App?.SearchTerms || !canSearchTerms || tables.length === 0 || busy) return;
+    const before = inResults ? termsSteps : [];
+    const only = before[0]?.only ?? (termsScope === 'table' ? selectedTable : '');
+    void search([...before, { text: termsText, terms: termsInfo.terms, contains: match === 'contains', ignore, only }], before.length > 0 ? 'add' : 'new');
+  }
+  // one path for a new search, one more step ('add': the text of the box becomes it) and the steps left by Back, × or an
+  // edit ('again'). A new search drops the marks, the others keep the ones of the rows still found (as Python). Cancelled
+  // or failed, the result before it comes back with its marks, but not 'again': that one is of the steps before
+  async function search(steps: TermStep[], how: 'new' | 'add' | 'again') {
+    const shown = how === 'again' ? { res: null, table: '' } : { res: termsRes, table: termsTable };
+    const marks = how === 'new' ? {} : termsMarks;
     const b = window.go?.main?.App;
-    if (!b?.SearchTerms || !canSearchTerms || tables.length === 0 || busy) return;
-    const contains = match === 'contains';
+    const { text, contains, ignore: skip, only } = steps[steps.length - 1];
+    const before = steps.slice(0, -1).map((s) => ({ terms: s.terms, contains: s.contains }));
     const req = ++termsReq.current;
     setTermsRes(null);
+    setTermsMarks(marks);
     setError('');
     jobCancelled.current = false;
     setJob({ kind: 'terms', text: t('job.searching') });
     setProgress(null);
     try {
-      const only = termsScope === 'table' ? selectedTable : '';
-      const res = await b.SearchTerms(termLines(termsText), contains, only, ignore.blank, ignore.dash);
-      if (req !== termsReq.current) return;
+      const args = [termLines(text), contains, only, skip.blank, skip.dash] as const;
+      const res = await (before.length ? b?.SearchSteps?.(before, ...args) : b?.SearchTerms?.(...args));
+      const left = res && (await marksLeft(marks, { res, contains }));
+      if (req !== termsReq.current || !res) return;
+      setTermsSteps(steps);
+      if (how === 'add') setTermsText('');
+      setTermsMarks(left!);
       setTermsRes({ res, contains, only });
       setTermsTable(res.tables?.[0]?.table ?? '');
     } catch (err) {
       if (req !== termsReq.current) return;
+      setTermsRes(shown.res);
+      setTermsTable(shown.table);
+      setTermsMarks(termsMarks);
       if (jobCancelled.current) warn(t('terms.cancelled')); // "Search cancelled", a warning (decision 9)
       else failAs('status.error', err);
     } finally {
       setJob(null);
     }
   }
-  // the rows found in the table of the grid on screen (another one chosen keeps it until its rows arrive)
-  const termsHits = termsRes?.res.tables?.find((h) => h.table === (app.termGrid?.table ?? termsTable))?.rows ?? 0;
-  // "Copy the rows found in this table": every row found, not only the ones on screen, with the header (the columns of
-  // the table, standard 19d), so a paste in Excel gives exactly those rows
+  // the marks of the rows a result still has: the engine finds the marked rows of each table again
+  async function marksLeft(marks: Marks, found: Found) {
+    const left: Marks = {};
+    for (const { table } of found.res.tables) {
+      const rows = markedRows(marks, table);
+      if (!rows.length) continue;
+      const kept = await rowsFound(found, table, 0, rows);
+      if (jobCancelled.current) throw new Error(t('terms.cancelled'));
+      left[table] = new Map((kept?.rows ?? []).map((row) => [rowKey(row, kept!.columns), row]));
+    }
+    return left;
+  }
+  // New search | In results: the list of the only step leaves the box for its line over it, and comes back
+  function chooseTarget(results: boolean) {
+    if (termsSteps.length === 1) {
+      const { text } = termsSteps[0];
+      if (results && termsText === text) setTermsText('');
+      else if (!results && !termsText) setTermsText(text);
+    }
+    setInResults(results);
+    termsRef.current?.focus();
+  }
+  // the steps left are searched again; they change at once, not when Go answers: cancelled, the step being edited would
+  // be there twice (as Python); the result goes too, because it is the one of the steps before. None left: the result
+  // goes, the box stays
+  function keepSteps(steps: TermStep[], results = true) {
+    if (!steps.length) return clearSteps();
+    setTermsSteps(steps);
+    setInResults(results);
+    void search(steps, 'again');
+  }
+  const toBox = (step: TermStep) => {
+    setTermsText(step.text);
+    setMatch(step.contains ? 'contains' : 'whole');
+  };
+  // Back: the last step goes to the box; with one step left, that one, as a new search
+  function backTerms() {
+    const [left, last] = [termsSteps.slice(0, -1), termsSteps[termsSteps.length - 1]];
+    toBox(left.length === 1 ? left[0] : last);
+    if (left.length) keepSteps(left, left.length > 1);
+    else setInResults(false); // its result is the one on the screen
+  }
+  const removeStep = (i: number) => keepSteps(termsSteps.filter((_, n) => n !== i));
+  const editStep = (i: number) => {
+    toBox(termsSteps[i]);
+    termsRef.current?.focus();
+    removeStep(i);
+  };
+  // the rows found and the marked ones in the table of the grid on screen (another one chosen keeps it until its rows
+  // arrive)
+  const gridTable = app.termGrid?.table ?? termsTable;
+  const termsHits = termsRes?.res.tables?.find((h) => h.table === gridTable)?.rows ?? 0;
+  const termsMarked = termsMarks[gridTable]?.size ?? 0;
+  const unmarkTerms = () => setTermsMarks((old) => ({ ...old, [gridTable]: new Map() }));
+  // "Copy the rows found in this table": every row found, not only the ones on screen, or only the marked ones (it asks),
+  // with the header (the columns of the table, standard 19d), so a paste in Excel gives exactly those rows
   async function copyHits() {
+    const marks = markedRows(termsMarks, termsTable);
+    const only = await askMarked('status.copy', 'terms.askCopy', marks.length);
+    if (only === null) return;
     try {
-      const found = termsRes && (await window.go?.main?.App?.TermRows?.(termsTable, termsRes.res.terms, termsRes.contains, 0));
+      const found = termsRes && (await rowsFound(termsRes, termsTable, 0, only ? marks : []));
       if (!found) return;
       const cols = found.columns ?? [];
       const list = found.rows ?? [];
@@ -77,16 +163,23 @@ export function useTerms(app: WithExporting) {
     requestAnimationFrame(() => box.setSelectionRange(at + 1, at + 1));
   };
 
-  // Clear (standard 21): the terms and the result go; a search still running is left without an answer
-  const clearTerms = () => {
+  // Clear (standard 21): the terms, the steps, the result and its marks go; a search still running is left without an answer.
+  // Another file, F5 and Close keep the terms (clearDatabase)
+  function clearSteps() {
     termsReq.current++;
-    setTermsText('');
     setTermsRes(null);
     setTermsTable('');
+    setTermsSteps([]);
+    setTermsMarks({});
+    setInResults(false);
+  }
+  const clearTerms = () => {
+    setTermsText('');
+    clearSteps();
   };
   return {
     ...{ termsInfo, inputLines, canSearchTerms, runTerms, termsHits, copyHits, termsFound, notFound, termsKeys },
-    ...{ clearTerms },
+    ...{ clearTerms, clearSteps, chooseTarget, backTerms, removeStep, editStep, termsMarked, unmarkTerms },
   };
 }
 
@@ -99,12 +192,21 @@ export function useTerms(app: WithExporting) {
 // one tries it again, as the Data tab and Zig (review 16/12; moved out of App.tsx)
 export function useTermGrid(app: AppCtx) {
   const { fail, fitTick, limit, setTermGrid, setTermsTable, setTermsWaiting, termGridReq, termsRes, termsTable, view } = app;
+  const { termsMarks, termsOnlyMarked, setTermsOnlyMarked } = app;
+  // "Only marked": the query brings only them, so one past the Rows limit shows too; one unmarked stays until the next
+  // load, and with none left in the table the box goes off
+  const marks = markedRows(termsMarks, termsTable);
+  const noMark = marks.length === 0;
+  const only = termsOnlyMarked && !noMark;
+  useEffect(() => {
+    if (noMark) setTermsOnlyMarked(false);
+  }, [noMark]);
   const termKey = useRef<{ res: unknown; table: string; key: object }>({ res: null, table: '', key: {} });
   const shown = useRef<{ res: unknown; table: string; key: object }>({ res: null, table: '', key: {} });
   const putBack = useRef(false);
   // Rows asked for with this search and table: Fit to window reloads only when the grid fits other rows (1.5.4); off
   // screen the area has no height, and the rows asked for before stay
-  const asked = useRef({ res: null as unknown, table: '', limit: -1, rows: 0 });
+  const asked = useRef({ res: null as unknown, table: '', limit: -1, rows: 0, only: false });
   // the 1 s wait of the load on screen: a check of Fit to window that keeps the same rows leaves that load and its wait
   // running (the cleanup of the effect cleared it, PR 35 B); a new load replaces it
   const wait = useRef(0);
@@ -113,8 +215,8 @@ export function useTermGrid(app: AppCtx) {
     const area = rowsArea('terms');
     const rows = limit === FIT_ROWS && !area?.clientHeight && asked.current.rows ? asked.current.rows : pageRows(limit, area);
     const a = asked.current;
-    if (a.res === termsRes && a.table === termsTable && a.limit === limit && a.rows === rows) return; // the same grid fits
-    asked.current = { res: termsRes, table: termsTable, limit, rows };
+    if (a.res === termsRes && a.table === termsTable && a.limit === limit && a.rows === rows && a.only === only) return; // the same grid fits
+    asked.current = { res: termsRes, table: termsTable, limit, rows, only };
     const req = ++termGridReq.current;
     clearTimeout(wait.current);
     if (putBack.current) return void (putBack.current = false);
@@ -123,7 +225,7 @@ export function useTermGrid(app: AppCtx) {
     if (termKey.current.res !== termsRes || termKey.current.table !== termsTable) termKey.current = { res: termsRes, table: termsTable, key: {} };
     const { key } = termKey.current;
     wait.current = window.setTimeout(() => req === termGridReq.current && setTermsWaiting(termsTable), 1000);
-    Promise.resolve(window.go?.main?.App?.TermRows?.(termsTable, termsRes.res.terms, termsRes.contains, rows))
+    Promise.resolve(rowsFound(termsRes, termsTable, rows, only ? marks : []))
       .then((r) => {
         if (req !== termGridReq.current || !r) return;
         shown.current = { res: termsRes, table: termsTable, key };
@@ -144,7 +246,7 @@ export function useTermGrid(app: AppCtx) {
         setTermsTable(back.table);
       })
       .finally(() => req === termGridReq.current && (clearTimeout(wait.current), setTermsWaiting('')));
-  }, [termsRes, termsTable, limit, view === 'terms' && limit === FIT_ROWS ? fitTick : 0]);
+  }, [termsRes, termsTable, limit, only, view === 'terms' && limit === FIT_ROWS ? fitTick : 0]);
 }
 
 export function TermsTab({ app }: { app: AppCtx }) {
@@ -152,6 +254,21 @@ export function TermsTab({ app }: { app: AppCtx }) {
   const { termsTable, termsText, tn, view, viewName, copyText, exportTerms, formats, canSearchTerms } = app;
   const { clearTerms, copyHits, inputLines, notFound, runTerms, termsFound, termsHits, termsKeys, gridKeys } = app;
   const { toggleMenu, match, setMatch, setHowOpen, termsScope, busy, termsShare, setTermsShare } = app;
+  const { termsSteps, inResults, chooseTarget, backTerms, removeStep, editStep, termsMarked, termsOnlyMarked, setTermsOnlyMarked, unmarkTerms } = app;
+  // "table: showing n of N rows, m marked"; with Only marked, N is never less than the rows on screen (one just unmarked)
+  const showing = (table: string, rows: number) => {
+    const total = termsOnlyMarked && termsMarked ? Math.max(termsMarked, rows) : termsHits;
+    return tn('info.showing', total, table, num(rows), num(total)) + (termsMarked ? tn('mark.count', termsMarked, termsMarked) : '');
+  };
+  // the steps before the one in the box, one line each on top of it: "1. a, b (+3 terms) · Exact", all the terms in the
+  // tip (30 at most); a new search over one step has its text in the box, so no line
+  const steps = inResults || termsSteps.length > 1 ? termsSteps : [];
+  const modeOf = (contains: boolean) => t(contains ? 'terms.contains' : 'terms.whole');
+  const named = (terms: string[], most: number, sep: string, last: string) =>
+    terms.slice(0, most).join(sep) + (terms.length > most ? last + tn('terms.more', terms.length - most, terms.length - most) : '');
+  // the summary: the terms of every step, each once, and the modes in order
+  const searched = termsRes ? [...(termsRes.res.before ?? []), { terms: termsRes.res.terms, contains: termsRes.contains }] : [];
+  const termCount = new Set(searched.flatMap((s) => s.terms.map(termKey))).size;
   const modes = match === 'whole' ? MATCHES : [...MATCHES].reverse(); // the rules of the empty box, the chosen mode first
   // "N input lines · Exact · Current table" (terms.mode) in whole items, the "·" kept at the end of each: a narrow window
   // breaks the line only between them, never with the "·" at the start of the line under (row 15 of the differences,
@@ -175,12 +292,14 @@ export function TermsTab({ app }: { app: AppCtx }) {
       node.classList.remove('short');
       const frame = node.querySelector('.terms-rule'), box = getComputedStyle(node);
       const bottom = node.getBoundingClientRect().bottom - Number.parseFloat(box.paddingBottom) - Number.parseFloat(box.borderBottomWidth);
-      node.classList.toggle('short', !!frame && frame.getBoundingClientRect().bottom > bottom + 0.5);
+      const cut = () => !!frame && frame.getBoundingClientRect().bottom > bottom + 0.5;
+      node.classList.toggle('short', cut());
+      node.style.visibility = steps.length && cut() ? 'hidden' : ''; // under the steps: whole or not at all
     };
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [emptyBox, match, view, logOpen, logHeight, termsShare, navWidth, t]);
+  }, [emptyBox, match, view, logOpen, logHeight, termsShare, navWidth, steps.length, t]);
   // a divider between two of the 3 boxes (owner 13/12): the drag moves height from one to the other, 80 px each at
   // least; the weight of a box is its height, so the window then grows and shrinks the 3 together
   const drag = (e: React.PointerEvent<HTMLHRElement>, a: number) => {
@@ -188,7 +307,7 @@ export function TermsTab({ app }: { app: AppCtx }) {
     let y = e.clientY;
     line.setPointerCapture(e.pointerId);
     line.onpointermove = (m) => {
-      const h = [termsRef.current, hitsRef.current, missingRef.current].map((el) => el?.getBoundingClientRect().height ?? 0);
+      const h = [termsRef.current?.parentElement, hitsRef.current, missingRef.current].map((el) => el?.getBoundingClientRect().height ?? 0);
       const dy = Math.max(80 - h[a], Math.min(m.clientY - y, h[a + 1] - 80));
       [h[a], h[a + 1], y] = [h[a] + dy, h[a + 1] - dy, y + dy];
       setTermsShare(h.map((v) => v - BOX_BASE)); // the weight is the height above the base
@@ -229,6 +348,23 @@ export function TermsTab({ app }: { app: AppCtx }) {
               chosen one at the left, as a placeholder: in the hint tone, gone with text, no click (the box takes it); ~14h58:
               the spacing of the theme, and only the chosen one when both do not fit whole (TermsTab.css) */}
           <div className="terms-box" style={{ flexGrow: termsShare[0] }}>
+            {/* 1.5.11 (as Python): a click on the line edits the step, on its × takes it out */}
+            {steps.length > 0 && (
+              <ul className="terms-steps">
+                {steps.map((s, i) => (
+                  <li key={i}>
+                    <button className="terms-step" disabled={busy} title={`${t('terms.stepTip', i + 1, modeOf(s.contains))}\n${named(s.terms, STEP_TIP, '\n', '\n')}`} onClick={() => editStep(i)}>
+                      {`${i + 1}. ${named(s.terms, STEP_NAMED, ', ', ' ')}${MODE_SEP}${modeOf(s.contains)}`}
+                    </button>
+                    <button className="terms-step-x" disabled={busy} aria-label={t('terms.stepRemove', i + 1)} title={t('terms.stepRemove', i + 1)} onClick={() => removeStep(i)}>
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="m4.5 4.5 7 7m0-7-7 7" />
+                      </svg>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             <textarea
               id="terms-text"
               ref={termsRef}
@@ -269,8 +405,19 @@ export function TermsTab({ app }: { app: AppCtx }) {
                 </Fragment>
               ))}
             </span>
-            <button disabled={!termsText && !termsRes} onClick={clearTerms}>
+            {/* 1.5.11 (as Python): where the next search looks; In results waits for a first search */}
+            <div className="tabs" role="radiogroup" aria-label={t('terms.targetName')}>
+              {[false, true].map((results) => (
+                <button key={String(results)} role="radio" aria-checked={inResults === results} disabled={results && !termsSteps.length} onClick={() => chooseTarget(results)}>
+                  {t(results ? 'terms.inResults' : 'terms.newSearch')}
+                </button>
+              ))}
+            </div>
+            <button disabled={!termsText && !termsRes && !termsSteps.length} onClick={clearTerms}>
               <Sized text={t('terms.clear')} all={SAME_BUTTONS} />
+            </button>
+            <button disabled={busy || termsSteps.length < (inResults ? 1 : 2)} onClick={backTerms}>
+              <Sized text={t('btn.back')} all={SAME_BUTTONS} />
             </button>
             <button className="primary" disabled={!canSearchTerms} onClick={runTerms}>
               <Sized text={t('terms.search')} all={SAME_BUTTONS} />
@@ -284,10 +431,10 @@ export function TermsTab({ app }: { app: AppCtx }) {
                 <p className="terms-summary">
                   {termsRes ? t(
                     'terms.summary',
-                    tn('terms.found', termsRes.res.terms.length, num(termsRes.res.terms.length - termsRes.res.notFound.length), num(termsRes.res.terms.length)),
+                    tn('terms.found', termCount, num(termCount - termsRes.res.notFound.length), num(termCount)),
                     tn('terms.rows', sumRows(termsRes.res.tables), num(sumRows(termsRes.res.tables))),
                     tn('terms.tables', termsRes.res.tables.length, num(termsRes.res.tables.length)),
-                  ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '') + ` (${t(termsRes.contains ? 'terms.contains' : 'terms.whole')})` : t('terms.foundTitle', num(0))}
+                  ) + (termsRes.only ? ` ${t('terms.onlyIn', termsRes.only)}` : '') + ` (${searched.map((s) => modeOf(s.contains)).join(' → ')})` :t('terms.foundTitle', num(0))}
                 </p>
             {/* the found box is always drawn: one of the 3 boxes of equal weight (owner 13/12); owner 17/12: "Found (0)"
                 before a search, as "Not found (0)", then the summary on the same line; the list and the grid in one frame */}
@@ -316,7 +463,13 @@ export function TermsTab({ app }: { app: AppCtx }) {
               )}
             </div>
                 <footer className="info">
-                  {(termsRes && (app.termsWaiting ? t('status.loadingTable', app.termsWaiting) : termGrid && tn('info.showing', termsHits, termGrid.table, num(termGrid.rows.length), num(termsHits)))) || '\u00a0'}
+                  {(termsRes && (app.termsWaiting ? t('status.loadingTable', app.termsWaiting) : termGrid && showing(termGrid.table, termGrid.rows.length))) || '\u00a0'}
+                  {termsRes && termGrid && termsMarked > 0 && (
+                    <span className="marks">
+                      <OnlyMarked on={termsOnlyMarked} set={setTermsOnlyMarked} t={t} />
+                      <button onClick={unmarkTerms}>{t('terms.unmark')}</button>
+                    </span>
+                  )}
                 </footer>
           </section>
           <div className="terms-actions">

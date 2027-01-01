@@ -3,7 +3,7 @@
 
 [project]
 name = "mdb2sql"
-version = "1.5.10"
+version = "1.5.11"
 description = "Desktop viewer and exporter for Access, SQLite and DuckDB databases"
 license = "GPL-2.0-or-later"
 license-files = ["LICENSE"]
@@ -21,6 +21,8 @@ dependencies = [
     "pyodbc==5.5.0",
     # .xlsx em modo streaming (constant_memory), uma aba por tabela
     "xlsxwriter==3.3.1",
+    # o DuckDB so entrega TIMESTAMPTZ com ele: sem o pytz, a tabela com essa coluna nao abria
+    "pytz==2026.6",
 ]
 
 [project.optional-dependencies]

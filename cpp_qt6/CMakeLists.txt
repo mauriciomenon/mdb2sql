@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
   Mdb2sqlCppQt6
-  VERSION 0.3.4
+  VERSION 1.5.11
   LANGUAGES CXX)
 if(WIN32)
   enable_language(RC)
@@ -59,12 +59,29 @@ add_library(
   src/dominio/Tipos.h
   src/dominio/TokenCancelamento.h
   src/dominio/Interfaces.h
+  src/dominio/Arquivos.h
+  src/dominio/Arquivos.cpp
+  src/dominio/DecimalExato.h
+  src/dominio/DecimalExato.cpp
   src/dominio/Formatacao.h
   src/dominio/Formatacao.cpp
+  src/dominio/Idioma.h
+  src/dominio/Idioma.cpp
+  src/dominio/ModelosSql.h
+  src/dominio/ModelosSql.cpp
   src/dominio/ValidadorSql.h
   src/dominio/ValidadorSql.cpp)
 target_include_directories(mdb2sql_dominio PUBLIC src)
 target_link_libraries(mdb2sql_dominio PUBLIC Qt6::Core)
+qt_add_resources(
+  mdb2sql_dominio
+  "mdb2sql_idiomas"
+  PREFIX "/idiomas"
+  BASE "resources/idiomas"
+  FILES
+    resources/idiomas/pt-BR.json
+    resources/idiomas/en.json
+    resources/idiomas/es.json)
 
 # Infra: SQLite + DuckDB C API, Access ODBC + mdbtools fallback, term search, CSV/XLSX/DuckDB exporters, worker thread.
 add_library(
@@ -85,6 +102,10 @@ add_library(
   src/infra/EscritorXlsx.cpp
   src/infra/GravadorSqlite.h
   src/infra/GravadorSqlite.cpp
+  src/infra/LinhasMarcadas.h
+  src/infra/LinhasMarcadas.cpp
+  src/infra/PastaTemporaria.h
+  src/infra/PastaTemporaria.cpp
   src/infra/PesquisaTermos.h
   src/infra/PesquisaTermos.cpp
   src/infra/Exportador.h
@@ -103,29 +124,73 @@ add_library(
   src/modelos/ModeloPaginaTabela.h
   src/modelos/ModeloPaginaTabela.cpp
   src/modelos/ModeloListaTabelas.h
-  src/modelos/ModeloListaTabelas.cpp)
+  src/modelos/ModeloListaTabelas.cpp
+  src/modelos/OrdemResultado.h
+  src/modelos/OrdemResultado.cpp)
 target_include_directories(mdb2sql_modelos PUBLIC src)
 target_link_libraries(mdb2sql_modelos PUBLIC mdb2sql_dominio Qt6::Core)
 
-qt_add_executable(
-  mdb2sql_cpp_qt6 WIN32
-  src/main.cpp
-  src/ui/BotaoAngulo.h
-  src/ui/Caixas.h
-  src/ui/Caixas.cpp
-  src/ui/DicaTermos.h
-  src/ui/DicaTermos.cpp
-  src/ui/LayoutFluxo.h
-  src/ui/DicaTexto.h
-  src/ui/ListaTabelas.h
-  src/ui/RotuloElidido.h
-  src/ui/Tema.h
-  src/ui/PainelLog.h
-  src/ui/PainelLog.cpp
-  src/ui/PainelPesquisaAvancada.h
-  src/ui/PainelPesquisaAvancada.cpp
-  src/ui/JanelaPrincipal.h
-  src/ui/JanelaPrincipal.cpp)
+# The Advanced Search panel and the dialogs, then the whole window: also compiled in their tests.
+set(MDB2SQL_UI_PESQUISA
+    src/ui/CaixaBase.h
+    src/ui/CaixaPreferencias.cpp
+    src/ui/Caixas.h
+    src/ui/Caixas.cpp
+    src/ui/Colunas.h
+    src/ui/Colunas.cpp
+    src/ui/Preferencias.h
+    src/ui/Preferencias.cpp
+    src/ui/DicaTermos.h
+    src/ui/DicaTermos.cpp
+    src/ui/EtapasTermos.h
+    src/ui/EtapasTermos.cpp
+    src/ui/LayoutFluxo.h
+    src/ui/Tema.h
+    src/ui/Textos.h
+    src/ui/PainelPesquisaAvancada.h
+    src/ui/PainelPesquisaAvancada.cpp)
+set(MDB2SQL_UI_JANELA
+    ${MDB2SQL_UI_PESQUISA}
+    src/ui/BotaoAngulo.h
+    src/ui/CaixaAndamento.h
+    src/ui/DicaTexto.h
+    src/ui/Grades.h
+    src/ui/ListaTabelas.h
+    src/ui/RotuloElidido.h
+    src/ui/PainelLog.h
+    src/ui/PainelLog.cpp
+    src/ui/JanelaPrincipal.h
+    src/ui/JanelaPrincipal.cpp
+    src/ui/JanelaBusca.cpp
+    src/ui/JanelaDados.cpp
+    src/ui/JanelaExportacao.cpp
+    src/ui/JanelaExportar.cpp
+    src/ui/JanelaGrades.cpp
+    src/ui/JanelaMarcas.cpp
+    src/ui/JanelaMenus.cpp
+    src/ui/JanelaPreferencias.cpp
+    src/ui/JanelaSql.cpp
+    src/ui/JanelaTabelas.cpp)
+qt_add_executable(mdb2sql_cpp_qt6 WIN32 src/main.cpp ${MDB2SQL_UI_JANELA})
+
+# The texts of Qt itself (menu of the text boxes, its dialogs) in Portuguese and Spanish, inside the program.
+set(_mdb2sql_qt_textos "")
+foreach(_lingua pt_BR es)
+  set(_arquivo "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}/qtbase_${_lingua}.qm")
+  if(EXISTS "${_arquivo}")
+    list(APPEND _mdb2sql_qt_textos "${_arquivo}")
+  else()
+    message(STATUS "Qt texts not found, they stay in English: ${_arquivo}")
+  endif()
+endforeach()
+if(_mdb2sql_qt_textos)
+  qt_add_resources(
+    mdb2sql_cpp_qt6
+    "mdb2sql_qt_textos"
+    PREFIX "/qt"
+    BASE "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}"
+    FILES ${_mdb2sql_qt_textos})
+endif()
 if(WIN32)
   set(MDB2SQL_ICO_PATH "${CMAKE_CURRENT_SOURCE_DIR}/resources/mdb2sql.ico")
   configure_file(resources/mdb2sql.rc.in "${CMAKE_CURRENT_BINARY_DIR}/mdb2sql.rc" @ONLY)
@@ -187,6 +252,12 @@ endif()
 if(MDB2SQL_BUILD_TESTS)
   enable_testing()
 
+  add_executable(mdb2sql_idioma_tests tests/IdiomaTests.cpp)
+  target_link_libraries(mdb2sql_idioma_tests PRIVATE mdb2sql_dominio Qt6::Test)
+  target_compile_definitions(mdb2sql_idioma_tests PRIVATE MDB2SQL_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME mdb2sql_idioma_tests COMMAND mdb2sql_idioma_tests)
+  set_tests_properties(mdb2sql_idioma_tests PROPERTIES LABELS "dominio" TIMEOUT 60)
+
   add_executable(mdb2sql_catalogo_tests tests/CatalogoTests.cpp)
   target_link_libraries(mdb2sql_catalogo_tests PRIVATE mdb2sql_infra Qt6::Test)
   add_test(NAME mdb2sql_catalogo_tests COMMAND mdb2sql_catalogo_tests)
@@ -217,17 +288,7 @@ if(MDB2SQL_BUILD_TESTS)
   add_test(NAME mdb2sql_termos_tests COMMAND mdb2sql_termos_tests)
   set_tests_properties(mdb2sql_termos_tests PROPERTIES LABELS "infra" TIMEOUT 60)
 
-  add_executable(
-    mdb2sql_ui_termos_tests
-    tests/PainelPesquisaAvancadaTests.cpp
-    src/ui/Caixas.h
-    src/ui/Caixas.cpp
-    src/ui/DicaTermos.h
-    src/ui/DicaTermos.cpp
-    src/ui/LayoutFluxo.h
-    src/ui/Tema.h
-    src/ui/PainelPesquisaAvancada.h
-    src/ui/PainelPesquisaAvancada.cpp)
+  add_executable(mdb2sql_ui_termos_tests tests/PainelPesquisaAvancadaTests.cpp ${MDB2SQL_UI_PESQUISA})
   qt_add_resources(
     mdb2sql_ui_termos_tests
     "mdb2sql_icones_teste"
@@ -264,21 +325,7 @@ if(MDB2SQL_BUILD_TESTS)
   add_test(NAME mdb2sql_fatia3_tests COMMAND mdb2sql_fatia3_tests)
   set_tests_properties(mdb2sql_fatia3_tests PROPERTIES LABELS "infra" TIMEOUT 60)
 
-  add_executable(
-    mdb2sql_janela_tests
-    tests/JanelaPrincipalTests.cpp
-    src/ui/Caixas.h
-    src/ui/Caixas.cpp
-    src/ui/DicaTermos.h
-    src/ui/DicaTermos.cpp
-    src/ui/LayoutFluxo.h
-    src/ui/Tema.h
-    src/ui/PainelLog.h
-    src/ui/PainelLog.cpp
-    src/ui/PainelPesquisaAvancada.h
-    src/ui/PainelPesquisaAvancada.cpp
-    src/ui/JanelaPrincipal.h
-    src/ui/JanelaPrincipal.cpp)
+  add_executable(mdb2sql_janela_tests tests/JanelaPrincipalTests.cpp ${MDB2SQL_UI_JANELA})
   qt_add_resources(
     mdb2sql_janela_tests
     "mdb2sql_icones_janela_teste"

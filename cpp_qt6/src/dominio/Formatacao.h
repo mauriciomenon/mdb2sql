@@ -3,6 +3,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 #include <QVariant>
 
 namespace mdb2sql {
@@ -27,16 +28,16 @@ namespace mdb2sql {
         return formatarEscalar(valor);
     }
 
-    // Formats an integer with Brazilian Portuguese thousand separators (e.g. 1.234.567).
     // Unicode accent folding + lowercasing ("Tensão" -> "tensao"): the comparison of every search.
     [[nodiscard]] QString normalizarTexto(const QString& texto);
 
+    // 1.234.567 in Portuguese and Spanish, 1,234,567 in English.
     [[nodiscard]] QString formatarNumeroMilhar(qint64 valor);
-
-    // "1 linha", "2.500 linhas".
-    [[nodiscard]] QString pluralizar(qint64 n, const QString& singular, const QString& plural);
 
     // Quotes a SQL identifier with double quotes, doubling any internal double quote.
     [[nodiscard]] QString citarIdentificadorSql(const QString& identificador);
+
+    // SELECT a.*, b.* repeats names, and neither a table nor the Columns box can: id, id_2, id_3 (as in the other versions).
+    [[nodiscard]] QStringList nomesUnicosColunas(const QStringList& nomes);
 
 } // namespace mdb2sql

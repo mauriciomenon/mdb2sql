@@ -5,6 +5,7 @@ export namespace backend {
 	    type: string;
 	    null: string;
 	    decl: string;
+	    key: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ColumnSchema(source);
@@ -16,6 +17,7 @@ export namespace backend {
 	        this.type = source["type"];
 	        this.null = source["null"];
 	        this.decl = source["decl"];
+	        this.key = source["key"];
 	    }
 	}
 	export class Filter {
@@ -37,6 +39,7 @@ export namespace backend {
 	    rows: any[];
 	    more: boolean;
 	    decimal: string[];
+	    ms: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new QueryResult(source);
@@ -48,6 +51,7 @@ export namespace backend {
 	        this.rows = source["rows"];
 	        this.more = source["more"];
 	        this.decimal = source["decimal"];
+	        this.ms = source["ms"];
 	    }
 	}
 	export class TableHits {
@@ -80,12 +84,28 @@ export namespace backend {
 	        this.rows = source["rows"];
 	    }
 	}
+	export class TermStep {
+	    terms: string[];
+	    contains: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TermStep(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.terms = source["terms"];
+	        this.contains = source["contains"];
+	    }
+	}
 	export class TermsResult {
 	    terms: string[];
 	    repeated: number;
 	    hits: TermHit[];
 	    tables: TableHits[];
 	    notFound: string[];
+	    before?: TermStep[];
+	    marks?: Record<string, Array<any>>;
 	
 	    static createFrom(source: any = {}) {
 	        return new TermsResult(source);
@@ -98,6 +118,8 @@ export namespace backend {
 	        this.hits = this.convertValues(source["hits"], TermHit);
 	        this.tables = this.convertValues(source["tables"], TableHits);
 	        this.notFound = source["notFound"];
+	        this.before = this.convertValues(source["before"], TermStep);
+	        this.marks = source["marks"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -117,6 +139,24 @@ export namespace backend {
 		    }
 		    return a;
 		}
+	}
+	export class Written {
+	    path: string;
+	    count: number;
+	    rows: boolean;
+	    cut: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Written(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.count = source["count"];
+	        this.rows = source["rows"];
+	        this.cut = source["cut"];
+	    }
 	}
 
 }

@@ -2,11 +2,12 @@
 // the buttons, buttons of one size at the bottom right corner.
 #pragma once
 
-#include "dominio/Tipos.h"
+#include "ui/Preferencias.h"
 
 #include <QString>
 #include <QStringList>
 
+class QComboBox;
 class QDialog;
 class QWidget;
 
@@ -25,13 +26,15 @@ namespace mdb2sql {
     // Returns the index of the chosen button.
     [[nodiscard]] int perguntar(QWidget* pai, const Pergunta& pergunta);
 
-    struct PreferenciasPesquisa {
-        OpcoesTermos opcoes;
-        bool soTabelaAtual = false;
-    };
-
     // Advanced Search > Preferences...: valid for the next searches. False when canceled.
     [[nodiscard]] bool editarPreferenciasPesquisa(QWidget* pai, PreferenciasPesquisa& preferencias);
+
+    // Settings > Preferences...: what the menu has and the defaults of the Advanced Search. False when canceled.
+    [[nodiscard]] bool editarPreferencias(QWidget* pai, PreferenciasGerais& geral, PreferenciasPesquisa& pesquisa,
+                                          bool abrirNaPesquisa);
+
+    // Rows: 50, 100, 500, 1000 and Fit to window, in the Data tab and in the preferences.
+    void preencherOpcoesDeLinhas(QComboBox* lista);
 
     // The ? of the Advanced Search: how the terms are compared, with examples.
     void mostrarAjudaPesquisa(QWidget* pai);

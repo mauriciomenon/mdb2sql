@@ -1,11 +1,17 @@
 #include "infra/PesquisaTermos.h"
 
+#include "dominio/Idioma.h"
+#include "infra/LinhasMarcadas.h"
+
 #include <QHash>
 #include <QLocale>
 #include <QSet>
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <map>
+#include <utility>
 
 namespace mdb2sql {
 
@@ -216,9 +222,27 @@ namespace mdb2sql {
             return comp;
         }
 
-        bool avaliarLinhaNaEtapa(const QVariantList& valores, const QList<bool>& colNumerica,
+        // The cell without the spaces at its ends, only them: a line break or a tab there is part of the text, as in the
+        // trim() of the other versions.
+        QString semEspacosNasPontas(const QString& celula) {
+            QStringView texto(celula);
+            while (texto.startsWith(QLatin1Char(' '))) {
+                texto = texto.sliced(1);
+            }
+            while (texto.endsWith(QLatin1Char(' '))) {
+                texto.chop(1);
+            }
+            return texto.toString();
+        }
+
+        // The first term of the step, in the pasted order, that finds the row; -1: none.
+        int primeiroTermoNaLinha(const QVariantList& valores, const QList<bool>& colNumerica,
                                  EtapaCompilada& etapa) {
-            bool linhaCasou = false;
+            int primeiro = -1;
+            const auto achou = [&etapa, &primeiro](int termo) {
+                etapa.encontrado[termo] = true;
+                primeiro = primeiro < 0 ? termo : std::min(primeiro, termo);
+            };
             const int nCols = static_cast<int>(valores.size());
             const int nTermos = static_cast<int>(etapa.lista.termosOriginais.size());
             for (int c = 0; c < nCols; ++c) {
@@ -228,11 +252,10 @@ namespace mdb2sql {
                 }
                 const QString textoCelula = v.toString();
                 if (!etapa.opcoes.contem) {
-                    const QString normTrim = normalizarTexto(textoCelula.trimmed());
+                    const QString normTrim = normalizarTexto(semEspacosNasPontas(textoCelula));
                     const auto it = etapa.indiceExato.constFind(normTrim);
                     if (it != etapa.indiceExato.cend()) {
-                        etapa.encontrado[it.value()] = true;
-                        linhaCasou = true;
+                        achou(it.value());
                     }
                     if (colNumerica.at(c) && !etapa.termosNumericos.isEmpty()) {
                         bool okNum = false;
@@ -240,8 +263,7 @@ namespace mdb2sql {
                         if (okNum && std::isfinite(valNum)) {
                             for (const auto& par : etapa.termosNumericos) {
                                 if (par.second.contains(valNum)) {
-                                    etapa.encontrado[par.first] = true;
-                                    linhaCasou = true;
+                                    achou(par.first);
                                 }
                             }
                         }
@@ -252,28 +274,70 @@ namespace mdb2sql {
                         const QString& chave = etapa.lista.chavesNormalizadas.at(t);
                         if (chave.isEmpty()) {
                             if (etapa.lista.termosOriginais.at(t).isEmpty() &&
-                                normFull.trimmed().isEmpty()) {
-                                etapa.encontrado[t] = true;
-                                linhaCasou = true;
+                                semEspacosNasPontas(normFull).isEmpty()) {
+                                achou(t);
                             }
                             continue;
                         }
                         if (normFull.contains(chave)) {
-                            etapa.encontrado[t] = true;
-                            linhaCasou = true;
+                            achou(t);
                         }
                     }
                 }
             }
-            return linhaCasou;
+            return primeiro;
         }
 
-        bool linhaPassaEmTodas(const QVariantList& valores, const QList<bool>& colNumerica,
-                               QList<EtapaCompilada>& etapas) {
-            return std::all_of(etapas.begin(), etapas.end(), [&](EtapaCompilada& etapa) {
-                return avaliarLinhaNaEtapa(valores, colNumerica, etapa);
-            });
+        // The first term of the last step that finds a row all the steps find; -1: one of them does not.
+        int termoDaLinha(const QVariantList& valores, const QList<bool>& colNumerica,
+                         QList<EtapaCompilada>& etapas) {
+            int termo = -1;
+            for (EtapaCompilada& etapa : etapas) {
+                termo = primeiroTermoNaLinha(valores, colNumerica, etapa);
+                if (termo < 0) {
+                    break;
+                }
+            }
+            return termo;
         }
+
+        // The first rows of the result, in the order of the other versions: by the first term that finds the row, then as in
+        // the table. A row of an earlier term takes the place of the last one, so the limit never hides it.
+        class PrimeirasLinhas {
+        public:
+            explicit PrimeirasLinhas(int limite) : limite_(limite) {}
+
+            void guardar(int termo, qint64 chave, QVariantList&& valores) {
+                if (quantas_ == limite_) {
+                    const auto ultimo = std::prev(porTermo_.end());
+                    if (ultimo->first <= termo) {
+                        return;
+                    }
+                    ultimo->second.removeLast();
+                    if (ultimo->second.isEmpty()) {
+                        porTermo_.erase(ultimo);
+                    }
+                    --quantas_;
+                }
+                porTermo_[termo].append({chave, std::move(valores)});
+                ++quantas_;
+            }
+
+            void passarPara(ResultadoTabelaTermos& achada) {
+                for (auto& [termo, linhas] : porTermo_) {
+                    for (auto& [chave, valores] : linhas) {
+                        achada.chavesEncontradas.insert(chave);
+                        achada.pagina.chavesLinhas.append(chave);
+                        achada.pagina.linhas.append(std::move(valores));
+                    }
+                }
+            }
+
+        private:
+            std::map<int, QList<QPair<qint64, QVariantList>>> porTermo_;
+            int limite_;
+            int quantas_ = 0;
+        };
 
         QVariantList lerLinha(const ICursorDados& cursor, int nCols) {
             QVariantList valores;
@@ -295,7 +359,7 @@ namespace mdb2sql {
             QStringList colunas() const override { return origem_->colunas(); }
             QList<bool> colunasNumericas() const override { return numericas_; }
             QStringList tiposDeclarados() const override { return origem_->tiposDeclarados(); }
-            QString erro() const override { return cancelado_ ? kExportacaoCancelada.toString() : origem_->erro(); }
+            QString erro() const override { return cancelado_ ? t("error.export_cancelled") : origem_->erro(); }
             QVariant valor(int indiceColuna) const override { return linha_.value(indiceColuna); }
 
             bool proximo() override {
@@ -306,7 +370,7 @@ namespace mdb2sql {
                         return false;
                     }
                     linha_ = lerLinha(*origem_, static_cast<int>(numericas_.size()));
-                    if (linhaPassaEmTodas(linha_, numericas_, etapas_)) {
+                    if (termoDaLinha(linha_, numericas_, etapas_) >= 0) {
                         return true;
                     }
                 }
@@ -345,7 +409,8 @@ namespace mdb2sql {
     ResultadoPesquisaTermos pesquisarEtapasTermos(IMotorBanco& catalogo,
                                                   const QList<EtapaPesquisaTermos>& etapas,
                                                   const QString& tabelaRestrita,
-                                                  const std::function<bool()>& cancelado) {
+                                                  const std::function<bool()>& cancelado,
+                                                  const std::function<void(int, int, const QString&)>& progresso) {
         ResultadoPesquisaTermos res;
         QList<EtapaCompilada> compiladas;
         compiladas.reserve(etapas.size());
@@ -377,30 +442,42 @@ namespace mdb2sql {
             return res;
         }
 
+        const auto entradas = catalogo.listarEntradas();
+        if (!entradas) {
+            res.avisos.append(catalogo.erro());
+            res.tabelasDosAvisos.append(QString());
+            res.naoEncontrados = res.termosBuscados;
+            return res;
+        }
         QStringList tabelasAlvo;
-        if (!tabelaRestrita.isEmpty()) {
-            tabelasAlvo.append(tabelaRestrita);
-        } else {
-            const auto entradas = catalogo.listarEntradas();
-            if (!entradas) {
-                res.avisos.append(catalogo.erro());
-                res.naoEncontrados = res.termosBuscados;
-                return res;
-            }
-            for (const EntradaCatalogo& e : *entradas) {
-                tabelasAlvo.append(e.nome);
+        QSet<QString> visoes;
+        for (const EntradaCatalogo& e : *entradas) {
+            tabelasAlvo.append(e.nome);
+            if (e.visao) {
+                visoes.insert(e.nome);
             }
         }
+        if (!tabelaRestrita.isEmpty()) {
+            tabelasAlvo = {tabelaRestrita};
+        }
 
+        const auto avisar = [&res](const QString& tabela, const QString& erro) {
+            res.avisos.append(QStringLiteral("%1: %2").arg(tabela, erro));
+            res.tabelasDosAvisos.append(tabela);
+        };
+        int numero = 0;
         for (const QString& nomeTabela : tabelasAlvo) {
             if (cancelado && cancelado()) {
                 res.cancelado = true;
                 break;
             }
+            if (progresso) {
+                progresso(++numero, static_cast<int>(tabelasAlvo.size()), nomeTabela);
+            }
             QList<ColunaEsquema> esquema;
             auto cursor = catalogo.abrirCursorVarredura(nomeTabela, &esquema);
             if (!cursor) {
-                res.avisos.append(QStringLiteral("%1: %2").arg(nomeTabela, catalogo.erro()));
+                avisar(nomeTabela, catalogo.erro());
                 continue;
             }
 
@@ -416,6 +493,7 @@ namespace mdb2sql {
             hitTabela.pagina.tipos = cursor->tiposDeclarados();
 
             qint64 lidas = 0;
+            PrimeirasLinhas primeiras(limitePorTabela);
             while (cursor->proximo()) {
                 if ((lidas & 0xFF) == 0 && cancelado && cancelado()) {
                     res.cancelado = true;
@@ -424,24 +502,23 @@ namespace mdb2sql {
                 ++lidas;
 
                 QVariantList valores = lerLinha(*cursor, nCols);
-                if (linhaPassaEmTodas(valores, colNumerica, compiladas)) {
+                if (const int termo = termoDaLinha(valores, colNumerica, compiladas); termo >= 0) {
                     ++hitTabela.linhasEncontradas;
-                    if (static_cast<int>(hitTabela.pagina.linhas.size()) < limitePorTabela) {
-                        hitTabela.chavesEncontradas.insert(lidas);
-                        hitTabela.pagina.linhas.append(std::move(valores));
-                        hitTabela.pagina.chavesLinhas.append(lidas);
-                    } else {
-                        hitTabela.truncado = true;
-                    }
+                    // A view may come in another order the next time: there the mark follows the content, as in the Data tab.
+                    const qint64 chave = visoes.contains(nomeTabela) ? chavePorConteudo(valores) : lidas;
+                    primeiras.guardar(termo, chave, std::move(valores));
                 }
             }
+            hitTabela.truncado = hitTabela.linhasEncontradas > limitePorTabela;
             if (!cursor->erro().isEmpty()) {
-                res.avisos.append(QStringLiteral("%1: %2").arg(nomeTabela, cursor->erro()));
+                avisar(nomeTabela, cursor->erro());
+                hitTabela.truncado = true; // the copy and the export read it again, and say what is wrong
             }
             if (res.cancelado) {
                 break;
             }
             if (hitTabela.linhasEncontradas > 0) {
+                primeiras.passarPara(hitTabela);
                 hitTabela.pagina.totalFiltrado = hitTabela.linhasEncontradas;
                 hitTabela.pagina.truncado = hitTabela.truncado;
                 res.tabelas.append(std::move(hitTabela));

@@ -9,6 +9,7 @@
 use super::converted::{self, Converted};
 use super::sqlite_io::{self, SqliteFile};
 use super::access;
+use super::export::all_tables;
 use duckdb::types::ValueRef;
 use duckdb::{Connection, Rows, ffi};
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 // NIVEL BASICO: Struct que representa schema de uma coluna
 // NIVEL TECNICO: Serializable for JSON responses to frontend
@@ -25,6 +27,7 @@ pub struct ColumnSchema {
     #[serde(rename = "type")]
     pub col_type: String,
     pub null: String,
+    pub key: i32, // a posicao da coluna na chave primaria (1, 2...; no DuckDB sempre 1); 0 = fora dela
 }
 
 // NIVEL BASICO: Resultado do SQL livre: colunas, linhas (ate o limite) e se havia mais linhas
@@ -33,6 +36,7 @@ pub struct SqlResult {
     pub columns: Vec<ColumnSchema>,
     pub rows: Vec<serde_json::Value>,
     pub truncated: bool,
+    pub ms: u64, // quanto a consulta levou (a linha do Log)
 }
 
 // NIVEL BASICO: Tabela achada pela pesquisa em todas as tabelas e quantas linhas dela tem o termo
@@ -96,7 +100,8 @@ pub struct Filter {
 // NIVEL BASICO: Monta o WHERE dos filtros (somados com AND) e a lista de parametros
 // NIVEL TECNICO: the column name is always quoted by ident() and the value always goes as a bound
 // parameter, never into the SQL text; NULL becomes IS NULL. DuckDB casts the parameter to the column
-// type, so the text the grid shows for DECIMAL, DATE, TIME and TIMESTAMP compares in the column type.
+// type, so the text the grid shows for DECIMAL, DATE, TIME and TIMESTAMP compares in the column type. A number with
+// decimals goes as text too: as a DOUBLE, 0.1 is not the 0.1 of a FLOAT (the Single of Access).
 // shortcut: TIMESTAMP WITH TIME ZONE is shown in UTC but the bound text is read in the session time
 // zone; append the offset here when a table with that type needs the filter
 pub(crate) fn where_clause(filters: &[Filter]) -> Result<(String, Vec<duckdb::types::Value>), String> {
@@ -116,7 +121,7 @@ pub(crate) fn where_clause(filters: &[Filter]) -> Result<(String, Vec<duckdb::ty
             J::Number(n) => match (n.as_i64(), n.as_u64(), n.as_f64()) {
                 (Some(i), _, _) => P::BigInt(i),
                 (_, Some(u), _) => P::UBigInt(u),
-                (_, _, Some(f)) => P::Double(f),
+                (_, _, Some(_)) => P::Text(n.to_string()),
                 _ => return Err(format!("Cannot filter {} by {n}", filter.column)),
             },
             other => return Err(format!("Cannot filter {} by {other}", filter.column)),
@@ -247,6 +252,11 @@ pub(crate) fn short_f64(f: f32) -> f64 {
     f.to_string().parse().unwrap_or(f.into())
 }
 
+// infinito e NaN nao existem em JSON (viravam NULL): o texto do DuckDB e do Python (inf, -inf, nan)
+fn float_json(f: f64) -> serde_json::Value {
+    if f.is_finite() { serde_json::json!(f) } else { f.to_string().to_lowercase().into() }
+}
+
 pub(crate) fn value_to_json(value: ValueRef) -> serde_json::Value {
     use serde_json::Value as J;
     match value {
@@ -264,8 +274,8 @@ pub(crate) fn value_to_json(value: ValueRef) -> serde_json::Value {
         ValueRef::UBigInt(i) if i > JS_MAX_SAFE_INTEGER => J::String(i.to_string()),
         ValueRef::UBigInt(i) => i.into(),
         ValueRef::UHugeInt(i) => J::String(i.to_string()),
-        ValueRef::Float(f) => serde_json::json!(short_f64(f)),
-        ValueRef::Double(f) => serde_json::json!(f),
+        ValueRef::Float(f) => float_json(short_f64(f)),
+        ValueRef::Double(f) => float_json(f),
         ValueRef::Text(s) => J::String(String::from_utf8_lossy(s).to_string()),
         // texto: JavaScript perderia digitos de inteiros de 128 bits e decimais
         ValueRef::HugeInt(i) => J::String(i.to_string()),
@@ -462,40 +472,88 @@ impl Probe {
         }
     }
 
-    // NIVEL BASICO: Tipo (do DuckDB) de cada comando de `sql`, sem rodar nenhum. Err = o texto do DuckDB (erro de
-    // sintaxe, tabela que nao existe), o mesmo que rodar o comando daria
+    // NIVEL BASICO: Tipo (do DuckDB) de cada comando de `sql`
     fn statement_types(&self, sql: &str) -> Result<Vec<ffi::duckdb_statement_type>, String> {
-        let text = std::ffi::CString::new(sql).map_err(|e| e.to_string())?;
-        let message = |text: *const std::os::raw::c_char| {
-            if text.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(text) }.to_string_lossy().into_owned() }
+        self.prepared(sql, |statement| unsafe { ffi::duckdb_prepared_statement_type(statement) })
+    }
+
+    // NIVEL BASICO: Os nomes das colunas do resultado de `sql`, como ele os escreve (repetidos inclusive)
+    fn column_names(&self, sql: &str) -> Result<Vec<String>, String> {
+        let names = self.prepared(sql, |statement| unsafe {
+            (0..ffi::duckdb_prepared_statement_column_count(statement))
+                .map(|i| {
+                    let name = ffi::duckdb_prepared_statement_column_name(statement, i);
+                    let text = c_text(name);
+                    ffi::duckdb_free(name.cast_mut().cast());
+                    text
+                })
+                .collect()
+        })?;
+        Ok(names.into_iter().next_back().unwrap_or_default())
+    }
+
+    // NIVEL BASICO: O texto do ultimo comando de `sql` (o que a grade mostra), sem o ";" e os comentarios depois dele, para
+    // caber numa subconsulta. O DuckDB diz qual ";" acaba um comando: um ")" no lugar dele e erro, e dentro de um texto, de
+    // um nome entre aspas ou de um comentario nao e
+    fn last_statement<'a>(&self, sql: &'a str) -> &'a str {
+        let count = |text: &str| {
+            let Ok(text) = std::ffi::CString::new(text) else { return 0 }; // 0: erro ou so comentario
+            let mut extracted: ffi::duckdb_extracted_statements = std::ptr::null_mut();
+            unsafe {
+                let count = ffi::duckdb_extract_statements(self.con, text.as_ptr(), &mut extracted);
+                ffi::duckdb_destroy_extracted(&mut extracted);
+                count
+            }
         };
+        let mut end = sql.len();
+        for (at, _) in sql.rmatch_indices(';') {
+            if count(&format!("{}){}", &sql[..at], &sql[at + 1..])) > 0 {
+                continue;
+            }
+            if count(&sql[at + 1..end]) > 0 {
+                return &sql[at + 1..end];
+            }
+            end = at;
+        }
+        &sql[..end]
+    }
+
+    // NIVEL BASICO: O que `read` tira de cada comando de `sql`, preparado e nunca rodado. Err = o texto do DuckDB (erro de
+    // sintaxe, tabela que nao existe), o mesmo que rodar o comando daria
+    fn prepared<T>(&self, sql: &str, read: impl Fn(ffi::duckdb_prepared_statement) -> T) -> Result<Vec<T>, String> {
+        let text = std::ffi::CString::new(sql).map_err(|e| e.to_string())?;
         unsafe {
             let mut extracted: ffi::duckdb_extracted_statements = std::ptr::null_mut();
             let count = ffi::duckdb_extract_statements(self.con, text.as_ptr(), &mut extracted);
-            let mut kinds = Ok(Vec::new());
+            let mut found = Ok(Vec::new());
             if count == 0 {
                 // so comentario ou vazio: sem erro e sem comando (o DuckDB diz isso ao rodar)
-                let error = message(ffi::duckdb_extract_statements_error(extracted));
+                let error = c_text(ffi::duckdb_extract_statements_error(extracted));
                 if !error.is_empty() {
-                    kinds = Err(error);
+                    found = Err(error);
                 }
             }
             for i in 0..count {
                 let mut statement: ffi::duckdb_prepared_statement = std::ptr::null_mut();
                 let prepared = ffi::duckdb_prepare_extracted_statement(self.con, extracted, i, &mut statement);
-                if let Ok(list) = &mut kinds {
+                if let Ok(list) = &mut found {
                     if prepared == ffi::DuckDBSuccess {
-                        list.push(ffi::duckdb_prepared_statement_type(statement));
+                        list.push(read(statement));
                     } else {
-                        kinds = Err(message(ffi::duckdb_prepare_error(statement)));
+                        found = Err(c_text(ffi::duckdb_prepare_error(statement)));
                     }
                 }
                 ffi::duckdb_destroy_prepare(&mut statement);
             }
             ffi::duckdb_destroy_extracted(&mut extracted);
-            kinds
+            found
         }
     }
+}
+
+// texto da API C do DuckDB; ponteiro nulo: vazio
+fn c_text(text: *const std::os::raw::c_char) -> String {
+    if text.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(text) }.to_string_lossy().into_owned() }
 }
 
 // NIVEL BASICO: Motor da sessao: a conexao do DuckDB em memoria e a conexao crua que classifica os comandos
@@ -561,7 +619,7 @@ fn convert_access(
     };
     let scratch = new_duckdb()?;
     let used = access::import(&scratch.conn, path, reader, &mut |d, t, i| step(Step::Read, d, t, i)).map_err(cancelled)?;
-    let tables = list_tables(&scratch.conn)?;
+    let tables = all_tables(&scratch.conn)?;
     let name = Path::new(path).file_stem().map_or("access".into(), |s| s.to_string_lossy().into_owned());
     let file = converted::new_temp_path(&format!("{name}.sqlite"), Path::new(path).parent())?;
     // Wide::Text: o Access nao tem inteiro alem de 64 bits, e a abertura nunca para numa pergunta
@@ -629,8 +687,8 @@ impl RowCount {
     }
 }
 
-// coluna da identidade da linha nas consultas da aba Dados (sai das linhas antes de irem para a tela)
-const ROW_ID: &str = "mdb2sql id";
+// coluna da identidade da linha nas consultas das grades com marcas (sai das linhas antes de irem para a tela)
+pub(crate) const ROW_ID: &str = "mdb2sql id";
 
 // NIVEL BASICO: Pagina da aba Dados: as linhas da pesquisa (ate o limite) e as linhas marcadas (todas, na ordem da
 // tabela), cada lista com a identidade de cada linha na mesma ordem (`ids`, `marked_ids`)
@@ -643,15 +701,15 @@ pub struct TablePage {
 }
 
 // NIVEL BASICO: Tem rowid do DuckDB? View nao tem; tabela com coluna propria chamada rowid tambem nao serve (o nome
-// passa a ser o da coluna, que pode repetir)
-pub(crate) fn has_rowid(conn: &Connection, table: &str, columns: &[String]) -> bool {
-    !columns.iter().any(|c| c.eq_ignore_ascii_case("rowid")) && conn.prepare(&format!("SELECT rowid FROM {} LIMIT 0", ident(table))).is_ok()
+// passa a ser o da coluna, que pode repetir). from = a tabela no SQL, ja entre aspas
+fn has_rowid(conn: &Connection, from: &str, columns: &[String]) -> bool {
+    !columns.iter().any(|c| c.eq_ignore_ascii_case("rowid")) && conn.prepare(&format!("SELECT rowid FROM {from} LIMIT 0")).is_ok()
 }
 
-// NIVEL BASICO: Identidade de uma linha (linhas marcadas): o rowid do DuckDB, que nao muda enquanto o arquivo esta
-// aberto; sem rowid, todos os valores da linha (linhas identicas contam como uma so)
-fn row_id(conn: &Connection, table: &str, columns: &[String]) -> String {
-    if has_rowid(conn, table, columns) {
+// NIVEL BASICO: Identidade de uma linha (linhas marcadas, na aba Dados e na Pesquisa Avancada): o rowid do DuckDB, que nao
+// muda enquanto o arquivo esta aberto; sem rowid, todos os valores da linha (linhas identicas contam como uma so)
+pub(crate) fn row_id(conn: &Connection, from: &str, columns: &[String]) -> String {
+    if has_rowid(conn, from, columns) {
         "rowid".to_string()
     } else {
         let all: Vec<String> = columns.iter().map(|c| ident(c)).collect();
@@ -659,18 +717,61 @@ fn row_id(conn: &Connection, table: &str, columns: &[String]) -> String {
     }
 }
 
-// " WHERE ..." das linhas com estas identidades (cada uma vai como parametro), na ordem da tabela: ORDER BY rowid, que
-// uma tabela grande lida em paralelo nao garante sem ele; sem rowid (view), a ordem de leitura
-fn marked_condition(id: &str, marked: &[serde_json::Value]) -> (String, Vec<duckdb::types::Value>) {
-    let params = marked
-        .iter()
-        .map(|value| match value.as_i64() {
-            Some(rowid) => duckdb::types::Value::BigInt(rowid),
-            None => duckdb::types::Value::Text(json_text(value)),
-        })
-        .collect();
-    let order = if id == "rowid" { " ORDER BY rowid" } else { "" };
-    (format!(" WHERE {id} IN ({}){order}", vec!["?"; marked.len()].join(", ")), params)
+// a condicao das linhas com estas identidades (ao menos uma), no proprio texto do SQL (uma view nao aceita parametro): o
+// rowid e numero e o resumo dos valores vai como literal
+pub(crate) fn marked_in(id: &str, marked: &[serde_json::Value]) -> String {
+    let ids: Vec<String> = marked.iter().map(|v| v.as_i64().map_or_else(|| literal(&json_text(v)), |rowid| rowid.to_string())).collect();
+    format!("{id} IN ({})", ids.join(", "))
+}
+
+// " WHERE ..." das marcadas na ordem da tabela: ORDER BY rowid, que uma tabela grande lida em paralelo nao garante sem
+// ele; sem rowid (view), a ordem de leitura
+fn marked_condition(id: &str, marked: &[serde_json::Value]) -> String {
+    format!(" WHERE {}{}", marked_in(id, marked), if id == "rowid" { " ORDER BY rowid" } else { "" })
+}
+
+// " ORDER BY ..." da ordem do cabecalho da aba Dados, na grade e na exportacao dela: a tabela inteira por aquela coluna, NULL
+// no fim e os empates na ordem da tabela (sem rowid, pela identidade `id`): as paginas nao repetem nem pulam linha
+fn sorted_by(sort: &Sort, id: &str, names: &[String]) -> Result<String, String> {
+    if !names.contains(&sort.column) {
+        return Err(format!("column not found: {}", sort.column));
+    }
+    Ok(format!(" ORDER BY {} {} NULLS LAST, {id}", ident(&sort.column), if sort.desc { "DESC" } else { "ASC" }))
+}
+
+// NIVEL BASICO: Le ate `limit` linhas de uma consulta com a coluna ROW_ID na frente: as linhas sem ela e, na mesma ordem, a
+// identidade de cada uma
+pub(crate) fn keyed_rows(
+    conn: &Connection,
+    query: &str,
+    params: &[duckdb::types::Value],
+    limit: usize,
+) -> Result<(Vec<serde_json::Value>, Vec<serde_json::Value>), String> {
+    // o texto do motor: a interface poe "Erro ao carregar a tabela:" no idioma da tela (TA-D7)
+    let mut stmt = conn.prepare(query).map_err(|e| e.to_string())?;
+    // NIVEL TECNICO: duckdb-rs panics if column metadata is read before the
+    // statement runs, so execute first and take the names from the result
+    let mut rows = stmt.query(duckdb::params_from_iter(params)).map_err(|e| e.to_string())?;
+    let mut names = rows.as_ref().map(|s| s.column_names()).unwrap_or_default();
+    // a identidade e a 1a coluna: aqui com um nome que nenhuma coluna do arquivo pode ter, para uma "mdb2sql id" dele ficar
+    let id = "\0id";
+    if let Some(first) = names.first_mut() {
+        *first = id.to_string();
+    }
+    let mut rows = rows_to_json(&mut rows, &names, limit)?.0;
+    let ids = rows.iter_mut().map(|row| row.as_object_mut().and_then(|r| r.remove(id)).unwrap_or_default()).collect();
+    Ok((rows, ids))
+}
+
+// NIVEL BASICO: Nomes de coluna sem repeticao, sem diferenciar maiusculas (as linhas da grade sao por nome, e o arquivo
+// SQLite ou DuckDB recusa o repetido): a, a, A viram a, a_2, A_3
+pub(crate) fn unique_names(names: Vec<String>) -> Vec<String> {
+    let mut used = std::collections::HashSet::new();
+    let unique = |name: String| {
+        let mut candidates = std::iter::once(name.clone()).chain((2..).map(|n| format!("{name}_{n}")));
+        candidates.find(|candidate| used.insert(candidate.to_lowercase())).unwrap_or_default() // a lista nao acaba
+    };
+    names.into_iter().map(unique).collect()
 }
 
 // NIVEL BASICO: Colunas (nome, tipo) de cada tabela do banco corrente, na ordem da tabela (uma consulta so, sem PRAGMA
@@ -696,32 +797,32 @@ pub(crate) fn all_columns(conn: &Connection) -> Result<HashMap<String, Vec<(Stri
 const DUCK_COLUMNS: &str = "(SELECT table_name, column_name, data_type, is_nullable, column_index FROM duckdb_columns() \
      WHERE database_name = current_database() AND schema_name = current_schema())";
 
-// as colunas do arquivo SQLite (SqliteFile::schema) no mesmo formato
-fn file_columns(file: &SqliteFile, only: Option<&str>) -> Result<String, String> {
-    let mut rows = Vec::new();
-    for table in file.tables.iter().filter(|table| only.is_none_or(|name| name == *table)) {
-        for (i, c) in file.schema(table)?.into_iter().enumerate() {
-            rows.push(format!("({}, {}, {}, {}, {i})", literal(table), literal(&c.name), literal(&c.col_type), c.null == "YES"));
-        }
-    }
-    if rows.is_empty() {
-        return Ok(DUCK_COLUMNS.to_string());
-    }
-    Ok(format!("(VALUES {}) AS f(table_name, column_name, data_type, is_nullable, column_index)", rows.join(", ")))
+// as colunas de uma tabela como a tela as mostra, no mesmo formato e com a chave primaria
+fn schema_rows(table: &str, columns: &[ColumnSchema]) -> Vec<String> {
+    let row = |(i, c): (usize, &ColumnSchema)| {
+        format!("({}, {}, {}, {}, {i}, {})", literal(table), literal(&c.name), literal(&c.col_type), c.null == "YES", c.key)
+    };
+    columns.iter().enumerate().map(row).collect()
+}
+
+// as do arquivo SQLite (SqliteFile::schema), tabela por tabela
+fn file_rows(file: &SqliteFile) -> Vec<String> {
+    // a view que nao se le (412) fica fora do esquema do banco, como no Python
+    let readable = file.tables.iter().filter_map(|table| Some((table, file.schema(table).ok()?)));
+    readable.flat_map(|(table, columns)| schema_rows(table, &columns)).collect()
 }
 
 // NIVEL BASICO: Esquema para exportar: da tabela (Coluna, Tipo, Aceita nulo) ou, sem tabela, do banco inteiro (com a
-// coluna Tabela na frente). labels = titulos Tabela, Coluna, Tipo, Aceita nulo e os valores Sim e Nao no idioma da tela
+// coluna Tabela na frente). labels = titulos Tabela, Coluna, Tipo, Aceita nulo, os valores Sim e Nao no idioma da tela e, so
+// quando a tela mostra a coluna, o titulo Chave primaria
 fn schema_select(from: &str, table: Option<&str>, labels: &[String]) -> Result<String, String> {
-    let [in_table, column, kind, nullable, yes, no] = labels else {
+    let [in_table, column, kind, nullable, yes, no, key @ ..] = labels else {
         return Err("Schema export needs 6 labels".to_string());
     };
-    let (first, only) = match table {
-        Some(table) => (String::new(), format!(" WHERE table_name = {}", literal(table))),
-        None => (format!("table_name AS {}, ", ident(in_table)), String::new()),
-    };
+    let first = if table.is_none() { format!("table_name AS {}, ", ident(in_table)) } else { String::new() };
+    let last = key.first().map_or(String::new(), |title| format!(", nullif(pk, 0) AS {}", ident(title)));
     Ok(format!(
-        "SELECT {first}column_name AS {}, data_type AS {}, CASE WHEN is_nullable THEN {} ELSE {} END AS {} FROM {from}{only} \
+        "SELECT {first}column_name AS {}, data_type AS {}, CASE WHEN is_nullable THEN {} ELSE {} END AS {}{last} FROM {from} \
          ORDER BY table_name, column_index",
         ident(column),
         ident(kind),
@@ -881,8 +982,9 @@ impl DBManager {
     }
 
     // NIVEL BASICO: Conexao propria para a exportacao (e a pesquisa de termos) rodar em outra thread sem travar a grade; o
-    // SQLite aberto copia antes a tabela `only` (com None, todas as que faltam). A Pesquisa Avancada passa pela view que nao
-    // se le (skip_unreadable). progress(feitas, faltando, tabela) roda durante essa copia e devolve Err para cancelar
+    // SQLite aberto copia antes a tabela `only` (com None, todas as que faltam). A Pesquisa Avancada e a exportacao do SQL, da
+    // busca e do esquema passam pela view que nao se le (skip_unreadable). progress(feitas, faltando, tabela) roda durante
+    // essa copia e devolve Err para cancelar
     // NIVEL TECNICO: same database instance; USE makes the source tables resolve unqualified
     pub fn export_connection_only(
         &self,
@@ -954,9 +1056,17 @@ impl DBManager {
         }
     }
 
-    // NIVEL BASICO: O mesmo schema para exportar (schema_select)
+    // NIVEL BASICO: O mesmo schema para exportar (schema_select), de uma tabela ou do banco
     pub fn schema_select(&self, table: Option<&str>, labels: &[String]) -> Result<String, String> {
-        let from = self.with_open(|open| open.sqlite.as_ref().map_or(Ok(DUCK_COLUMNS.to_string()), |file| file_columns(file, table)))?;
+        let rows = match table {
+            Some(table) => schema_rows(table, &self.shown_schema(table)?),
+            None => self.with_open(|open| Ok(open.sqlite.as_ref().map_or(Vec::new(), file_rows)))?,
+        };
+        let from = if rows.is_empty() {
+            DUCK_COLUMNS.to_string()
+        } else {
+            format!("(VALUES {}) AS f(table_name, column_name, data_type, is_nullable, column_index, pk)", rows.join(", "))
+        };
         schema_select(&from, table, labels)
     }
 
@@ -979,35 +1089,20 @@ impl DBManager {
         let (filter_sql, params) = where_all(filters, &columns, search)?;
         let names: Vec<String> = columns.into_iter().map(|(name, _)| name).collect();
         self.with_conn(|conn| {
-            let id = row_id(conn, table_name, &names);
+            let id = row_id(conn, &ident(table_name), &names);
             let select = format!("SELECT {id} AS {}, * FROM {}", ident(ROW_ID), ident(table_name));
-            let read = |query: String, params: Vec<duckdb::types::Value>| {
-                // o texto do motor: a interface poe "Erro ao carregar a tabela:" no idioma da tela (TA-D7)
-                let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
-                // NIVEL TECNICO: duckdb-rs panics if column metadata is read before the
-                // statement runs, so execute first and take the names from the result
-                let mut rows = stmt.query(duckdb::params_from_iter(params)).map_err(|e| e.to_string())?;
-                let names = rows.as_ref().map(|s| s.column_names()).unwrap_or_default();
-                let mut rows = rows_to_json(&mut rows, &names, usize::MAX)?.0;
-                let ids: Vec<serde_json::Value> =
-                    rows.iter_mut().map(|row| row.as_object_mut().and_then(|r| r.remove(ROW_ID)).unwrap_or_default()).collect();
-                Ok::<_, String>((rows, ids))
-            };
-            // a ordem da tabela em toda pagina (ORDER BY rowid; sem rowid, a ordem de leitura); com a ordem do cabecalho,
-            // a tabela inteira por aquela coluna, NULL no fim e os empates na ordem da tabela (paginas sem repetir linha)
-            let tie = if id == "rowid" { ", rowid" } else { "" };
+            // a ordem da tabela em toda pagina (ORDER BY rowid; sem rowid, a ordem de leitura) ou a do cabecalho
             let order = match sort {
-                Some(s) if !names.contains(&s.column) => return Err(format!("column not found: {}", s.column)),
-                Some(s) => format!(" ORDER BY {} {} NULLS LAST{tie}", ident(&s.column), if s.desc { "DESC" } else { "ASC" }),
+                Some(s) => sorted_by(s, &id, &names)?,
                 None if id == "rowid" => " ORDER BY rowid".to_string(),
                 None => String::new(),
             };
-            let (rows, ids) = read(format!("{select}{filter_sql}{order} LIMIT {limit} OFFSET {offset}"), params)?;
+            let page = format!("{select}{filter_sql}{order} LIMIT {limit} OFFSET {offset}");
+            let (rows, ids) = keyed_rows(conn, &page, &params, usize::MAX)?;
             let (marked, marked_ids) = if marked.is_empty() {
                 (Vec::new(), Vec::new())
             } else {
-                let (cond, params) = marked_condition(&id, marked);
-                read(format!("{select}{cond}"), params)?
+                keyed_rows(conn, &format!("{select}{}", marked_condition(&id, marked)), &[], usize::MAX)?
             };
             Ok(TablePage { rows, ids, marked, marked_ids })
         })
@@ -1029,30 +1124,46 @@ impl DBManager {
         })
     }
 
-    // NIVEL BASICO: SQL da aba SQL: so comandos de leitura, ate `limit` linhas
+    // NIVEL BASICO: O resultado do SQL (ja conferido: check_read_only) como consulta de uma tabela nova, com os nomes de
+    // coluna da grade
+    // NIVEL TECNICO: inside the parentheses only a query parses, so nothing here can write (EXPLAIN and PRAGMA give the
+    // parser error); the line break ends a last "--" comment
+    pub fn sql_select(&self, sql: &str) -> Result<String, String> {
+        self.with_open(|open| {
+            let last = open.engine.probe.last_statement(sql);
+            let names = open.engine.probe.column_names(last)?;
+            let unique = unique_names(names.clone());
+            // sem repetida, os nomes do proprio SQL
+            let list = if unique == names { String::new() } else { format!("({})", unique.iter().map(|name| ident(name)).collect::<Vec<_>>().join(", ")) };
+            Ok(format!("SELECT * FROM ({last}\n) AS mdb2sql_q{list}"))
+        })
+    }
+
+    // NIVEL BASICO: SQL da aba SQL: so comandos de leitura, ate `limit` linhas; numa conexao propria, sem segurar a trava do
+    // banco aberto: abrir uma tabela nao espera um SQL demorado
     pub fn run_sql(&self, sql: &str, limit: usize) -> Result<SqlResult, String> {
         self.check_read_only(sql)?;
-        self.with_open(|open| {
-            rolled_back(&open.engine.conn, |conn| {
-                let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
-                let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
-                let (names, columns) = match rows.as_ref() {
-                    Some(s) => {
-                        let names = s.column_names();
-                        let columns = (0..names.len())
-                            .map(|i| ColumnSchema {
-                                name: names[i].clone(),
-                                col_type: format!("{:?}", s.column_type(i)),
-                                null: "YES".to_string(),
-                            })
-                            .collect();
-                        (names, columns)
-                    }
-                    None => (Vec::new(), Vec::new()),
-                };
-                let (rows, truncated) = rows_to_json(&mut rows, &names, limit)?;
-                Ok(SqlResult { columns, rows, truncated })
-            })
+        rolled_back(&self.with_open(clone_connection)?, |conn| {
+            let start = Instant::now(); // so a consulta: a copia das tabelas do SQLite, na primeira vez, ja passou
+            let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
+            let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
+            let (names, columns) = match rows.as_ref() {
+                Some(s) => {
+                    let names = unique_names(s.column_names());
+                    let columns = (0..names.len())
+                        .map(|i| ColumnSchema {
+                            name: names[i].clone(),
+                            col_type: format!("{:?}", s.column_type(i)),
+                            null: "YES".to_string(),
+                            key: 0,
+                        })
+                        .collect();
+                    (names, columns)
+                }
+                None => (Vec::new(), Vec::new()),
+            };
+            let (rows, truncated) = rows_to_json(&mut rows, &names, limit)?;
+            Ok(SqlResult { columns, rows, truncated, ms: start.elapsed().as_millis() as u64 })
         })
     }
 
@@ -1095,6 +1206,12 @@ impl DBManager {
         where_all(filters, &self.columns(table_name)?, search)
     }
 
+    // NIVEL BASICO: A ordem do cabecalho da aba Dados, para exportar a tabela (ou as linhas de rows_where) como a grade a mostra
+    pub fn grid_order(&self, table_name: &str, sort: &Sort) -> Result<String, String> {
+        let names: Vec<String> = self.columns(table_name)?.into_iter().map(|(name, _)| name).collect();
+        self.with_conn(|conn| sorted_by(sort, &row_id(conn, &ident(table_name), &names), &names))
+    }
+
     // NIVEL BASICO: WHERE das linhas marcadas da tabela (as identidades que a tela guarda), para exportar so elas
     pub fn marked_where(&self, table_name: &str, marked: &[serde_json::Value]) -> Result<(String, Vec<duckdb::types::Value>), String> {
         self.validate_table_name(table_name)?;
@@ -1102,9 +1219,7 @@ impl DBManager {
         if marked.is_empty() {
             return Err("No marked rows".to_string());
         }
-        self.with_conn(|conn| {
-            Ok(marked_condition(&row_id(conn, table_name, &names), marked))
-        })
+        self.with_conn(|conn| Ok((marked_condition(&row_id(conn, &ident(table_name), &names), marked), Vec::new())))
     }
 
     // NIVEL BASICO: Retorna numero de linhas da tabela que passam pelos filtros e pela pesquisa (sem nada: todas)
@@ -1119,7 +1234,7 @@ impl DBManager {
     }
 }
 
-// NIVEL BASICO: Colunas (nome, tipo, aceita nulo) de uma tabela ou view da conexao
+// NIVEL BASICO: Colunas (nome, tipo, aceita nulo, chave primaria) de uma tabela ou view da conexao
 pub(crate) fn table_info(conn: &Connection, table: &str) -> Result<Vec<ColumnSchema>, String> {
     // NIVEL TECNICO: PRAGMA returns: cid, name, type, notnull, dflt_value, pk
     let mut stmt = conn
@@ -1129,10 +1244,12 @@ pub(crate) fn table_info(conn: &Connection, table: &str) -> Result<Vec<ColumnSch
     let schema = stmt
         .query_map([], |row| {
             let not_null: bool = row.get(3)?;
+            let key: bool = row.get(5)?;
             Ok(ColumnSchema {
                 name: row.get(1)?,
                 col_type: row.get(2)?,
                 null: if not_null { "NO" } else { "YES" }.to_string(),
+                key: key.into(),
             })
         })
         .map_err(|e| format!("Failed to query schema: {}", e))?

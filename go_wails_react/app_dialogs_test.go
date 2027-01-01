@@ -130,7 +130,7 @@ func TestSaveAsksAboutWideIntegers(t *testing.T) {
 	}
 	saveFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return out, nil }
 	for name, save := range map[string]func() error{
-		"save":   func() error { return app.saveTo(out, "sqlite") },
+		"save":   func() error { _, err := app.saveTo(out, "sqlite"); return err },
 		"report": func() error { _, err := app.ExportTerms(res, true, "sqlite"); return err },
 	} {
 		for choice, want := range map[string]string{"": "Export cancelled", "limit": "9223372036854775807 BIGINT", "text": "18446744073709551615 VARCHAR"} {
@@ -162,11 +162,11 @@ func TestFolderBoxTitles(t *testing.T) {
 	var title string
 	folderDialog = func(_ context.Context, o runtime.OpenDialogOptions) (string, error) { title = o.Title; return "", nil }
 	a := &App{ctx: context.Background()}
-	if got, err := a.ExportTerms(backend.TermsResult{}, false, "csv"); got != "" || err != nil || title != "Advanced Search report" {
-		t.Errorf("terms CSV: %q %v, title %q", got, err, title)
+	if got, err := a.ExportTerms(backend.TermsResult{}, false, "csv"); got.Path != "" || err != nil || title != "Advanced Search report" {
+		t.Errorf("terms CSV: %v %v, title %q", got, err, title)
 	}
 	i18n.SetLang("pt-BR")
-	if got, err := a.runFolderExport(itemTitle("export.allCsv"), nil, nil); got != "" || err != nil || title != "Todas as tabelas em CSV (um arquivo por tabela)" {
-		t.Errorf("all CSV: %q %v, title %q", got, err, title)
+	if got, err := a.runFolderExport(itemTitle("export.allCsv"), nil, nil); got.Path != "" || err != nil || title != "Todas as tabelas em CSV (um arquivo por tabela)" {
+		t.Errorf("all CSV: %v %v, title %q", got, err, title)
 	}
 }

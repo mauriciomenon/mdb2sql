@@ -6,7 +6,9 @@ const dbm = @import("db");
 const query = dbm.query;
 const settings = dbm.settings;
 const access = dbm.access;
+const Marks = dbm.marks.Marks;
 const App = @import("app.zig").App;
+const StepAsk = @import("app.zig").StepAsk;
 const widgets = @import("widgets.zig");
 const status = @import("status.zig");
 const Msg = status.Msg;
@@ -38,13 +40,15 @@ pub fn deinit(app: *App) void {
         late = out.converted;
         out.deinit(app.gpa);
     }
+    app.slot.deinit();
     app.clearTable();
     if (app.reopen) |*k| k.deinit(app.gpa); // saiu no meio de um F5
     app.clearResult();
     app.clearGlobal();
     app.clearTerms();
+    app.steps.deinit(app.gpa);
+    app.term_marks.deinit(app.gpa);
     app.gpa.free(app.terms_text);
-    app.gpa.free(app.slot.req.terms_text); // pesquisa cortada pela saida
     app.gpa.free(app.slot.req.hits); // exportacao da busca global cortada pela saida
     app.gpa.free(app.counts);
     app.freeMarks();
@@ -142,51 +146,116 @@ pub fn editFilters(app: *App) void {
 }
 
 pub fn freeMarks(app: *App) void {
-    for (app.marks) |*list| {
-        for (list.items) |k| app.gpa.free(k);
-        list.deinit(app.gpa);
-    }
-    app.gpa.free(app.marks);
-    app.marks = &.{};
+    app.marks.deinit(app.gpa);
     app.only_marked = false;
 }
 
 // Arquivo novo: nenhuma linha marcada, uma lista por tabela
 pub fn resetMarks(app: *App, n: usize) void {
     app.freeMarks();
-    app.marks = app.gpa.alloc(std.ArrayList([]const u8), n) catch &.{};
-    for (app.marks) |*list| list.* = .empty;
+    app.marks = Marks.init(app.gpa, n) catch .{};
 }
 
 pub fn marksOf(app: *const App, table: ?usize) []const []const u8 {
-    const i = table orelse return &.{};
-    return if (i < app.marks.len) app.marks[i].items else &.{};
+    return app.marks.of(table);
 }
 
-// Marca ou desmarca a linha pedida da grade de Dados, ou desmarca todas (so sem trabalho rodando)
+// Marca ou desmarca a linha pedida da grade de Dados, ou desmarca todas (tambem com um trabalho rodando: worker.Slot)
 pub fn editMarks(app: *App) void {
     const row = app.want_mark;
     const all = app.want_unmark_all;
     app.want_mark = null;
     app.want_unmark_all = false;
     const index = app.selected orelse return;
-    if (index >= app.marks.len) return;
-    const list = &app.marks[index];
-    if (all) {
-        for (list.items) |k| app.gpa.free(k);
-        list.clearRetainingCapacity();
+    changeMarks(app, &app.marks, index, if (app.data) |*g| g else null, row, all);
+    if (app.marksOf(index).len == 0) app.only_marked = false;
+}
+
+fn changeMarks(app: *App, marks: *Marks, table: usize, grid: ?*const dbm.Grid, row: ?usize, all: bool) void {
+    if (all) marks.clear(app.gpa, table);
+    if (row) |r| if (grid) |g| if (r < g.keys.len) marks.toggle(app.gpa, table, g.keys[r]) catch {}; // sem memoria: nao marca
+}
+
+// O mesmo na grade das linhas achadas da Pesquisa Avancada. Nenhuma linha sai dela agora (so na proxima consulta); sem
+// marcadas, "So as marcadas" desliga e a grade volta a ter todas as achadas
+pub fn editTermMarks(app: *App) void {
+    const row = app.want_term_mark;
+    const all = app.want_term_unmark;
+    app.want_term_mark = null;
+    app.want_term_unmark = false;
+    const table = app.termsTable() orelse return;
+    changeMarks(app, &app.term_marks, table, if (app.terms_grid) |*g| g else null, row, all);
+    if (app.terms_only_marked and app.term_marks.of(table).len == 0) {
+        app.terms_only_marked = false;
+        app.want_terms_page = app.termsHitWanted();
     }
-    if (row) |r| if (app.data) |g| if (r < g.keys.len) {
-        const at = for (list.items, 0..) |k, i| {
-            if (std.mem.eql(u8, k, g.keys[r])) break i;
-        } else null;
-        if (at) |i| {
-            app.gpa.free(list.orderedRemove(i));
-        } else if (app.gpa.dupe(u8, g.keys[r])) |k| {
-            list.append(app.gpa, k) catch app.gpa.free(k);
-        } else |_| {}
+}
+
+// Nenhuma linha marcada entre as achadas (pesquisa nova, Limpar, outro arquivo)
+pub fn resetTermMarks(app: *App) void {
+    app.term_marks.deinit(app.gpa);
+    app.term_marks = Marks.init(app.gpa, if (app.db.isOpen()) app.db.table_names.len else 0) catch .{};
+    app.terms_only_marked = false;
+    app.terms_shown_only = false;
+    app.ask_terms = null; // nem a pergunta delas, nem a resposta que esperava a vez
+    app.copy_scope = null;
+}
+
+// A tabela da grade da Pesquisa Avancada (indice em db.table_names)
+pub fn termsTable(app: *const App) ?usize {
+    const res = app.terms_res orelse return null;
+    return if (app.terms_hit < res.tables.len) res.tables[app.terms_hit].table else null;
+}
+
+// Nenhuma etapa: o alvo volta a Nova pesquisa e as marcas das linhas achadas saem
+pub fn clearSteps(app: *App) void {
+    app.steps.clear(app.gpa);
+    app.resetTermMarks();
+}
+
+// O arquivo sai (F5, outro, Fechar): a lista que so estava na primeira etapa volta para a caixa vazia
+pub fn dropSteps(app: *App) void {
+    if (app.steps.giveBack(app.terms_text)) app.boxChanged();
+    app.clearSteps();
+}
+
+// O programa trocou o texto da caixa dos termos
+pub fn boxChanged(app: *App) void {
+    app.terms_box +%= 1;
+    app.countTerms();
+}
+
+// Pesquisar (botao, Enter, Exibir > Pesquisar termos): a caixa e mais uma etapa ou, em Nova pesquisa, a unica
+pub fn searchTerms(app: *App) void {
+    app.steps.begin(app.gpa, std.mem.sliceTo(app.terms_text, 0), app.terms_match, app.terms_ignore) catch |e|
+        return app.status.set(true, "err_generic", .{dbm.i18n.errText(e)});
+    app.start(.terms);
+}
+
+// Nova pesquisa | No resultado
+pub fn pickTarget(app: *App, in_results: bool) void {
+    app.steps.pickTarget(in_results, app.terms_text);
+    app.boxChanged();
+    app.focus_terms = true;
+}
+
+// Voltar, editar ou tirar uma etapa (so sem trabalho rodando): as que ficam sao pesquisadas de novo
+pub fn changeSteps(app: *App, ask: StepAsk) void {
+    const next = switch (ask) {
+        .back => app.steps.back(app.gpa, app.terms_text, &app.terms_match),
+        .edit => |i| app.steps.edit(app.gpa, i, app.terms_text, &app.terms_match),
+        .remove => |i| app.steps.remove(app.gpa, i),
     };
-    if (list.items.len == 0) app.only_marked = false;
+    if (ask != .remove) app.boxChanged();
+    if (ask == .edit) app.focus_terms = true;
+    switch (next) {
+        .none => {},
+        .search => app.start(.terms),
+        .clear => {
+            app.clearSteps();
+            app.clearTerms();
+        },
+    }
 }
 
 // Sem resultado de termos (pesquisa nova, outro arquivo): o velho nunca aparece
@@ -224,6 +293,8 @@ pub fn termsButtons(app: *const App) dbm.screen.TermsButtons {
         .terms = app.terms_counted[0],
         .scope = app.terms_scope,
         .table_open = app.selected != null,
+        .steps = app.steps.done().len,
+        .can_back = app.steps.canBack(),
     });
 }
 

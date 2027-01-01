@@ -23,6 +23,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QWheelEvent>
 
 #include <cstdlib>
 
@@ -275,12 +276,14 @@ private slots:
         QVERIFY(copiado.contains(QStringLiteral("GENERADOR CGS")));
         QVERIFY(!copiado.contains(QStringLiteral("TURBINA CGI")));
 
-        // Export CSV asks confirmation and emits only the marked row when SomenteMarcadas is chosen.
-        QSignalSpy spyExport(&painel, &mdb2sql::PainelPesquisaAvancada::exportacaoCsvSolicitada);
-        btnExportar->click();
+        // Save (the report in Excel) asks too and emits only the marked row when SomenteMarcadas is chosen.
+        QSignalSpy spyExport(&painel, &mdb2sql::PainelPesquisaAvancada::relatorioSolicitado);
+        QVERIFY(btnExportar->isEnabled());
+        painel.findChild<QPushButton*>(QStringLiteral("botaoSalvarTermos"))->click();
         QCOMPARE(painel.perguntasMarcadasExibidas(), 2);
         QCOMPARE(spyExport.count(), 1);
-        const auto pagExp = spyExport.at(0).at(0).value<mdb2sql::PaginaDados>();
+        QCOMPARE(spyExport.at(0).at(0).toString(), QStringLiteral("xlsx"));
+        const auto pagExp = spyExport.at(0).at(1).value<QList<QPair<QString, mdb2sql::PaginaDados>>>().constFirst().second;
         QCOMPARE(pagExp.linhas.size(), 1);
         QCOMPARE(pagExp.linhas.at(0).at(2).toString(), QStringLiteral("GENERADOR CGS"));
 
@@ -345,16 +348,16 @@ private slots:
         QCOMPARE(painelMulti.paginasMarcadasTodas().size(), 2);
 
         QSignalSpy spyMultiExp(
-            &painelMulti, &mdb2sql::PainelPesquisaAvancada::exportacaoMultiplasPaginasSolicitada);
+            &painelMulti, &mdb2sql::PainelPesquisaAvancada::relatorioSolicitado);
         painelMulti.definirEscolhaMarcadasParaTeste(
             mdb2sql::PainelPesquisaAvancada::EscolhaMarcadas::SomenteMarcadas);
         auto* btnExpMulti =
-            painelMulti.findChild<QPushButton*>(QStringLiteral("botaoExportarTermosCsv"));
+            painelMulti.findChild<QPushButton*>(QStringLiteral("botaoSalvarTermos"));
         QVERIFY(btnExpMulti != nullptr);
         btnExpMulti->click();
         QCOMPARE(spyMultiExp.count(), 1);
         const auto abasEmitidas =
-            spyMultiExp.at(0).at(0).value<QList<QPair<QString, mdb2sql::PaginaDados>>>();
+            spyMultiExp.at(0).at(1).value<QList<QPair<QString, mdb2sql::PaginaDados>>>();
         QCOMPARE(abasEmitidas.size(), 2);
 
         // Keyboard accessibility on BarraEtapasTermos: accessible name + Delete removes step.
@@ -368,6 +371,145 @@ private slots:
         barraMulti->setFocus();
         QTest::keyClick(barraMulti, Qt::Key_Delete);
         QVERIFY(painelMulti.etapasAtivas().isEmpty());
+
+        // More steps than the bar shows: a wheel and a touchpad (pixels, no angle) go through them.
+        mdb2sql::BarraEtapasTermos cheia;
+        cheia.definirEtapas(QList<mdb2sql::EtapaPesquisaTermos>(6));
+        cheia.resize(300, 60);
+        const int topo = cheia.pontoCorpoEtapa(0).y();
+        const auto girar = [&cheia](QPoint pixels, QPoint angulo) {
+            QWheelEvent roda(QPointF(10, 10), cheia.mapToGlobal(QPointF(10, 10)), pixels, angulo, Qt::NoButton, Qt::NoModifier,
+                             Qt::NoScrollPhase, false);
+            QApplication::sendEvent(&cheia, &roda);
+            return cheia.pontoCorpoEtapa(0).y();
+        };
+        const int depois = girar({0, -8}, {});
+        QVERIFY2(depois < topo, qPrintable(QString::number(depois)));
+        QCOMPARE(girar({}, {0, 120}), topo);
+    }
+
+    // As in the other versions: the rows in the order of the pasted terms, up to Rows; the copy has every row found; "Only
+    // marked" and the question of the copy are of the table on the screen.
+    void linhasMarcasECopiaDaTabelaNaTela() {
+        QTemporaryDir dir;
+        const QString caminho = dir.filePath(QStringLiteral("duas.sqlite"));
+        criarBancoSql(caminho, {QStringLiteral("CREATE TABLE a (x TEXT)"), QStringLiteral("INSERT INTO a VALUES ('um'), ('dois'), ('tres')"),
+                                QStringLiteral("CREATE TABLE b (x TEXT)"), QStringLiteral("INSERT INTO b VALUES ('dois')")});
+        mdb2sql::CatalogoSqlite cat;
+        QVERIFY(cat.abrir(caminho));
+        mdb2sql::PainelPesquisaAvancada painel;
+        painel.definirBancoAberto(true);
+        connect(&painel, &mdb2sql::PainelPesquisaAvancada::etapasPesquisaSolicitada, &painel,
+                [&](const QList<mdb2sql::EtapaPesquisaTermos>& etapas, const QString& restrita) {
+                    painel.aplicarResultado(mdb2sql::pesquisarEtapasTermos(cat, etapas, restrita), 1);
+                });
+        int linhas = 2;
+        painel.definirLinhasNaTela([&linhas] { return linhas; });
+        QSignalSpy avisos(&painel, &mdb2sql::PainelPesquisaAvancada::copiado);
+        painel.editorTermos()->setPlainText(QStringLiteral("tres\num\ndois"));
+        painel.findChild<QPushButton*>(QStringLiteral("botaoPesquisarTermos"))->click();
+        auto* modelo = painel.modeloResultado();
+        const auto coluna = [modelo] {
+            QStringList valores;
+            for (int r = 0; r < modelo->rowCount(); ++r) {
+                valores.append(modelo->textoCelulaBruto(r, 0));
+            }
+            return valores;
+        };
+        QCOMPARE(coluna(), (QStringList{QStringLiteral("tres"), QStringLiteral("um")}));
+        painel.copiarDadosResultado();
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("x\ntres\num\ndois"));
+        QCOMPARE(avisos.takeFirst().at(0).toString(), QStringLiteral("3 linhas copiadas"));
+        linhas = 100;
+        painel.atualizarLinhasNaTela();
+        QCOMPARE(coluna().size(), 3);
+
+        auto* lista = painel.findChild<QListWidget*>(QStringLiteral("listaTabelasTermos"));
+        auto* soMarcadas = painel.findChild<QCheckBox*>(QStringLiteral("checkSoMarcadasTermos"));
+        QVERIFY(modelo->alternarMarcaLinha(1));
+        soMarcadas->setChecked(true);
+        QCOMPARE(coluna(), QStringList{QStringLiteral("um")});
+        QCOMPARE(lista->count(), 2);
+        lista->setCurrentRow(1);
+        QVERIFY(!soMarcadas->isChecked() && soMarcadas->isHidden() && painel.temLinhasMarcadas() && !painel.temMarcasNaTela());
+        painel.copiarDadosResultado();
+        QCOMPARE(painel.perguntasMarcadasExibidas(), 0);
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("x\ndois"));
+        lista->setCurrentRow(0);
+        soMarcadas->setChecked(true);
+        painel.desmarcarTodas();
+        QVERIFY(!painel.temLinhasMarcadas() && !soMarcadas->isChecked());
+        QCOMPARE(coluna().size(), 3);
+
+        // Not all the rows in the memory: the copy asks for them and the report reads that table again.
+        mdb2sql::OpcoesTermos uma;
+        uma.limiteLinhasPorTabela = 1;
+        painel.aplicarResultado(mdb2sql::pesquisarEtapasTermos(cat, {{QStringLiteral("um\ndois"), uma}}), 1);
+        QSignalSpy pedidas(&painel, &mdb2sql::PainelPesquisaAvancada::achadasSolicitadas);
+        painel.copiarDadosResultado();
+        QCOMPARE(pedidas.takeFirst().at(0).toString(), QStringLiteral("a"));
+        mdb2sql::PaginaDados lida{.tabela = QStringLiteral("a"), .colunas = {QStringLiteral("x")}, .ehNumerica = {false},
+                                  .linhas = {{QStringLiteral("um")}, {QStringLiteral("dois")}}};
+        painel.receberAchadas(lida);
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("x\num\ndois"));
+        QApplication::clipboard()->setText(QStringLiteral("outra"));
+        painel.receberAchadas(lida); // nobody waits for it any more
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("outra"));
+        // The limit keeps the rows of the first terms, not the first ones of the table.
+        QCOMPARE(modelo->textoCelulaBruto(0, 0), QStringLiteral("um"));
+        const auto poucas = mdb2sql::pesquisarEtapasTermos(cat, {{QStringLiteral("tres\ndois\num"), uma}}, QStringLiteral("a"));
+        QCOMPARE(poucas.tabelas.at(0).pagina.linhas, QList<QVariantList>{{QStringLiteral("tres")}});
+        QCOMPARE(painel.paginasInteiras().keys(), QStringList{QStringLiteral("b")});
+    }
+
+    // Cancel of a search that runs: a new one leaves its terms in the box; one in the result gives the previous back.
+    void cancelarPesquisaDevolveAAnterior() {
+        mdb2sql::PainelPesquisaAvancada painel;
+        painel.definirBancoAberto(true);
+        auto* pesquisar = painel.findChild<QPushButton*>(QStringLiteral("botaoPesquisarTermos"));
+        painel.editorTermos()->setPlainText(QStringLiteral("um"));
+        pesquisar->click(); // nobody answers it
+        painel.cancelarPesquisa();
+        QCOMPARE(painel.editorTermos()->toPlainText(), QStringLiteral("um"));
+        QVERIFY(painel.etapasAtivas().isEmpty());
+
+        mdb2sql::ResultadoPesquisaTermos resultado;
+        resultado.etapas = {{QStringLiteral("um"), {}}};
+        resultado.termosBuscados = {QStringLiteral("um")};
+        pesquisar->click();
+        painel.aplicarResultado(resultado, 1);
+        const auto* resumo = painel.findChild<QLabel*>(QStringLiteral("resumoPesquisaAvancada"));
+        const QString antes = resumo->text();
+        painel.findChild<QPushButton*>(QStringLiteral("botaoAlvoNoResultado"))->click();
+        painel.editorTermos()->setPlainText(QStringLiteral("dois"));
+        pesquisar->click();
+        QCOMPARE(resumo->text(), QStringLiteral("Pesquisando..."));
+        QVERIFY(!pesquisar->isEnabled()); // one at a time
+        painel.cancelarPesquisa();
+        QCOMPARE(resumo->text(), antes);
+        QCOMPARE(painel.etapasAtivas().size(), 1);
+        QCOMPARE(painel.editorTermos()->toPlainText(), QStringLiteral("dois"));
+
+        resultado.etapas.append({QStringLiteral("dois"), {}});
+        mdb2sql::ResultadoTabelaTermos achada{.tabela = QStringLiteral("t"), .linhasEncontradas = 1};
+        achada.pagina = {.tabela = QStringLiteral("t"), .colunas = {QStringLiteral("x")}, .ehNumerica = {false},
+                         .linhas = {{QStringLiteral("um dois")}}, .chavesLinhas = {7}};
+        achada.chavesEncontradas = {7};
+        resultado.tabelas = {achada};
+        pesquisar->click();
+        painel.aplicarResultado(resultado, 1);
+        QVERIFY(painel.modeloResultado()->alternarMarcaLinha(0));
+        QCOMPARE(painel.tabelasEncontradas(), QStringList{QStringLiteral("t")});
+        painel.editorTermos()->setPlainText(QStringLiteral("tres"));
+        pesquisar->click(); // the report is of the result on the screen, never of the search that runs
+        QVERIFY(!painel.temRelatorio() && !painel.findChild<QPushButton*>(QStringLiteral("botaoSalvarTermos"))->isEnabled());
+        QCOMPARE(painel.etapasDoResultado().size(), 2);
+        painel.cancelarPesquisa();
+        QVERIFY(painel.temRelatorio());
+        emit painel.editorTermos()->barraEtapas()->removerEtapaSolicitado(0);
+        painel.cancelarPesquisa(); // the rows of two steps would be under one
+        QCOMPARE(painel.etapasAtivas().size(), 1);
+        QVERIFY(painel.tabelasEncontradas().isEmpty() && !painel.temLinhasMarcadas());
     }
 
     void capturaTemasSemCorte() {

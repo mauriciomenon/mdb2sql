@@ -35,7 +35,7 @@ from ui.sidebar import TABLES_STYLE, Sidebar
 from ui.sql_tab import SqlTab
 from ui.terms_tab import TermsTab
 from ui.top_bar import CONTROL_HEIGHT, TAB_HEIGHT, TopBar, bar_width
-from ui.widgets import GRID_SUBMENU_WIDTH, MENU_WIDTH, SUBMENU_WIDTH, Menu, TabBar, selectable
+from ui.widgets import GRID_SUBMENU_WIDTH, MENU_WIDTH, Menu, TabBar, selectable
 from ui.worker import DatabaseWorker
 
 SEARCH_DELAY_MS = 300
@@ -180,9 +180,9 @@ class MainWindow(Actions, Menus, TopBar, ExitFlow, DatabaseFile, DataTab, DataMa
         copy_actions = [self.copy_action, self.copy_row_action, self.copy_row_header_action]
         self.tabs.addActions(copy_actions)
         # grade da aba Termos: os 3 copiar (sem a coluna Termo nas linhas), copiar os acertos e o relatorio
-        # o submenu de Exportar >, o do Exportar... da aba (BRIEF 22) e o do menu da celula, com a largura do Tauri de cada
-        self.terms_report_menu, self.terms_button_menu, self.terms_cell_menu = (Menu(self, w) for w in (SUBMENU_WIDTH, MENU_WIDTH, GRID_SUBMENU_WIDTH))
-        for menu in (self.terms_report_menu, self.terms_button_menu, self.terms_cell_menu):
+        # o do Exportar... da aba (BRIEF 22) e o do menu da celula, com a largura do Tauri de cada
+        self.terms_button_menu, self.terms_cell_menu = Menu(self, MENU_WIDTH), Menu(self, GRID_SUBMENU_WIDTH)
+        for menu in (self.terms_button_menu, self.terms_cell_menu):
             self._t(menu.setTitle, "export.terms")
             menu.addActions(self.export_terms_actions)
         # menu da celula igual nas 4 versoes (Go): na aba Data primeiro os filtros por valor, depois copiar e as linhas

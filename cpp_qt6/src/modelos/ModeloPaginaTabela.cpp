@@ -1,6 +1,7 @@
 #include "modelos/ModeloPaginaTabela.h"
 
 #include "dominio/Formatacao.h"
+#include "dominio/Idioma.h"
 
 #include <QByteArray>
 
@@ -106,6 +107,15 @@ namespace mdb2sql {
         beginResetModel();
         pagina_ = PaginaDados{};
         endResetModel();
+    }
+
+    void ModeloPaginaTabela::definirTextoNulo(const QString& texto) {
+        if (textoNulo_ != texto) {
+            textoNulo_ = texto;
+            if (rowCount() > 0) {
+                emit dataChanged(index(0, 0), index(rowCount() - 1, columnCount() - 1), {Qt::DisplayRole});
+            }
+        }
     }
 
     const PaginaDados& ModeloPaginaTabela::pagina() const {
@@ -215,7 +225,7 @@ namespace mdb2sql {
         const QVariant& valor = row.at(c);
 
         if (role == Qt::DisplayRole) {
-            return truncarTexto(formatarValor(valor), limiteExibicao);
+            return ehValorNulo(valor) ? textoNulo_ : truncarTexto(formatarValor(valor), limiteExibicao);
         }
         if (role == Qt::ToolTipRole) {
             const QString texto = formatarValor(valor);
@@ -275,7 +285,7 @@ namespace mdb2sql {
             if (colunaMarcaHabilitada_) {
                 if (section == 0) {
                     if (role == Qt::ToolTipRole) {
-                        return QStringLiteral("Marcar linha");
+                        return t("mark.tip");
                     }
                     return {};
                 }

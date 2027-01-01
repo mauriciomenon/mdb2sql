@@ -542,7 +542,8 @@ class DataTab:
         count = self.loaded_shown if self.loaded_only_marked else self.matched_rows if narrowed else total_rows
         first, last = self.loaded_offset + 1, self.loaded_offset + self.loaded_shown
         values = {"table": table, "first": num(first), "last": num(last), "count": num(count)}
-        message = tr("page.none" if not self.loaded_shown else "page.row" if first == last else "page.rows", **values)
+        message = (tr("page.row" if first == last else "page.rows", **values) if self.loaded_shown
+                   else counted("status.showing", 0, table=table, loaded=num(0)))  # "T: mostrando 0 de 0 linhas"
         if narrowed:
             message += counted("page.found", count)
         marked = len(self.marks.get(table, ()))

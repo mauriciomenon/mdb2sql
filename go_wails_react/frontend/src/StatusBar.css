@@ -76,6 +76,14 @@
   padding: 2px 10px;
 }
 
+/* Copy all and Clear (owner 31/12), one width */
+.log-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+
 /* the top border drags the height (10% of the window, 3 lines to 25%) */
 .log-resize {
   height: 6px;
