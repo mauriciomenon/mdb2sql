@@ -159,10 +159,11 @@ namespace mdb2sql {
         }
     }
 
-    // NULL as a word or as an empty cell: only in the grids; copies, filters and exports keep the value.
+    // NULL as a word or as an empty cell: only in the grids; copies, filters and exports keep the value. The Schema has no
+    // NULL of the file: a column out of the primary key stays empty.
     void JanelaPrincipal::mostrarNulos() {
         const QString texto = prefs_.exibirNulo ? t("grid.null") : QString();
-        for (ModeloPaginaTabela* modelo : {modeloDados_, modeloSchema_, modeloSql_, painelTermos_->modeloResultado()}) {
+        for (ModeloPaginaTabela* modelo : {modeloDados_, modeloSql_, painelTermos_->modeloResultado()}) {
             modelo->definirTextoNulo(texto);
         }
     }

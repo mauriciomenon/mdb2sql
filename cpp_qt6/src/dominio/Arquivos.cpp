@@ -70,6 +70,7 @@ namespace mdb2sql {
             {QStringLiteral("duckdb"), FormatoArquivo::DuckDb},   {QStringLiteral("ddb"), FormatoArquivo::DuckDb},
             {QStringLiteral("sqlite"), FormatoArquivo::Sqlite},   {QStringLiteral("db"), FormatoArquivo::Sqlite},
             {QStringLiteral("sqlite3"), FormatoArquivo::Sqlite},  {QStringLiteral("s3db"), FormatoArquivo::Sqlite},
+            {QStringLiteral("db3"), FormatoArquivo::Sqlite},
         };
         const auto it = formatos.constFind(extensao.toLower());
         return it == formatos.cend() ? std::nullopt : std::optional(*it);

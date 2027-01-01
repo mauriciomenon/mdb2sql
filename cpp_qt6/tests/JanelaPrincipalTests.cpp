@@ -654,6 +654,23 @@ private slots:
         QCOMPARE(mdb2sql::testes::lerArquivo(pasta.filePath(QStringLiteral("zeta.csv"))), QByteArray("\xEF\xBB\xBFid,nome\r\n2,yb\r\n"));
     }
 
+    // Schema: the place of each column in the primary key, only in a table that has one; out of it, empty also with Show NULL.
+    void schemaComChavePrimaria() {
+        JanelaAberta cena;
+        cena.abrirCom({QStringLiteral("CREATE TABLE a (x INTEGER, y TEXT, z TEXT, PRIMARY KEY (y, x))"), QStringLiteral("CREATE TABLE b (x INTEGER)"),
+                       QStringLiteral("CREATE TABLE c (x INTEGER)")},
+                      QStringLiteral("a"));
+        auto* schema = cena.achar<QTableView>("gradeSchema")->model();
+        QTRY_COMPARE(schema->columnCount(), 4);
+        cena.janela.findChild<QAction*>(QStringLiteral("acaoExibirNulo"))->trigger();
+        QCOMPARE(schema->headerData(3, Qt::Horizontal).toString(), QStringLiteral("Chave primária"));
+        QCOMPARE((QStringList{schema->index(0, 3).data().toString(), schema->index(1, 3).data().toString(), schema->index(2, 3).data().toString()}),
+                 (QStringList{QStringLiteral("2"), QStringLiteral("1"), QString()}));
+        cena.escolher(QStringLiteral("b"));
+        QTRY_COMPARE(schema->columnCount(), 3);
+        mdb2sql::gravarPreferencias({});
+    }
+
     // Templates: an empty box gets the query, one with text gets it after it; of two queries, the result of the last one.
     void modelosDoSql() {
         JanelaAberta cena;

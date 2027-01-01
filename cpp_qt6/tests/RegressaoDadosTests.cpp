@@ -1,4 +1,5 @@
 // Data-safety regressions: values, types and rows must never change, vanish or be swallowed silently.
+#include "dominio/Arquivos.h"
 #include "dominio/Idioma.h"
 #include "dominio/ModelosSql.h"
 #include "infra/CatalogoDuckDb.h"
@@ -920,6 +921,7 @@ private slots:
 
     // A file with an extension of no format is SQLite, what Save writes with it: in every export.
     void extensaoDesconhecidaEIgualEmTodoLugar() {
+        QVERIFY(mdb2sql::formatoDaExtensao(QStringLiteral("DB3")) == mdb2sql::FormatoArquivo::Sqlite); // the open window lists it
         const QString banco = arquivo("ext.sqlite");
         criarBancoSql(banco, {QStringLiteral("CREATE TABLE t (x TEXT)"), QStringLiteral("INSERT INTO t VALUES ('a')")});
         CatalogoSqlite sqlite;
