@@ -215,6 +215,17 @@ def test_closing_or_opening_another_file_stops_the_row_counts(qtbot, people_db: 
     assert stopped == [True, True] and win.table_list.topLevelItemCount() == 0
 
 
+def test_schema_shows_the_primary_key_only_in_a_table_with_one(window: MainWindow) -> None:
+    model = window.schema_model
+    keyed = [{"column_name": "x", "column_type": "INTEGER", "null": "NO", "key": 1}, {"column_name": "y", "column_type": "TEXT", "null": "YES", "key": None}]
+    window.set_show_null(True)  # a coluna fora da chave fica vazia: nao e um NULL do banco
+    for schema, title, cells in ((keyed, "Primary key", ["1", ""]), ([{k: v for k, v in c.items() if k != "key"} for c in keyed], "Nullable", ["No", "Yes"])):
+        window.loaded_schema = schema
+        window._show_schema()
+        last = model.columnCount() - 1
+        assert model.headerData(last, Qt.Orientation.Horizontal) == title and [model.index(r, last).data() for r in range(2)] == cells
+
+
 def test_select_sort_search_and_copy(qtbot, window: MainWindow) -> None:
     _select_table(qtbot, window, "people")
     assert window.info_label.text() == "people: rows 1 to 3 of 3"

@@ -94,7 +94,7 @@ class LogPanel:
     def log(self, text: str, level: str = "info") -> None:
         """Linha do painel Log; level 'error' ou 'warning' entra na barra de status quando o painel esta recolhido."""
         self.log_view.appendPlainText(f"{datetime.now():%H:%M:%S}  {text}")
-        self.copy_log_action.setEnabled(True)
+        self._set_log_filled(True)
         if level in self._latest:
             self._latest[level] = text
             if self.log_dock.isHidden():
@@ -103,7 +103,12 @@ class LogPanel:
 
     def clear_log(self) -> None:
         self.log_view.clear()
-        self.copy_log_action.setEnabled(False)
+        self._set_log_filled(False)
+
+    def _set_log_filled(self, filled: bool) -> None:
+        # Log vazio: nada a copiar nem a limpar, no menu e nos dois botoes
+        for item in (self.copy_log_action, self.log_copy_button, self.log_clear_button):
+            item.setEnabled(filled)
 
     def set_log_visible(self, visible: bool) -> None:
         self.log_action.setChecked(bool(visible))
