@@ -102,6 +102,7 @@ pub const plan = [_]Step{
     .{ .name = "p_export_menu", .action = .export_menu, .w = default_size[0], .h = default_size[1] },
     .{ .name = "q_ctrlf_search", .action = .key_ctrl_f, .w = default_size[0], .h = default_size[1] },
     .{ .name = "r_schema", .action = .schema_tab, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "r_schema_narrow", .action = .schema_tab, .w = narrow_size[0], .h = narrow_size[1] },
     .{ .name = "r_sql_empty", .action = .sql_tab, .w = default_size[0], .h = default_size[1] },
     // 1.5.0: Modelos... aberto (os 7 modelos) e um modelo na caixa (nao executa: sem resultado)
     .{ .name = "r_sql_templates", .action = .sql_templates, .w = default_size[0], .h = default_size[1] },
@@ -175,6 +176,7 @@ pub const plan = [_]Step{
     .{ .name = "b_about_pt_br", .action = .about, .w = default_size[0], .h = default_size[1] },
     .{ .name = "j_prompt_pt_br", .action = .prompt, .w = default_size[0], .h = default_size[1] },
     .{ .name = "g_log_pt_br", .action = .log, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "g_log_narrow_pt_br", .action = .log, .w = narrow_size[0], .h = narrow_size[1] },
     .{ .name = "i_table_es", .action = .lang_es, .w = default_size[0], .h = default_size[1] },
     .{ .name = "u_terms_es", .action = .terms_show, .w = default_size[0], .h = default_size[1] },
     .{ .name = "u_terms_empty_es", .action = .terms_empty, .w = default_size[0], .h = default_size[1] },

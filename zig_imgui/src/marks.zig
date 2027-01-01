@@ -24,6 +24,13 @@ pub const Marks = struct {
         m.* = .{};
     }
 
+    pub fn dupe(m: *const Marks, gpa: Allocator) Allocator.Error!Marks {
+        var own = try init(gpa, m.tables.len);
+        errdefer own.deinit(gpa);
+        for (m.tables, 0..) |keys, i| for (keys.keys()) |k| try own.add(gpa, i, k);
+        return own;
+    }
+
     pub fn of(m: *const Marks, table: ?usize) []const []const u8 {
         const i = table orelse return &.{};
         return if (i < m.tables.len) m.tables[i].keys() else &.{};

@@ -56,6 +56,7 @@ pub const rows_match_one = "{d} de {d} fila coincide";
 pub const schema_column = "Columna";
 pub const schema_type = "Tipo";
 pub const schema_null = "Admite nulo";
+pub const schema_key = "Clave primaria";
 pub const null_text = "NULL";
 pub const yes = "Sí";
 pub const no = "No";
@@ -134,6 +135,7 @@ pub const terms_ask_copy_one = "¿Copiar todas las filas encontradas de esta tab
 pub const terms_all_found = "Todas las encontradas";
 pub const terms_marked_rows = "Solo las {d} marcadas";
 pub const terms_marked_rows_one = "Solo la {d} marcada";
+pub const terms_unmark = "Desmarcar todas";
 pub const menu_term_match = "Comparación de términos";
 pub const terms_run = "Buscar términos";
 pub const terms_search = "Buscar";
@@ -239,7 +241,6 @@ pub const close = "Cerrar";
 pub const cancel = "Cancelar";
 pub const copy = "Copiar";
 pub const copy_all = "Copiar todo";
-pub const clear = "Borrar";
 
 // SQLite convertido, Guardar y Salir
 pub const converted_title = "Base de datos no guardada"; // dono 16/12 16h30 (opcao 3)
@@ -294,6 +295,7 @@ pub const sql_rows = "{d} filas";
 pub const sql_rows_one = "{d} fila";
 pub const sql_cols = "{d} columnas";
 pub const sql_cols_one = "{d} columna";
+pub const log_sql_done = "SQL: {s} en {d} ms";
 pub const source_access_odbc = "Access ODBC";
 pub const source_access_mdbtools = "mdbtools";
 

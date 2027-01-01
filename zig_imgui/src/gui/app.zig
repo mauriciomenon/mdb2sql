@@ -155,7 +155,7 @@ pub const App = struct {
     want_filter: ?struct { col: usize, value: ?[]u8 } = null, // novo filtro pedido (valor do gpa; null = NULL)
     want_unfilter: ?usize = null, // remover o filtro de indice N
     want_clear_filters: bool = false,
-    // Linhas marcadas (item 31), por tabela, enquanto o arquivo estiver aberto. Mudam so sem trabalho rodando (o pedido as le)
+    // Linhas marcadas (item 31), por tabela, enquanto o arquivo estiver aberto (o pedido em andamento tem copias: worker.Slot)
     marks: Marks = .{},
     data_key: ?query.RowKey = null, // identidade de linha da tabela aberta
     marked_top: usize = 0, // as primeiras linhas de `data` sao as marcadas
@@ -347,7 +347,7 @@ pub const App = struct {
         hidden: std.ArrayList([]const u8) = .empty, // do gpa: as colunas ocultas pelo nome, como a ordem (PR 32)
         sort_name: []const u8 = "", // do gpa: a ordem pelo nome da coluna, que pode mudar de lugar no disco (PR 32)
         sort_desc: bool = false,
-        // as ocultas do Schema (as 3 colunas fixas, pela posicao): ficam no F5 com as larguras dele, como as da aba
+        // as ocultas do Schema (as colunas fixas, pela posicao): ficam no F5 com as larguras dele, como as da aba
         // Dados (15/12, as 4)
         schema_hidden: @FieldType(GridSel, "hidden") = .empty,
         // a medida pendente de cada grade (outra tabela ou idioma sem a grade desenhada ainda): o F5 a mantem
@@ -585,17 +585,13 @@ pub const App = struct {
             defer ig.igEndTabItem();
             app.tab = .schema;
             if (app.schema) |*g| {
-                // cabecalhos no idioma da tela (o Grid guarda os nomes em ingles)
-                const cols = [_][:0]const u8{ tr("schema_column"), tr("schema_type"), tr("schema_null") };
-                var shown = g.*;
-                shown.columns = &cols;
                 // um pouco mais de espaco entre as colunas (so o horizontal das celulas, +6 px de cada lado nos 5 das
                 // outras grades: dono 10/12)
                 const pad = ig.igGetStyle().*.CellPadding;
                 ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_CellPadding, .{ .x = px(5 + 6), .y = pad.y });
                 // a tabela no titulo da caixa Colunas, como na aba Dados (dono 14/12: o menu do cabecalho em toda grade)
                 const table = if (app.selected) |i| (if (i < app.db.table_names.len) app.db.table_names[i] else "") else "";
-                _ = drawGrid("##schema", &shown, null, &app.schema_sel, null, .plain, &app.prefs, table, 0, null, 1);
+                _ = drawGrid("##schema", g, null, &app.schema_sel, null, .plain, &app.prefs, table, 0, null, 1);
                 ig.igPopStyleVar(1);
             }
         }

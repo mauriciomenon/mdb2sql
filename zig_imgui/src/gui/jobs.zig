@@ -277,7 +277,9 @@ pub fn apply(app: *App, result: worker.Out) void {
                 app.result = g;
                 out.result = null;
                 app.result_sql = app.slot.req.sql;
-                app.sql_msg.setText(false, sqlRowsCols(&app.sql_msg.buf, g.rows.len, g.columns.len, g.truncated));
+                app.sql_msg.replace(false, sqlRowsCols(&app.sql_msg.buf, g.rows.len, g.columns.len, g.truncated));
+                var lb: [160]u8 = undefined;
+                logLine(i18n.fmt(&lb, "log_sql_done", .{ app.sql_msg.text(), out.sql_ms }));
             }
         },
         .terms => {
@@ -332,9 +334,10 @@ pub fn apply(app: *App, result: worker.Out) void {
                 .duckdb => .duckdb,
                 .xlsx, .csv => .xlsx,
             });
-            // .xlsx: o que o Excel nao comporta aparece na mesma linha, em destaque (nada some calado)
+            // .xlsx: o que o Excel nao comporta aparece na mesma linha e a faz um aviso (nada some calado)
             const p = &app.slot.progress;
-            app.status.setText(p.cut_cells + p.cut_cols > 0, dbm.screen.exportedText(&app.status.buf, r.export_kind, out.exported, r.destPath(), p.cut_cells, p.cut_cols));
+            app.status.replace(false, dbm.screen.exportedText(&app.status.buf, r.export_kind, out.exported, r.destPath(), p.cut_cells, p.cut_cols));
+            logEvent(if (p.cut_cells + p.cut_cols > 0) .warn else .info, app.status.text());
         } else if (out.err.? == error.WideIntegers) {
             app.ask_wide = app.slot.progress.wide;
             return; // ainda nao acabou: `saving` e `exit_save` esperam a resposta (drawWide)

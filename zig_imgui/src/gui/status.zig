@@ -130,13 +130,14 @@ pub fn drawLogPanel(app: *App, h: f32) void {
     ig.igAlignTextToFramePadding();
     textSlice(tr("log_title"));
     const copy_l = tr("copy_all");
-    const clear_l = tr("clear");
-    const right = buttonWidth(copy_l) + buttonWidth(clear_l) + ig.igGetStyle().*.ItemSpacing.x;
+    const clear_l = tr("terms_clear"); // o da Pesquisa Avancada, com a medida do Copiar tudo (1.5.11, as 5)
+    const w = @max(buttonWidth(copy_l), buttonWidth(clear_l));
+    const right = 2 * w + ig.igGetStyle().*.ItemSpacing.x;
     ig.igSameLine(0, -1);
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - right));
-    if (button(copy_l)) copyLog();
+    if (widgets.sizedButton(copy_l, w, false)) copyLog();
     ig.igSameLine(0, -1);
-    if (button(clear_l)) session_log.clear();
+    if (widgets.sizedButton(clear_l, w, false)) session_log.clear();
     // somente leitura: o ImGui seleciona e copia (Ctrl+C) sem mudar o texto
     const empty = struct {
         var z: [1:0]u8 = .{0};

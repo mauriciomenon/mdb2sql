@@ -335,6 +335,10 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         .{ "terms_all_found", "All found", "Todas as encontradas", "Todas las encontradas" },
         .{ "terms_marked_rows", "Only the {d} marked", "Só as {d} marcadas", "Solo las {d} marcadas" },
         .{ "export_whole_db", "Whole database", "Banco inteiro", "Base de datos entera" },
+        // 1.5.11 (dono 31/12): os textos do C++ nas 5
+        .{ "schema_key", "Primary key", "Chave primária", "Clave primaria" },
+        .{ "terms_unmark", "Unmark all", "Desmarcar todas", "Desmarcar todas" },
+        .{ "log_sql_done", "SQL: {s} in {d} ms", "SQL: {s} em {d} ms", "SQL: {s} en {d} ms" },
     };
     inline for (want) |w| {
         inline for (0..3) |l| try t.expectEqualStrings(w[l + 1], @field(catalogs[l], w[0]));
@@ -523,4 +527,5 @@ test "review 30/11: counts with the thousands mark of the language, as Python" {
     try t.expectEqualStrings("4.452", num(&b, @as(i64, 4452))); // o espanhol tambem com 4 digitos, como o Python
     try t.expectEqualStrings("27", num(&b, @as(u32, 27)));
     try t.expectEqualStrings("-1.000", num(&b, @as(i64, -1000)));
+    try t.expectEqualStrings("SQL: 2 filas, 3 columnas en 1.234 ms", fmt(&b, "log_sql_done", .{ "2 filas, 3 columnas", @as(u64, 1234) })); // 1.5.11
 }

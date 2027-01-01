@@ -54,10 +54,11 @@ files). Nothing else is needed to open Access files.
 
 ## Access files: one conversion to SQLite
 
-Opening an `.accdb`/`.mdb` converts every table once into a temporary SQLite file in the subfolder `mdb2sql-zig` of
-the user's temporary folder (Windows `%TEMP%`), else of the system one (`%SystemRoot%\Temp`, Linux `/tmp`), last next
-to the source file (the first where a file can be created; on Linux only the user who opened the file can read that
-subfolder), and the program reads that file (the status line says `Opened via mdbtools, converted to SQLite`). Each table
+Opening an `.accdb`/`.mdb` converts every table once into a temporary SQLite file in the subfolder `mdb2sql-zig` (Linux:
+`mdb2sql-zig-<user id>`, one per user) of the user's temporary folder (Windows `%TEMP%`), else of the system one
+(`%SystemRoot%\Temp`, Linux `/tmp`), last in `mdb2sql-zig` next to the source file (the first where a file can be created;
+on Linux only the user who opened the file can read that subfolder, and a link in its place is never followed), and the
+program reads that file (the status line says `Opened via mdbtools, converted to SQLite`). Each table
 is created by SQLite itself with the Access type of every column in its schema: `Byte`, `Integer`, `Long Integer` and
 `Numeric (p, 0)` up to 18 digits INTEGER, `Currency` DECIMAL(19,4), `Numeric (p, s)` DECIMAL(p,s), `Single` REAL,
 `Double` DOUBLE, `DateTime` TIMESTAMP (ISO text `2026-07-14 10:30:00`), Yes/No BOOLEAN (0/1), OLE/binary BLOB, text
@@ -165,13 +166,16 @@ as `Loading <table>` in the line under the grid.
   engine's rowid (DuckDB tables; SQLite tables, so also the converted Access file); a view, a SQLite table
   `WITHOUT ROWID` or a table with a column of its own called `rowid` has none and uses the text of the whole row, so
   identical rows are marked together.
-- **Schema** tab: column, type, nullable (Yes / No in the screen language, also in its export).
+- **Schema** tab: column, type, nullable (Yes / No in the screen language) and, only when the table has a primary key,
+  **Primary key**: the position of each column in the key (1, 2...; in a DuckDB file always 1), empty in the others.
+  **Export > Current table schema** has the same columns; **Database schema** never has the key.
 - **SQL** tab: read-only. Statements are classified by DuckDB's statement type, not by text: queries (`SELECT`,
   `WITH`, `VALUES`, `SHOW`, `DESCRIBE`, `SUMMARIZE`, reading `PRAGMA`s) and `EXPLAIN` (inside a rolled back
   transaction) run; anything else is refused before running with `The SQL tab only reads the database: this command
   is not allowed` (the file, the converted copy and the memory database never change). The empty box shows
   `SELECT * FROM ...`; **Run** (Ctrl+Enter in the box), the grid shows up to the number of **Rows**, as the other 3; a run that works clears the previous error next
-  to the button and in the status bar, an error clears the old grid.
+  to the button and in the status bar and leaves a line in the Log with its time (`SQL: 2 rows, 3 columns in 12 ms`); an
+  error clears the old grid.
 - **Advanced Search** tab, top to bottom: one line above the box with **Exact** | **Contains** (the mode of this search, the same as in **Preferences...**) and, at the right, "One term
   per line; Ctrl+Enter new line" and a circled **?** that opens "How the search compares" (the examples in a table and
   the rules; Close, Enter, Esc and the X close it); the box (type or paste the terms, for example an Excel column; a
@@ -214,7 +218,8 @@ as `Loading <table>` in the line under the grid.
   Close clear them (the list of the first step goes back to an empty box).
 - **Marked rows of the Advanced Search**: the grid of the rows found has the same boxes, Space and menu items as the Data
   tab, with marks of its own, per table. **Only marked**, at the right of the line under the grid, asks the database only
-  for them, also the ones past the Rows limit; a row just unmarked stays until the next query. With marks, Copy Data asks
+  for them, also the ones past the Rows limit; a row just unmarked stays until the next query. **Unmark all**, beside it,
+  does the same as the menu item. With marks, Copy Data asks
   `Copy all rows found in this table or only the <n> marked?` and Save, Export... and the report ask `Export all rows
   found or only the <n> marked?`: **All found** (the default), **Only the <n> marked** or **Cancel**. Another step, Back,
   editing and removing a step keep the marks of the rows still found; a new search, Clear, F5, another file and Close
@@ -243,7 +248,8 @@ as `Loading <table>` in the line under the grid.
   (table, column, type, nullable; `<database>_schema`), **All tables to CSV (one file per table)...** (a native folder
   picker; when some files already exist, one question of the program, titled Export: `<n> files already exist in this
   folder. Replace them?` with **Yes** and **No**, the default; Esc and the X are No), **SQL result** > CSV / Excel /
-  SQLite / DuckDB (repeated column names become unique, as the grid shows them), **All-tables search
+  SQLite / DuckDB (the result of the last command; a repeated column name gets `_2`, `_3`... in SQLite and DuckDB, as on
+  the grid, and CSV and Excel keep it; the result of `EXPLAIN` or `PRAGMA` goes only to CSV or Excel), **All-tables search
   result (Excel)...** (one sheet per table with rows: the rows the search finds, every column; `<database>_busca`),
   **Advanced Search report** > Excel / CSV / SQLite / DuckDB, and, after a line, **Whole database** > Excel / SQLite /
   DuckDB: a copy of every table, which does not count as Save (a converted Access file is still asked about on exit). The

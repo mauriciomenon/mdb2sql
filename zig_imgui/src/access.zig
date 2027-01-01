@@ -4,7 +4,7 @@
 // (Windows only, optional, faster), (b) the embedded mdbtools (mdb-tables / mdb-schema / mdb-export), (c) a clear
 // message. MDB2SQL_ACCESS_READER=odbc|mdbtools forces one of them. Either way the tables are written once into
 // a SQLite file in the temporary folder (pickTempDir: the user's, else the system's, last the folder of the source
-// file; always in the subfolder mdb2sql-zig), through DuckDB's sqlite extension, and the program reads that file.
+// file; always in a subfolder of the program), through DuckDB's sqlite extension, and the program reads that file.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -46,6 +46,13 @@ pub const Options = struct {
 
 pub const temp_subdir = "mdb2sql-zig";
 
+// A subpasta do programa numa pasta temporaria. No Linux uma por usuario: /tmp e de todos, e com um nome so o segundo usuario
+// da maquina caia sempre na pasta do arquivo de origem
+pub fn userSubdir(buf: *[temp_subdir.len + 11]u8) []const u8 {
+    if (is_windows) return temp_subdir;
+    return std.fmt.bufPrint(buf, temp_subdir ++ "-{d}", .{std.os.linux.getuid()}) catch unreachable;
+}
+
 // !T: Folder of the converted SQLite: the first of `dirs` where a file can be created (the user's temporary folder,
 // then the system's), last the folder of the source file, in the program's own subfolder. Nothing is asked.
 pub fn pickTempDir(io: Io, buf: []u8, dirs: []const []const u8, source_path: []const u8) ![]const u8 {
@@ -65,8 +72,8 @@ const private_dir: Io.File.Permissions = if (is_windows) .default_dir else .from
 fn canCreateIn(io: Io, dir: []const u8) !void {
     const status = try Io.Dir.cwd().createDirPathStatus(io, dir, private_dir);
     if (!is_windows and status == .existed) {
-        // de uma versao anterior (0755); a de outro usuario da erro aqui, e vale a pasta seguinte
-        var d = try Io.Dir.cwd().openDir(io, dir, .{ .iterate = true });
+        // de uma versao anterior (0755); a de outro usuario, ou um link posto no lugar dela, da erro aqui, e vale a seguinte
+        var d = try Io.Dir.cwd().openDir(io, dir, .{ .iterate = true, .follow_symlinks = false });
         defer d.close(io);
         try d.setPermissions(io, private_dir);
     }
@@ -200,9 +207,10 @@ fn pidAlive(io: Io, id: u32) bool {
 }
 
 // !T: Crash cleanup: deletes the temporaries (<pid>-*.sqlite/.csv) left in `dir` by programs that no longer run.
-// Returns how many were deleted. Files of running programs (this one included) stay.
+// Returns how many were deleted. Files of running programs (this one included) stay. A link is not followed: it would
+// delete files of the folder it points to.
 pub fn cleanupStale(io: Io, dir_path: []const u8) usize {
-    var dir = Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true }) catch return 0;
+    var dir = Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true, .follow_symlinks = false }) catch return 0;
     defer dir.close(io);
     var deleted: usize = 0;
     var it = dir.iterate();
@@ -960,6 +968,31 @@ test "temporary folder of the converted file: only its user reads it on Linux, a
         const st = try tmp.dir.statFile(t.io, temp_subdir, .{});
         try t.expectEqual(0o700, st.permissions.toMode() & 0o777);
     }
+}
+
+// /tmp e de todos: um link com o nome da pasta, posto por outro usuario, levava a permissao 0700 a pasta para onde ele aponta
+test "temporary folder of the converted file: only its user reads it on Linux; a link in its place is passed over and its target stays as it was" {
+    if (is_windows) return error.SkipZigTest;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(t.io, "alvo");
+    try tmp.dir.writeFile(t.io, .{ .sub_path = "alvo/2026-nota.csv", .data = "x" }); // parece a sobra do processo 2026
+    try tmp.dir.symLink(t.io, "alvo", "link", .{ .is_directory = true });
+    var target = try tmp.dir.openDir(t.io, "alvo", .{ .iterate = true });
+    defer target.close(t.io);
+    try target.setPermissions(t.io, .fromMode(0o755));
+    var b: [2][256]u8 = undefined;
+    const link = try std.fmt.bufPrint(&b[0], ".zig-cache/tmp/{s}/link", .{tmp.sub_path});
+    const next = try std.fmt.bufPrint(&b[1], ".zig-cache/tmp/{s}/next", .{tmp.sub_path});
+    var buf: [512]u8 = undefined;
+    try t.expectEqualStrings(next, try pickTempDir(t.io, &buf, &.{ link, next }, "DB.accdb"));
+    try t.expectEqual(0o755, (try tmp.dir.statFile(t.io, "alvo", .{})).permissions.toMode() & 0o777);
+    try t.expectEqual(0, cleanupStale(t.io, link));
+    try tmp.dir.access(t.io, "alvo/2026-nota.csv", .{});
+    // uma pasta por usuario em /tmp
+    var sub: [temp_subdir.len + 11]u8 = undefined;
+    const uid = userSubdir(&sub)[temp_subdir.len + 1 ..];
+    try t.expectEqual(std.os.linux.getuid(), try std.fmt.parseInt(u32, uid, 10));
 }
 
 fn cellOf(db: *Db, sql: [:0]const u8) ![]u8 {

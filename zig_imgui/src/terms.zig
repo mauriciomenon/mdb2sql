@@ -136,6 +136,23 @@ pub fn foldKey(a: Allocator, text: []const u8, fold: enum { case, accents }) All
     return out.toOwnedSlice(a);
 }
 
+// A linha sem os espacos das pontas, tambem os do Unicode, como o strip do Python (UTF-8 invalido: so os ASCII)
+fn trimLine(line: []const u8) []const u8 {
+    const view = std.unicode.Utf8View.init(line) catch return std.mem.trim(u8, line, &std.ascii.whitespace);
+    var it = view.iterator();
+    var start = line.len;
+    var end: usize = 0;
+    var at: usize = 0; // onde comeca a letra lida
+    while (it.nextCodepoint()) |c| : (at = it.i) switch (c) {
+        0x09...0x0D, 0x1C...0x20, 0x85, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000 => {},
+        else => {
+            start = @min(start, at);
+            end = it.i;
+        },
+    };
+    return line[@min(start, end)..end];
+}
+
 // Termos da caixa e repetidos ("8 termos, 1 repetido"; o Pesquisar so com algum termo): refeitos quando o texto ou
 // as Preferencias mudam
 pub fn countBox(a: Allocator, text: []const u8, ignore: Ignore) Allocator.Error![2]usize {
@@ -156,7 +173,7 @@ pub fn parse(a: Allocator, text: []const u8, ignore: Ignore) Allocator.Error!Lis
     var repeated: usize = 0;
     var lines = Lines.init(text);
     while (lines.next()) |raw| {
-        const term = std.mem.trim(u8, raw, &std.ascii.whitespace);
+        const term = trimLine(raw);
         if ((ignore.blank and term.len == 0) or (ignore.dash and std.mem.eql(u8, term, "-"))) continue;
         // repetido sem diferenciar maiusculas, acentuadas tambem (Tensao/TENSAO), como nas outras 3 e como a comparacao
         const key = try foldKey(a, term, .accents);
@@ -357,6 +374,7 @@ pub fn survivingMarks(db: *Db, gpa: Allocator, res: *const Result, marks: *const
         defer g.deinit();
         for (g.rows) |r| try kept.add(gpa, hit.table, r[0] orelse continue);
     }
+    try progress.check(); // Cancelar durante a ultima tabela tambem e cancelar
     return kept;
 }
 
@@ -485,6 +503,9 @@ const key_col = "mdb2sql_k"; // a identidade da linha em rows_name
 const term_col = "mdb2sql_o"; // o primeiro termo da 1a etapa que a achou
 const place_col = "mdb2sql_n"; // a posicao dela na tabela (so sem rowid)
 const text_col = "mdb2sql_x"; // o texto que a etapa compara com os termos
+const found_col = "c{d}"; // em rows_name, a coluna da tabela pela posicao: o nome dela pode ser um dos de cima
+
+const From = enum { table, rows }; // as celulas da linha lidas da tabela ou de rows_name
 
 // !T: The steps in one table as CTEs: cells_name of step 0, each row of the table with its identity and all its cells in
 // one list (as text, and the numeric ones also by value when a step needs it); of each other step, the rows the one before
@@ -493,13 +514,14 @@ const text_col = "mdb2sql_x"; // o texto que a etapa compara com os termos
 // column and step, nor the row as a struct: three steps on tables of 1,800 columns took minutes, and seconds on the 255 of an
 // Access table.
 fn writeSteps(out: *std.ArrayList(u8), a: Allocator, table: []const u8, hit: Table, steps: []const StepTerms, n: usize, rows: bool) Allocator.Error!void {
+    const from: From = if (rows) .rows else .table;
     if (rows) try writeFound(out, a, table, hit, steps, n);
     try out.print(a, cells_name ++ " AS {s}MATERIALIZED (SELECT {s} AS k, ", .{ n, 0, if (steps.len > 1) "" else "NOT ", if (rows) row ++ "." ++ key_col else query.idExpr(hit.key, hit.from) });
-    try writeTexts(out, a, hit);
+    try writeTexts(out, a, hit, from);
     try out.appendSlice(a, " AS v");
     if (byValue(hit, steps)) {
         try out.appendSlice(a, ", ");
-        try writeValues(out, a, hit);
+        try writeValues(out, a, hit, from);
         try out.appendSlice(a, " AS w");
     }
     if (rows) try out.print(a, " FROM " ++ rows_name ++ " AS " ++ row, .{n}) else try writeSource(out, a, table, hit);
@@ -525,18 +547,21 @@ fn writeSteps(out: *std.ArrayList(u8), a: Allocator, table: []const u8, hit: Tab
 fn writeFound(out: *std.ArrayList(u8), a: Allocator, table: []const u8, hit: Table, steps: []const StepTerms, n: usize) Allocator.Error!void {
     const once = hit.key == .hash; // linhas iguais de uma view sao uma so, no lugar da primeira
     try out.print(a, rows_name ++ " AS MATERIALIZED (SELECT " ++ key_col ++ ", MIN(t.ord) AS " ++ term_col ++ "{s}", .{ n, if (once) ", MIN(" ++ place_col ++ ") AS " ++ place_col else "" });
-    for (hit.columns) |col| {
-        try writeCell(out, a, ", any_value(", col, ") AS ");
-        try query.writeIdent(out, a, col);
+    for (0..hit.columns.len) |c| {
+        try writeCell(out, a, hit, c, .rows, ", any_value(", ")");
+        try out.print(a, " AS " ++ found_col, .{c});
     }
     try out.print(a, " FROM (SELECT {s} AS " ++ key_col ++ "{s}", .{ query.idExpr(hit.key, hit.from), if (once) ", row_number() OVER () AS " ++ place_col else "" });
-    for (hit.columns) |col| try writeCell(out, a, ", ", col, "");
+    for (0..hit.columns.len) |c| {
+        try writeCell(out, a, hit, c, .table, ", ", "");
+        try out.print(a, " AS " ++ found_col, .{c});
+    }
     const text = compared(steps[0].match);
     try out.print(a, ", {s}", .{text[0]});
-    try writeTexts(out, a, hit);
+    try writeTexts(out, a, hit, .table);
     if (byValue(hit, steps[0..1])) {
         try out.appendSlice(a, " || ");
-        try writeValues(out, a, hit);
+        try writeValues(out, a, hit, .table);
     }
     try out.print(a, "{s} AS " ++ text_col, .{text[1]});
     try writeSource(out, a, table, hit);
@@ -551,23 +576,23 @@ fn byValue(hit: Table, steps: []const StepTerms) bool {
     return false;
 }
 
-fn writeCell(out: *std.ArrayList(u8), a: Allocator, before: []const u8, col: []const u8, after: []const u8) Allocator.Error!void {
+fn writeCell(out: *std.ArrayList(u8), a: Allocator, hit: Table, c: usize, from: From, before: []const u8, after: []const u8) Allocator.Error!void {
     try out.print(a, "{s}" ++ row ++ ".", .{before});
-    try query.writeIdent(out, a, col);
+    if (from == .rows) try out.print(a, found_col, .{c}) else try query.writeIdent(out, a, hit.columns[c]);
     try out.appendSlice(a, after);
 }
 
 // As celulas da linha numa lista, como texto
-fn writeTexts(out: *std.ArrayList(u8), a: Allocator, hit: Table) Allocator.Error!void {
-    for (hit.columns, 0..) |col, c| try writeCell(out, a, if (c > 0) ", CAST(" else "[CAST(", col, " AS VARCHAR)");
+fn writeTexts(out: *std.ArrayList(u8), a: Allocator, hit: Table, from: From) Allocator.Error!void {
+    for (0..hit.columns.len) |c| try writeCell(out, a, hit, c, from, if (c > 0) ", CAST(" else "[CAST(", " AS VARCHAR)");
     try out.append(a, ']');
 }
 
 // As numericas pelo valor, na forma das leituras do termo (number_macros)
-fn writeValues(out: *std.ArrayList(u8), a: Allocator, hit: Table) Allocator.Error!void {
+fn writeValues(out: *std.ArrayList(u8), a: Allocator, hit: Table, from: From) Allocator.Error!void {
     var before: []const u8 = "[chr(1) || CAST(TRY_CAST(";
-    for (hit.columns, hit.numeric) |col, numeric| if (numeric) {
-        try writeCell(out, a, before, col, " AS DOUBLE) + 0 AS VARCHAR)");
+    for (hit.numeric, 0..) |numeric, c| if (numeric) {
+        try writeCell(out, a, hit, c, from, before, " AS DOUBLE) + 0 AS VARCHAR)");
         before = ", chr(1) || CAST(TRY_CAST(";
     };
     try out.append(a, ']');
@@ -614,8 +639,7 @@ fn buildRows(a: Allocator, table: []const u8, hit: Table, steps: []const StepTer
     try writeSteps(&out, a, table, hit, steps, 0, true);
     try out.appendSlice(a, if (with_key) " SELECT r." ++ key_col else " SELECT ");
     for (hit.columns, 0..) |col, c| {
-        if (c > 0 or with_key) try out.appendSlice(a, ", ");
-        try out.appendSlice(a, "r.");
+        try out.print(a, "{s}r." ++ found_col ++ " AS ", .{ if (c > 0 or with_key) ", " else "", c });
         try query.writeIdent(&out, a, col);
     }
     try out.print(a, " FROM (SELECT k, MIN(ord) AS ord FROM " ++ step_name, .{ 0, steps.len - 1 });
@@ -880,6 +904,53 @@ test "a line with only a lone accent mark does not drop the kept blank line" {
     try t.expectEqual(2, res.rows);
 }
 
+// O texto copiado da web ou do Word traz espacos do Unicode (U+00A0, o mais comum): nas pontas saem, como o trim do motor tira
+// os da celula; no meio ficam
+test "the Unicode spaces at the ends of a term go, as the other four do; a line with only them is a blank line" {
+    const text = "\u{A0}bomba\u{A0}1\u{2003}\u{A0}\r\n\u{A0}\u{3000}\n-\u{202F}\nbomba\u{A0}1\n\u{85}x\u{2028}";
+    const list = try parse(t.allocator, text, .{});
+    defer t.allocator.free(list.terms);
+    try t.expectEqual(2, list.terms.len);
+    try t.expectEqualStrings("bomba\u{A0}1", list.terms[0]);
+    try t.expectEqualStrings("x", list.terms[1]);
+    try t.expectEqual(1, list.repeated);
+    const kept = try parse(t.allocator, text, .{ .blank = false, .dash = false });
+    defer t.allocator.free(kept.terms);
+    try t.expectEqual(4, kept.terms.len);
+    try t.expect(kept.terms[1].len == 0 and std.mem.eql(u8, kept.terms[2], "-"));
+}
+
+// Uma coluna da tabela com o nome de uma das que a consulta acrescenta: os valores dela, nao o rowid nem a posicao do termo
+test "a table with columns named as the helper columns of the search keeps its own values, one step and two, table and view" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [256]u8 = undefined;
+    const duck = dbm.tmpPath(&b, &tmp, "helpers.duckdb");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.open(duck, false);
+    try db.exec("CREATE TABLE h AS SELECT * FROM (VALUES ('x', 'o1', 'n1', 'q', 'c1'), ('a', 'o2', 'n2', 'x', 'c2')) v(mdb2sql_k, mdb2sql_o, mdb2sql_n, mdb2sql_x, c0)");
+    try db.exec("CREATE VIEW hv AS SELECT * FROM h");
+    try db.open(":memory:", false);
+    try db.openReadOnly(duck);
+    var p: Progress = .{};
+    for ([_][]const []const u8{ &.{"q\nx"}, &.{ "q\nx", "c2\nc1" } }, [_][]const u8{ "x|o1|n1|q|c1; a|o2|n2|x|c2; ", "a|o2|n2|x|c2; x|o1|n1|q|c1; " }) |texts, want| {
+        var res = try searchTexts(&db, texts, ([_]Match{ .whole, .whole })[0..texts.len], null, &p);
+        defer res.deinit();
+        try t.expectEqual(2, res.tables.len);
+        for (res.tables) |hit| {
+            try t.expectEqual(2, hit.rows);
+            var g = try page(&db, t.allocator, &res, hit, .{});
+            defer g.deinit();
+            for (g.columns, hit.columns) |got, name| try t.expectEqualStrings(name, got);
+            var cells: std.ArrayList(u8) = .empty;
+            defer cells.deinit(t.allocator);
+            for (g.rows) |r| for (r, 0..) |cell, c| try cells.print(t.allocator, "{s}{s}", .{ cell orelse "NULL", if (c + 1 < r.len) "|" else "; " });
+            try t.expectEqualStrings(want, cells.items);
+        }
+    }
+}
+
 const sample_ddl = [_][:0]const u8{
     // nome com espacos nas pontas e em outra caixa; numero e data como texto; NULL; texto que so contem o termo
     "CREATE TABLE points AS SELECT * FROM (VALUES (1, 'BOMBA 1', 'U9A', DATE '2026-07-14'), (2, '  bomba 1  ', 'U9A', NULL), " ++
@@ -1064,6 +1135,10 @@ fn expectSteps(db: *Db) !void {
     try t.expect(none.rows == 0 and none.tables.len == 0);
     p.cancel.store(true, .monotonic);
     try t.expectError(error.Canceled, searchTexts(db, &.{ "bomba", "U9A" }, &.{ .contains, .whole }, null, &p));
+    // nem as marcas: nenhuma tabela com marca a conferir, como depois da ultima
+    var unmarked = try Marks.init(t.allocator, names.len);
+    defer unmarked.deinit(t.allocator);
+    try t.expectError(error.Canceled, survivingMarks(db, t.allocator, &two, &unmarked, &p));
 }
 
 test "search in steps on DuckDB and on SQLite: each step looks at the rows of the one before, marks that stay, only the marked rows" {

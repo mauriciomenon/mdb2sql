@@ -213,7 +213,12 @@ fn next(c: *Capture) void {
 
 // A lista de MDB2SQL_CAPTURE_TERMS pesquisada de novo
 fn searchList(c: *Capture, app: *App) void {
-    const text = std.Io.Dir.cwd().readFile(app.io, c.terms_file, app.terms_text[0 .. app.terms_text.len - 1]) catch return;
+    const text = std.Io.Dir.cwd().readFile(app.io, c.terms_file, app.terms_text[0 .. app.terms_text.len - 1]) catch {
+        // as perguntas das marcadas esperavam o resultado para sempre: sem a lista elas sao puladas
+        if (c.terms_file.len > 0) c.note(app.gpa, "the file of MDB2SQL_CAPTURE_TERMS could not be read");
+        c.terms_file = "";
+        return;
+    };
     app.terms_text[text.len] = 0;
     app.boxChanged();
     app.want_terms = true;

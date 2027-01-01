@@ -56,6 +56,7 @@ pub const rows_match_one = "{d} of {d} row matches";
 pub const schema_column = "Column";
 pub const schema_type = "Type";
 pub const schema_null = "Nullable";
+pub const schema_key = "Primary key";
 pub const null_text = "NULL";
 pub const yes = "Yes";
 pub const no = "No";
@@ -134,6 +135,7 @@ pub const terms_ask_copy_one = "Copy all rows found in this table or only the {d
 pub const terms_all_found = "All found";
 pub const terms_marked_rows = "Only the {d} marked";
 pub const terms_marked_rows_one = "Only the {d} marked";
+pub const terms_unmark = "Unmark all";
 pub const menu_term_match = "Term matching";
 pub const terms_run = "Search terms";
 pub const terms_search = "Search";
@@ -239,7 +241,6 @@ pub const close = "Close";
 pub const cancel = "Cancel";
 pub const copy = "Copy";
 pub const copy_all = "Copy all";
-pub const clear = "Clear";
 
 // converted SQLite, Save and Exit
 pub const converted_title = "Database not saved"; // dono 16/12 16h30 (opcao 3): o titulo diz o que houve
@@ -294,6 +295,7 @@ pub const sql_rows = "{d} rows";
 pub const sql_rows_one = "{d} row";
 pub const sql_cols = "{d} columns";
 pub const sql_cols_one = "{d} column";
+pub const log_sql_done = "SQL: {s} in {d} ms";
 pub const source_access_odbc = "Access ODBC";
 pub const source_access_mdbtools = "mdbtools";
 

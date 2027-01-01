@@ -137,8 +137,8 @@ pub const Req = struct {
     search: [256:0]u8 = @splat(0), // open (F5), select (vazio = sem busca), reload, export, search_all
     filters: []const query.Criterion = &.{}, // reload/export: filtros coluna = valor exato (a UI so muda a lista sem trabalho rodando)
     key: ?query.RowKey = null, // reload/export: identidade de linha da tabela (a do Out.key do select)
-    // select/reload/export: linhas marcadas da tabela; terms_page/terms_copy: so estas linhas achadas (vazio: todas). A UI so
-    // as muda sem trabalho rodando
+    // select/reload/export: linhas marcadas da tabela; terms_page/terms_copy: so estas linhas achadas (vazio: todas). As da UI;
+    // o Slot fica com copias
     marks: []const []const u8 = &.{},
     only_marked: bool = false, // reload, terms: so as linhas marcadas
     sort_col: ?usize = null,
@@ -185,6 +185,7 @@ pub const Out = struct {
     marked: usize = 0, // open, select, reload: as primeiras linhas de `data` sao as marcadas
     total: u64 = 0, // linhas da tabela que casam com a busca e os filtros (mais as marcadas, no topo)
     result: ?dbm.Grid = null, // sql
+    sql_ms: u64 = 0, // sql: o tempo da consulta
     exported: u64 = 0, // export: tabelas ou linhas gravadas
     converted: access.TempPath = .{}, // open de Access: o SQLite temporario (len 0 = nenhum)
     reattached: bool = false, // open que falhou depois de soltar o anterior: ele foi anexado de novo (sem a Pesquisa Avancada)
@@ -304,7 +305,11 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
             spec.with_key = spec.key != null;
             try loadRows(db, spec, req.only_marked, out);
         },
-        .sql => out.result = try db.runReadOnly(std.mem.sliceTo(&req.sql, 0), req.limit), // a aba SQL so le, ate Linhas
+        .sql => {
+            const t0 = std.Io.Timestamp.now(env.io, .awake);
+            out.result = try db.runReadOnly(std.mem.sliceTo(&req.sql, 0), req.limit); // a aba SQL so le, ate Linhas
+            out.sql_ms = @intCast(t0.durationTo(std.Io.Timestamp.now(env.io, .awake)).toMilliseconds());
+        },
         .export_ => {
             const rows = try exportJob(db, gpa, env, req, progress);
             out.exported = if (req.export_kind.saysTables()) progress.tables else rows;
@@ -435,8 +440,12 @@ fn exportJob(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *
         },
         // os esquemas chegam aqui como resultado (a UI monta o SQL)
         .result, .schema, .dbschema => {
-            const sql = std.mem.sliceTo(&req.sql, 0);
+            // um comando so e sem o ";": cabe no SELECT que passa cada valor a texto (com um comentario depois do ";" a data saia
+            // "(not text)" no CSV e no Excel, e com dois comandos os dois falhavam)
+            const sql = try gpa.dupeSentinel(u8, query.lastStatement(std.mem.sliceTo(&req.sql, 0)), 0);
+            defer gpa.free(sql);
             if (format == .sqlite or format == .duckdb) {
+                defer dropPivotTypes(db, gpa);
                 const one = try asTable(db, gpa, sql);
                 defer gpa.free(one);
                 return exporter.selection(db, env.io, format, .{ .sql = one, .sheet = "query", .typed = false }, dest, progress, 0);
@@ -492,25 +501,34 @@ fn exportJob(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *
     }
 }
 
-// !T: The SQL of the SQL tab as the source of one table: its last command (the tab only runs commands that read, so the
-// ones before it change nothing) inside a FROM, with the column names the grid shows (query.uniqueNames).
+// !T: The command of the SQL tab as the source of one table: inside a FROM, with the column names the grid shows
+// (query.uniqueNames).
 // shortcut: a command that cannot be read from (EXPLAIN, PRAGMA) gives the engine's error, write its rows to a temporary table if someone needs them
-fn asTable(db: *dbm.Db, gpa: Allocator, sql: []const u8) dbm.Error![:0]u8 {
+fn asTable(db: *dbm.Db, gpa: Allocator, sql: [:0]const u8) dbm.Error![:0]u8 {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     const a = arena.allocator();
-    var it: query.Statements = .{ .rest = sql };
-    var last = sql;
-    while (it.next()) |one| last = one;
-    const names = (try db.describe(a, try a.dupeSentinel(u8, last, 0))).names;
+    const names = (try db.describe(a, sql)).names;
     var out: std.ArrayList(u8) = .empty;
-    try out.print(a, "SELECT * FROM (\n{s}\n) AS mdb2sql_q", .{last});
+    try out.print(a, "SELECT * FROM (\n{s}\n) AS mdb2sql_q", .{sql});
     for (try query.uniqueNames(a, names), 0..) |name, i| {
         try out.appendSlice(a, if (i == 0) "(" else ", ");
         try query.writeIdent(&out, a, name);
     }
     if (names.len > 0) try out.append(a, ')');
     return gpa.dupeSentinel(u8, out.items, 0);
+}
+
+// O PIVOT sem a lista de valores cria um tipo a cada leitura, que na aba e no CSV some com o ROLLBACK e aqui ficava na
+// conexao com o COMMIT da gravacao
+fn dropPivotTypes(db: *dbm.Db, gpa: Allocator) void {
+    var g = db.run("SELECT type_name FROM duckdb_types() WHERE database_name = 'temp' AND starts_with(type_name, '__pivot_enum_')", &.{}) catch return;
+    defer g.deinit();
+    for (g.rows) |r| {
+        const sql = gpa.printSentinel("DROP TYPE temp.main.\"{s}\"", .{r[0] orelse continue}, 0) catch return;
+        defer gpa.free(sql);
+        db.exec(sql) catch {};
+    }
 }
 
 // Schema + as primeiras `limit` linhas, sem ordenacao; com a busca pedida (vazia = nenhuma) e as linhas marcadas da
@@ -563,10 +581,12 @@ pub const Slot = struct {
     progress: exporter.Progress = .{},
     thread: ?std.Thread = null,
     done: std.atomic.Value(bool) = .init(false),
+    marks: ?std.heap.ArenaAllocator = null, // as copias de req.marks e req.term_marks (keepMarks)
 
     // Preencha `req` antes. So pode haver um trabalho por vez.
     pub fn start(s: *Slot) std.Thread.SpawnError!void {
         std.debug.assert(s.thread == null);
+        try s.keepMarks();
         s.done.store(false, .release);
         s.progress.cancel.store(false, .monotonic);
         s.progress.begin(0);
@@ -608,6 +628,30 @@ pub const Slot = struct {
         if (!s.busy()) return;
         s.progress.cancel.store(true, .monotonic);
         s.db.interrupt();
+    }
+
+    // O pedido fica com copias das marcas: a tela marca e desmarca na hora, com o trabalho rodando. Valem ate o pedido
+    // seguinte (a gravacao que pergunta dos inteiros recomeca com elas)
+    fn keepMarks(s: *Slot) Allocator.Error!void {
+        var arena: std.heap.ArenaAllocator = .init(s.gpa);
+        errdefer arena.deinit();
+        const a = arena.allocator();
+        const marks = try a.alloc([]const u8, s.req.marks.len);
+        for (marks, s.req.marks) |*own, key| own.* = try a.dupe(u8, key);
+        var by_table: ?*Marks = null;
+        if (s.req.term_marks) |m| {
+            by_table = try a.create(Marks);
+            by_table.?.* = try m.dupe(a);
+        }
+        s.deinit(); // so agora: as de um pedido repetido sao as copias anteriores
+        s.marks = arena;
+        s.req.marks = marks;
+        s.req.term_marks = by_table;
+    }
+
+    pub fn deinit(s: *Slot) void {
+        if (s.marks) |*arena| arena.deinit();
+        s.marks = null;
     }
 
     // Outro arquivo vai abrir, este fecha (os numeros seriam do arquivo que sai) ou o usuario pediu outra coisa (a
@@ -1240,8 +1284,8 @@ fn expectMarks(db: *dbm.Db, table: []const u8) !void {
     try t.expectEqual(3, only.total);
 }
 
-// A unica tabela de um arquivo exportado: o nome, as colunas e quantas linhas
-fn expectOneTable(path: []const u8, name: []const u8, columns: []const []const u8, rows: u64) !void {
+// A unica tabela de um arquivo exportado: o nome, as colunas, quantas linhas e os valores ("1|a; 2|b")
+fn expectOneTable(path: []const u8, name: []const u8, columns: []const []const u8, rows: u64, values: []const u8) !void {
     var db = dbm.testDb();
     defer db.close();
     try db.openReadOnly(path);
@@ -1252,6 +1296,99 @@ fn expectOneTable(path: []const u8, name: []const u8, columns: []const []const u
     try t.expectEqual(columns.len, g.columns.len);
     for (columns, g.columns) |want, got| try t.expectEqualStrings(want, got);
     try t.expectEqual(rows, g.rows.len);
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(t.allocator);
+    for (g.rows, 0..) |row, r| for (row, 0..) |cell, c|
+        try text.print(t.allocator, "{s}{s}", .{ if (c > 0) "|" else if (r > 0) "; " else "", cell orelse "NULL" });
+    try t.expectEqualStrings(values, text.items);
+}
+
+// O resultado de um SQL nos 4 formatos: o CSV inteiro, as celulas da 2a linha do Excel e a tabela do SQLite e do DuckDB
+fn expectResult(slot: *Slot, tmp: *const t.TmpDir, sql: []const u8, csv: []const u8, cells: []const u8, columns: []const []const u8, values: []const u8) !void {
+    for ([_]ExportKind{ .result_csv, .result_xlsx, .result_sqlite, .result_duckdb }) |kind| {
+        errdefer std.debug.print("{t} of {s}: {s}\n", .{ kind, sql, slot.db.lastError() });
+        var nb: [32]u8 = undefined;
+        var b: [256]u8 = undefined;
+        slot.req = .{ .kind = .export_, .export_kind = kind };
+        setZ(&slot.req.sql, sql);
+        slot.req.setDest(dbm.tmpPath(&b, tmp, try std.fmt.bufPrint(&nb, "result{s}", .{kind.ext()})));
+        try slot.start();
+        var out = slot.wait().?;
+        defer out.deinit(t.allocator);
+        try t.expectEqual(null, out.err);
+        try t.expectEqual(1, out.exported);
+        switch (kind.format()) {
+            .csv => {
+                var cbuf: [128]u8 = undefined;
+                try t.expectEqualStrings(csv, try std.Io.Dir.cwd().readFile(t.io, slot.req.destPath(), &cbuf));
+            },
+            .xlsx => {
+                const xml = try @import("xlsx.zig").readPart(t.allocator, t.io, slot.req.destPath(), "xl/worksheets/sheet1.xml");
+                defer t.allocator.free(xml);
+                try t.expect(std.mem.indexOf(u8, xml, cells) != null);
+            },
+            .sqlite, .duckdb => try expectOneTable(slot.req.destPath(), "query", columns, 1, values),
+        }
+    }
+}
+
+test "export of a SQL result: the last command, as the grid shows it, in the 4 formats" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const sample = try dbm.startedSample(&tmp, &buf);
+    var db = sample.db;
+    defer db.close();
+    try db.openReadOnly(sample.path);
+    var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
+    // um comentario depois do ";" e dois comandos: data, decimal e HUGEINT (sum) com o valor e, no Excel, com o tipo
+    const last = "SELECT DATE '2026-01-02' AS d, 1.50::DECIMAL(6,2) AS v, sum(n) AS s FROM big;";
+    for ([_][]const u8{ last ++ " -- nota", "SELECT 9 AS z; " ++ last }) |sql|
+        try expectResult(&slot, &tmp, sql, "\xEF\xBB\xBFd,v,s\r\n2026-01-02,1.50,31125\r\n", "<c r=\"A2\" s=\"3\"><v>46024</v></c><c r=\"B2\"><v>1.50</v></c><c r=\"C2\"><v>31125</v></c>", &.{ "d", "v", "s" }, "2026-01-02|1.50|31125");
+}
+
+test "export of a PIVOT without its list of values: the names of the grid and the numbers as numbers, in the 4 formats" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const sample = try dbm.startedSample(&tmp, &buf);
+    var db = sample.db;
+    defer db.close();
+    try db.openReadOnly(sample.path);
+    var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
+    // o preparo do DuckDB so da uma coluna, "unknown"
+    try expectResult(&slot, &tmp, "PIVOT (SELECT 7 AS k, 'a' AS name, 10 AS n UNION ALL SELECT 7, 'b', 20) ON name USING sum(n)", "\xEF\xBB\xBFk,a,b\r\n7,10,20\r\n", "<c r=\"A2\"><v>7</v></c><c r=\"B2\"><v>10</v></c><c r=\"C2\"><v>20</v></c>", &.{ "k", "a", "b" }, "7|10|20");
+    try t.expectError(error.DuckDb, db.exec("ROLLBACK")); // nenhuma transacao ficou aberta
+    // nem os tipos que ele cria a cada leitura
+    var left = try db.run("SELECT count(*) FROM duckdb_types() WHERE database_name = 'temp' AND NOT internal", &.{});
+    defer left.deinit();
+    try t.expectEqualStrings("0", left.rows[0][0].?);
+}
+
+// A tela marca e desmarca na hora, com o trabalho rodando; a gravacao que pergunta dos inteiros recomeca com o mesmo pedido
+test "the request keeps its own copy of the marks: marking while the job runs changes neither list of it" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const sample = try dbm.startedSample(&tmp, &buf);
+    var db = sample.db;
+    defer db.close();
+    try db.openReadOnly(sample.path);
+    var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
+    defer slot.deinit();
+    var marks: Marks = try .init(t.allocator, 1);
+    defer marks.deinit(t.allocator);
+    for ([_][]const u8{ "1", "2" }) |key| try marks.add(t.allocator, 0, key);
+    slot.req = .{ .kind = .counts, .marks = marks.of(0), .term_marks = &marks };
+    for (0..2) |_| { // a 2a vez, de novo com o mesmo pedido
+        try slot.start();
+        try marks.toggle(t.allocator, 0, "1");
+        var out = slot.wait().?;
+        defer out.deinit(t.allocator);
+        try t.expectEqualStrings("1", slot.req.marks[0]);
+        try t.expectEqual(2, slot.req.marks.len);
+        try t.expect(slot.req.term_marks.?.total() == 2 and slot.req.term_marks.?.has(0, "1"));
+    }
 }
 
 test "export in SQLite and DuckDB: the table, its marked rows and the SQL result as the only table of a new file; the whole database in the 3 formats" {
@@ -1285,7 +1422,8 @@ test "export in SQLite and DuckDB: the table, its marked rows and the SQL result
         try t.expect(!std.ascii.eqlIgnoreCase(names[1], "a") and !std.ascii.eqlIgnoreCase(names[2], names[1]) and !std.ascii.eqlIgnoreCase(names[2], "a"));
         try t.expect(std.mem.eql(u8, names[1], "a_2") and std.mem.eql(u8, names[2], "A_3")); // como nas outras 4
         var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
-        for ([_]ExportKind.Format{ .sqlite, .duckdb }) |format| for ([_]ExportKind.What{ .table, .marked, .result }, [_]u64{ 2, 1, 1 }) |what, rows| {
+        defer slot.deinit();
+        for ([_]ExportKind.Format{ .sqlite, .duckdb }) |format| for ([_]ExportKind.What{ .table, .marked, .result }, [_]u64{ 2, 1, 1 }, [_][]const u8{ "1|Ação|10.5; 3|acao|3.0", "4|Zé|20.0", "1|2|3" }) |what, rows, values| {
             slot.req = .{ .kind = .export_, .export_kind = .of(what, format), .table = people, .columns = sel.columns, .key = sel.key, .marks = sel.data.?.keys[3..4] };
             if (what == .table) setZ(&slot.req.search, "acao"); // com a busca da tela: Ação e acao
             setZ(&slot.req.sql, sql);
@@ -1296,7 +1434,7 @@ test "export in SQLite and DuckDB: the table, its marked rows and the SQL result
             errdefer std.debug.print("{t} from {s}: {s}\n", .{ slot.req.export_kind, path, db.lastError() });
             try t.expect(out.err == null);
             try t.expectEqual(rows, out.exported);
-            if (what == .result) try expectOneTable(slot.req.destPath(), "query", &names, 1) else try expectOneTable(slot.req.destPath(), "people", &.{ "id", "name", "score" }, rows);
+            if (what == .result) try expectOneTable(slot.req.destPath(), "query", &names, 1, values) else try expectOneTable(slot.req.destPath(), "people", &.{ "id", "name", "score" }, rows, values);
         };
         // CSV e Excel: os nomes como vieram no SQL, como nas outras 4; a aba do Excel se chama query
         for ([_]ExportKind{ .result_csv, .result_xlsx }, [_][]const u8{ "out.csv", "out.xlsx" }) |kind, name| {
@@ -1493,6 +1631,7 @@ test "term search jobs (item 32): result with the first table's grid, another ta
     defer db.close();
     try db.openReadOnly(path);
     var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
+    defer slot.deinit();
     var out = try searchJob(&slot, "nada\n149\nZé\nacao");
     try t.expect(out.err == null);
     var res = out.terms.?; // a UI fica com o resultado

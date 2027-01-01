@@ -501,6 +501,14 @@ pub const Statements = struct {
     }
 };
 
+// O ultimo comando de um texto SQL, o do resultado (os de antes so leem), sem o ";" nem o que vem depois dele
+pub fn lastStatement(sql: []const u8) []const u8 {
+    var it: Statements = .{ .rest = sql };
+    var last = sql;
+    while (it.next()) |one| last = one;
+    return last;
+}
+
 // O fim do comentario /* */ que abre em sql[start]; o DuckDB aninha: cada /* abre um nivel, cada */ fecha um (sem
 // fechar: o fim do texto)
 pub fn commentEnd(sql: []const u8, start: usize) usize {
@@ -555,8 +563,9 @@ pub fn buildSchema(a: Allocator, tables: []const []const u8, table: []const u8) 
 }
 
 // !T: SQL of the Schema tab export: column, type and nullable with the titles of the screen and Yes/No in the screen
-// language (DuckDB's DESCRIBE says YES/NO), the same table the tab shows
-pub fn buildSchemaExport(a: Allocator, table: []const u8, titles: [3][]const u8, yes: []const u8, no: []const u8) Allocator.Error![:0]u8 {
+// language (DuckDB's DESCRIBE says YES/NO), the same table the tab shows: with the fourth title, the primary key position
+// of each column as `rows` (the grid of the tab) has it
+pub fn buildSchemaExport(a: Allocator, table: []const u8, titles: []const [:0]const u8, rows: []const []const ?[]const u8, yes: []const u8, no: []const u8) Allocator.Error![:0]u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
     try out.appendSlice(a, "SELECT column_name AS ");
@@ -569,6 +578,16 @@ pub fn buildSchemaExport(a: Allocator, table: []const u8, titles: [3][]const u8,
     try writeLiteral(&out, a, no);
     try out.appendSlice(a, " END AS ");
     try writeIdent(&out, a, titles[2]);
+    if (titles.len > 3) {
+        try out.appendSlice(a, ", CASE column_name");
+        for (rows) |row| if (row[3]) |pos| if (pos.len > 0) {
+            try out.appendSlice(a, " WHEN ");
+            try writeLiteral(&out, a, row[0] orelse "");
+            try out.print(a, " THEN {s}", .{pos});
+        };
+        try out.appendSlice(a, " END AS ");
+        try writeIdent(&out, a, titles[3]);
+    }
     try out.appendSlice(a, " FROM (DESCRIBE ");
     try writeIdent(&out, a, table);
     try out.append(a, ')');

@@ -282,6 +282,29 @@ test "Rows during the terms search; a new search or Close drops the table asked 
     try expectOrder("pub fn closeFile(", &.{ "app.want_select = null;", "app.want_reload = false;", "app.want_terms = false;", "app.want_terms_copy = false;", "app.want_run = false;", "app.want_global = false;", "app.want_export = null;", "app.start_export = null;", "app.db.closeSource();" });
 }
 
+// 1.5.11: o clique na caixa com outra tabela ou pagina carregando marcava a linha de mesmo numero da grade que chegava; as
+// copias do pedido (worker.Slot) deixam marcar com o trabalho rodando
+test "a mark and Unmark all are for the grid of the click: they apply before the result of a job replaces it" {
+    try expectOrder("pub fn update(", &.{ "app.editMarks();", "app.want_reload = true;", "app.editTermMarks();", "if (app.slot.poll()) |out| app.apply(out);" });
+}
+
+// 1.5.11: o texto cortado no Excel era um erro na barra e na conta de nao lidos; nas outras 4 e um aviso
+test "the last sentence of an export is a warning when Excel cut something, never an error" {
+    try expectOrder("} else if (out.err.? == error.WideIntegers) {", &.{"app.ask_wide = app.slot.progress.wide;"});
+    const done = try between(".export_ => if (out.err == null) {", "} else if (out.err.? == error.WideIntegers) {");
+    try lacks(done, &.{"app.status.setText("});
+    try std.testing.expect(std.mem.indexOf(u8, done, "logEvent(if (p.cut_cells + p.cut_cols > 0) .warn else .info, app.status.text());") != null);
+}
+
+test "Log 1.5.11: Clear beside Copy all with its width and the text of Advanced Search; one line with the time of each SQL that worked" {
+    try expectOrder("const copy_l = tr(\"copy_all\");", &.{ "const clear_l = tr(\"terms_clear\");", "sizedButton(copy_l, w, false)) copyLog();", "sizedButton(clear_l, w, false)) session_log.clear();" });
+    try expectOrder("if (out.err == null) alert.clearSql();", &.{ "if (out.result) |g| {", "app.sql_msg.replace(false, sqlRowsCols(", "logLine(i18n.fmt(&lb, \"log_sql_done\", .{ app.sql_msg.text(), out.sql_ms }));", ".terms => {" });
+}
+
+test "Advanced Search 1.5.11: Unmark all at the right of Only marked, only with marked rows in the table shown" {
+    try expectOrder("fn drawFound(", &.{ "const marked = app.term_marks.of(hit.table).len > 0;", "if (marked) marks_w + 2", "if (!marked) return;", "widgets.rightAlign(marks_w, 0);", "widgets.checkItem(only_l,", "sizedButton(unmark_l, widgets.buttonWidth(unmark_l), false)) app.want_term_unmark = true;" });
+}
+
 test "Data tab below the search (standard 24): filters line, grid, then the count line with the pages (item 13 h)" {
     try expectOrder("fn drawData(", &.{ "tr(\"rows_label\")", "tr(\"columns_button\")", "tr(\"filters_label\")", "\"rows_page_found\"", "\"rows_page\"", "drawGrid(\"##data\"", "tr(\"page_prev\")", "tr(\"page_next\")" });
     // item 7: Colunas vai para a direita so na mesma linha; quebrado, fica a esquerda, como nas outras 3
@@ -924,7 +947,7 @@ test "Z F12 F45 F46 F47 F48 F61: panel width by gridtools, keyboard navigation o
     try std.testing.expect(std.mem.indexOf(u8, @embedFile("shim.c"), "ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;") != null);
     try expectOrder("pub fn columnHeader(", &.{ "ig.igTableHeader(label.ptr);", "ig.igIsItemFocused() and menuKey()" }); // titulo: item com foco, Enter ou Espaco o aciona
     try expectOrder("pub fn drawGrid(", &.{ "ImGuiTableFlags_Sortable", "selectable(\"##cell\", selected, 0)", "igIsKeyChordPressed_Nil(ig.ImGuiMod_Ctrl | ig.ImGuiKey_C)", "igBeginPopup(\"##copy\"" });
-    try expectOrder("fn drawContent(", &.{ "\"tab_schema\"", "drawGrid(\"##schema\", &shown, null, &app.schema_sel, null, .plain, &app.prefs, table," });
+    try expectOrder("fn drawContent(", &.{ "\"tab_schema\"", "drawGrid(\"##schema\", g, null, &app.schema_sel, null, .plain, &app.prefs, table," });
     // dono 14/12: o menu do cabecalho (Ajustar, Ocultar, Colunas..., Mostrar todas, a lista) em toda grade, o Schema tambem
     try lacks(try between("pub fn drawGrid(", "\"Colunas de <tabela>\""), &.{ "can_hide", "igTableHeadersRow", "igTableGetColumnName_Int" });
     try expectOrder("pub fn hiddenNow(", &.{".schema => hiddenText(buf, &app.schema_sel,"});

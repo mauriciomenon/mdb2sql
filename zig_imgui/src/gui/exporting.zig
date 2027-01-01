@@ -107,12 +107,12 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
             r.total_hint = if (!whole or index >= app.counts.len) app.total else if (app.counts[index] != dbm.Db.uncounted) app.counts[index] else 0;
         },
         .schema, .dbschema => |what| {
-            // o esquema da aba Esquema (coluna, tipo, aceita nulo) ou o do banco (com a tabela na frente): titulos e
-            // Sim/Nao no idioma da tela; vai como o resultado de um SQL
-            const sql = (if (what == .schema)
-                query.buildSchemaExport(app.gpa, app.db.table_names[app.selected orelse return], .{ tr("schema_column"), tr("schema_type"), tr("schema_null") }, tr("yes"), tr("no"))
-            else
-                query.buildDbSchemaExport(app.gpa, .{ tr("col_table"), tr("schema_column"), tr("schema_type"), tr("schema_null") }, tr("yes"), tr("no"))) catch "";
+            // o esquema da aba Esquema (coluna, tipo, aceita nulo e a chave, quando ela a mostra) ou o do banco (com a tabela
+            // na frente): titulos e Sim/Nao no idioma da tela; vai como o resultado de um SQL
+            const sql = (if (what == .schema) sql: {
+                const g = app.schema orelse return;
+                break :sql query.buildSchemaExport(app.gpa, app.db.table_names[app.selected orelse return], g.columns, g.rows, tr("yes"), tr("no"));
+            } else query.buildDbSchemaExport(app.gpa, .{ tr("col_table"), tr("schema_column"), tr("schema_type"), tr("schema_null") }, tr("yes"), tr("no"))) catch "";
             defer app.gpa.free(sql);
             if (sql.len == 0 or sql.len >= r.sql.len) return app.status.set(true, "err_table_name_long", .{});
             @memcpy(r.sql[0..sql.len], sql);

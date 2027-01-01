@@ -40,6 +40,7 @@ pub fn deinit(app: *App) void {
         late = out.converted;
         out.deinit(app.gpa);
     }
+    app.slot.deinit();
     app.clearTable();
     if (app.reopen) |*k| k.deinit(app.gpa); // saiu no meio de um F5
     app.clearResult();
@@ -159,7 +160,7 @@ pub fn marksOf(app: *const App, table: ?usize) []const []const u8 {
     return app.marks.of(table);
 }
 
-// Marca ou desmarca a linha pedida da grade de Dados, ou desmarca todas (so sem trabalho rodando)
+// Marca ou desmarca a linha pedida da grade de Dados, ou desmarca todas (tambem com um trabalho rodando: worker.Slot)
 pub fn editMarks(app: *App) void {
     const row = app.want_mark;
     const all = app.want_unmark_all;

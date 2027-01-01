@@ -380,6 +380,9 @@ pub const Db = struct {
     // erro dela; fica na lista (typed_names, sem contagem) e so ela falha ao abrir. Memoria em keyed_arena
     broken: std.StringHashMapUnmanaged([]const u8) = .empty,
     typed_names: []const []const u8 = &.{},
+    // arquivo SQLite: "tabela\0coluna" -> a posicao da coluna na chave primaria (1, 2...), lida junto com as colunas. Memoria
+    // em keyed_arena
+    key_pos: std.StringHashMapUnmanaged([]const u8) = .empty,
 
     pub fn init(gpa: Allocator) Db {
         return .{ .gpa = gpa, .tables = .{ .arena = .init(gpa) }, .keyed_arena = .init(gpa) };
@@ -462,6 +465,7 @@ pub const Db = struct {
         self.keyed = .empty;
         self.broken = .empty;
         self.typed_names = &.{};
+        self.key_pos = .empty;
         _ = self.keyed_arena.reset(.free_all);
     }
 
@@ -548,6 +552,10 @@ pub const Db = struct {
             break :blk try self.sqliteColumns();
         };
         defer cols.deinit();
+        for (cols.rows) |r| if (!std.mem.eql(u8, r[4] orelse "0", "0")) {
+            const ka = self.keyed_arena.allocator();
+            try self.key_pos.put(ka, try std.fmt.allocPrint(ka, "{s}\x00{s}", .{ r[0] orelse "", r[1] orelse "" }), try ka.dupe(u8, r[4].?));
+        };
         const cands = try self.gpa.alloc(?Cand, cols.rows.len);
         defer self.gpa.free(cands);
         for (cols.rows, cands) |r, *cand| cand.* = candidate(r[2] orelse "");
@@ -620,7 +628,7 @@ pub const Db = struct {
         var inner: std.ArrayList(u8) = .empty;
         defer inner.deinit(self.gpa);
         try inner.appendSlice(self.gpa, "SELECT m.name t, p.name c, p.type d, m.type = 'table' AND upper(m.sql) NOT LIKE " ++
-            "'%WITHOUT ROWID%' r FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view') " ++
+            "'%WITHOUT ROWID%' r, p.pk k FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view') " ++
             "AND m.name NOT LIKE 'sqlite~_%' ESCAPE '~'");
         var it = self.broken.keyIterator();
         while (it.next()) |name| {
@@ -824,7 +832,8 @@ pub const Db = struct {
     // As colunas de um comando como ele as escreveu, antes do SELECT de fora (que passa tudo a texto e renomeia os repetidos)
     pub const Described = struct { types: []const c.duckdb_type = &.{}, names: []const [:0]const u8 = &.{} };
 
-    // So prepara. Tudo em `a` (um arena)
+    // So prepara; o PIVOT sem a lista de valores (MULTI) roda, sem linha nenhuma: o preparo dele so da uma coluna, "unknown".
+    // Tudo em `a` (um arena)
     pub fn describe(self: *Db, a: Allocator, sql: [:0]const u8) Error!Described {
         var stmt: c.duckdb_prepared_statement = null;
         defer c.duckdb_destroy_prepare(&stmt);
@@ -832,7 +841,18 @@ pub const Db = struct {
             self.setError(c.duckdb_prepare_error(stmt));
             return error.DuckDb;
         }
-        return describeStmt(a, stmt);
+        if (c.duckdb_prepared_statement_type(stmt) != c.DUCKDB_STATEMENT_TYPE_MULTI) return describeStmt(a, stmt);
+        const empty = try self.gpa.printSentinel("SELECT * FROM (\n{s}\n) LIMIT 0", .{std.mem.trimEnd(u8, sql, " \t\r\n;")}, 0);
+        defer self.gpa.free(empty);
+        var rows = try self.stream(empty, &.{}, .{ .wrap = false });
+        defer rows.deinit();
+        const types = try a.alloc(c.duckdb_type, rows.n_cols);
+        const names = try a.alloc([:0]const u8, rows.n_cols);
+        for (types, names, 0..) |*ty, *name, i| {
+            ty.* = c.duckdb_column_type(&rows.res, i);
+            name.* = try a.dupeSentinel(u8, rows.name(i), 0);
+        }
+        return .{ .types = types, .names = names };
     }
 
     fn describeStmt(a: Allocator, stmt: c.duckdb_prepared_statement) Allocator.Error!Described {
@@ -943,7 +963,11 @@ pub const Db = struct {
         // do banco em memoria), o EXPLAIN e o PIVOT (MULTI: cria um tipo antes de ler; um CREATE ... AS PIVOT nao fica)
         try self.exec("BEGIN TRANSACTION READ ONLY");
         defer self.exec("ROLLBACK") catch {};
-        return self.collect(sql, &.{}, limit, .{ .wrap = wrap, .types = true });
+        var grid = try self.collect(sql, &.{}, limit, .{ .wrap = wrap, .types = true });
+        errdefer grid.deinit();
+        // so aqui um nome se repete (SELECT a, a); numa grade de tabela o nome da coluna da identidade nao mexe no dela
+        grid.columns = try query.uniqueNames(grid.arena.allocator(), grid.columns);
+        return grid;
     }
 
     // Executa SQL com parametros '?' e devolve tudo como texto (no maximo max_rows linhas)
@@ -966,7 +990,7 @@ pub const Db = struct {
         const a = grid.arena.allocator();
         const columns = try a.alloc([:0]const u8, rows.n_cols);
         for (columns, 0..) |*col, i| col.* = try a.dupeSentinel(u8, rows.name(i), 0);
-        grid.columns = try query.uniqueNames(a, columns);
+        grid.columns = columns;
         const floats = try a.alloc(bool, rows.n_cols);
         for (floats, 0..) |*f, i| f.* = i < rows.types.len and (rows.types[i] == c.DUCKDB_TYPE_DOUBLE or rows.types[i] == c.DUCKDB_TYPE_FLOAT);
         grid.float_cols = floats;
@@ -1019,15 +1043,27 @@ pub const Db = struct {
         self.table_names = names;
     }
 
-    // Colunas: Column, Type, Null (YES/NO) - mesmo formato de get_table_schema
+    // Colunas: Column, Type, Null (YES/NO) - mesmo formato de get_table_schema - e, so na tabela com chave primaria, Key: a
+    // posicao da coluna na chave (key_pos no SQLite; em DuckDB o PRI do DESCRIBE, sempre 1) e vazio nas outras
     pub fn schema(self: *Db, table: []const u8) Error!Grid {
         try self.checkBroken(table);
         const sql = try query.buildSchema(self.gpa, self.table_names, table);
         defer self.gpa.free(sql);
         var grid = try self.run(sql, &.{}); // column_name, column_type, null, key, default, extra
-        const rows = try grid.arena.allocator().dupe([]?[]const u8, grid.rows);
-        for (rows) |*row| row.* = row.*[0..3];
-        grid.columns = &.{ "Column", "Type", "Null" };
+        errdefer grid.deinit();
+        const a = grid.arena.allocator();
+        const rows = try a.dupe([]?[]const u8, grid.rows);
+        var n: usize = 3;
+        for (rows) |row| {
+            const pos = self.key_pos.get(try std.fmt.allocPrint(a, "{s}\x00{s}", .{ table, row[0] orelse "" }));
+            row[3] = if (pos) |p| try a.dupe(u8, p) else if (std.mem.eql(u8, row[3] orelse "", "PRI")) "1" else "";
+            if (row[3].?.len > 0) n = 4;
+        }
+        for (rows) |*row| row.* = row.*[0..n];
+        const titles = [_][:0]const u8{ "Column", "Type", "Null", "Key" };
+        const nums = [_]bool{ false, false, false, true };
+        grid.columns = try a.dupe([:0]const u8, titles[0..n]);
+        grid.num_cols = try a.dupe(bool, nums[0..n]);
         grid.rows = rows;
         return grid;
     }
@@ -1386,7 +1422,7 @@ test "Schema export: the tab titles and the nullable values in the screen langua
     var db = testDb();
     defer db.close();
     try db.openReadOnly(path);
-    const sql = try query.buildSchemaExport(t.allocator, "strict", .{ "Coluna", "Tipo", "Aceita \"nulo\"" }, "Sim", "Não");
+    const sql = try query.buildSchemaExport(t.allocator, "strict", &.{ "Coluna", "Tipo", "Aceita \"nulo\"" }, &.{}, "Sim", "Não");
     defer t.allocator.free(sql);
     var g = try db.run(sql, &.{});
     defer g.deinit();
@@ -1395,6 +1431,41 @@ test "Schema export: the tab titles and the nullable values in the screen langua
     try t.expectEqualStrings("id", g.rows[0][0].?);
     try t.expectEqualStrings("Não", g.rows[0][2].?); // id INTEGER NOT NULL
     try t.expectEqualStrings("Sim", g.rows[1][2].?);
+}
+
+test "Schema: the primary key is the fourth column only in a table that has one, with its position, and the export has it" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const lite = tmpPath(&b[0], &tmp, "key.sqlite");
+    const duck = tmpPath(&b[1], &tmp, "key.duckdb");
+    var db = testDb();
+    defer db.close();
+    // a coluna DECIMAL faz o arquivo ser lido pelas views tipadas, que nao tem chave: a posicao vem do proprio SQLite
+    try sqliteFile(&db, lite, &.{ "CREATE TABLE k (a INTEGER, \"o''b\" TEXT, c DECIMAL(5,2), PRIMARY KEY (\"o''b\", a))", "CREATE TABLE sem (a INTEGER)" }, &.{});
+    try db.open(duck, false);
+    try db.exec("CREATE TABLE k (a INTEGER, \"o'b\" VARCHAR, c DECIMAL(5,2) UNIQUE, PRIMARY KEY (\"o'b\", a))");
+    try db.exec("CREATE TABLE sem (a INTEGER NOT NULL)");
+    try db.open(":memory:", false);
+    for ([_][]const u8{ lite, duck }, [_][3][]const u8{ .{ "2", "1", "" }, .{ "1", "1", "" } }) |path, want| { // em DuckDB sempre 1
+        try db.openReadOnly(path);
+        var sem = try db.schema("sem");
+        defer sem.deinit();
+        try t.expectEqual(3, sem.columns.len);
+        var g = try db.schema("k");
+        defer g.deinit();
+        try t.expectEqualSlices(bool, &.{ false, false, false, true }, g.num_cols);
+        const sql = try query.buildSchemaExport(t.allocator, "k", &.{ "Coluna", "Tipo", "Aceita nulo", "Chave primária" }, g.rows, "Sim", "Não");
+        defer t.allocator.free(sql);
+        var out = try db.run(sql, &.{});
+        defer out.deinit();
+        try t.expectEqualStrings("Chave primária", out.columns[3]);
+        try t.expect(out.num_cols[3]); // numero tambem no Excel
+        for (want, g.rows, out.rows) |pos, shown, exported| {
+            try t.expectEqualStrings(pos, shown[3].?);
+            try t.expectEqualStrings(pos, exported[3] orelse "");
+        }
+    }
 }
 
 test "SQL tab is read-only: reads run, every other statement is refused by its DuckDB statement type, nothing changes" {

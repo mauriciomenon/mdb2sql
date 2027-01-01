@@ -107,6 +107,12 @@ fn commit(io: Io, part: []const u8, dest: []const u8) !void {
     try Io.Dir.cwd().rename(part, Io.Dir.cwd(), dest, io);
 }
 
+// O fim de uma gravacao: o Cancelar que chega ate aqui ainda vale, e o destino fica como estava
+fn replace(io: Io, part: []const u8, dest: []const u8, progress: *Progress) !void {
+    try progress.check();
+    try commit(io, part, dest);
+}
+
 // Banco inteiro para um arquivo novo .duckdb ou .sqlite (todas as tabelas, com os tipos do DuckDB): um SELECT * por
 // tabela no bundle, que grava tudo numa transacao so (1.5.3: era uma copia do ramo .sqlite/.duckdb do bundle)
 pub fn database(db: *Db, io: Io, format: DbFormat, dest: []const u8, progress: *Progress) !void {
@@ -289,7 +295,7 @@ pub fn workbookAll(db: *Db, io: Io, dest: []const u8, progress: *Progress, rows_
         }
         try wb.finish();
     }
-    commit(io, part, dest) catch |e| {
+    replace(io, part, dest, progress) catch |e| {
         deleteQuiet(io, part);
         return e;
     };
@@ -315,7 +321,7 @@ pub fn selection(db: *Db, io: Io, format: FileFormat, sel: Select, dest: []const
         .csv => try writeCsv(db, io, sel, part, progress),
         .sqlite, .duckdb => unreachable, // acima
     }
-    try commit(io, part, dest);
+    try replace(io, part, dest, progress);
     return progress.done.load(.monotonic) - before;
 }
 
@@ -338,7 +344,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
                 for (items) |item| try writeSheets(&wb, db, item, progress, xlsx.max_data_rows);
                 try wb.finish();
             }
-            try commit(io, part, dest);
+            try replace(io, part, dest, progress);
             progress.tables = items.len;
             return progress.done.load(.monotonic);
         },
@@ -361,6 +367,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
                 try progress.check();
                 try writeCsv(db, io, item, try csvPath(&part_buf, work, f), progress);
             }
+            try progress.check(); // o Cancelar no ultimo arquivo: nenhum foi trocado ainda
             var old_buf: [path_max + 4]u8 = undefined; // + ".old"
             const had = try arena.allocator().alloc(bool, files.len);
             @memset(had, false);
@@ -454,7 +461,7 @@ fn writeDatabase(db: *Db, io: Io, format: DbFormat, items: []const Select, dest:
     const rows = if (items.len == 1) try rowsWritten(db, gpa, items[0].sheet) else 0;
     try db.exec("COMMIT");
     try db.exec("DETACH DATABASE " ++ out_alias);
-    try commit(io, part, dest);
+    try replace(io, part, dest, progress);
     progress.tables = items.len;
     return rows;
 }
@@ -836,6 +843,43 @@ test "cancel leaves no file behind" {
     if (bundle(&db, t.io, .csv_dir, &items, dir, &p, 0)) |_| return error.TestUnexpectedResult else |_| {}
     for ([_][]const u8{ "one.csv", "one.csv.part", "two.csv.part" }) |name|
         try t.expectError(error.FileNotFound, Io.Dir.cwd().access(t.io, dbm.tmpPath(&b2, &tmp, name), .{}));
+}
+
+// O Cancelar que chega depois da ultima linha ou tabela: nenhum bloco nem tabela a mais o confere, so a troca do destino
+test "Cancel after the last row or table still counts: every format leaves the old file as it was and nothing beside it" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const src = dbm.tmpPath(&b[0], &tmp, "src.duckdb");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.open(src, false);
+    try db.exec("CREATE TABLE vazia (id INTEGER)");
+    try db.open(":memory:", false);
+    try db.openReadOnly(src);
+    var p: Progress = .{};
+    p.cancel.store(true, .monotonic);
+    const none: Select = .{ .sql = "SELECT 1 AS n WHERE false", .sheet = "query" };
+    for (0..6) |i| {
+        errdefer std.debug.print("case {d}\n", .{i});
+        try tmp.dir.writeFile(t.io, .{ .sub_path = "out.bin", .data = "old" });
+        const out = dbm.tmpPath(&b[1], &tmp, "out.bin");
+        try t.expectError(error.Canceled, switch (i) {
+            0 => selection(&db, t.io, .csv, none, out, &p, 0),
+            1 => selection(&db, t.io, .xlsx, none, out, &p, 0),
+            2 => bundle(&db, t.io, .sqlite, &.{}, out, &p, 0),
+            3 => bundle(&db, t.io, .duckdb, &.{}, out, &p, 0),
+            4 => bundle(&db, t.io, .xlsx, &.{}, out, &p, 0),
+            else => bundle(&db, t.io, .csv_dir, &.{}, std.fs.path.dirname(out).?, &p, 0), // antes de trocar o primeiro arquivo
+        });
+        var old: [8]u8 = undefined;
+        try t.expectEqualStrings("old", try tmp.dir.readFile(t.io, "out.bin", &old));
+    }
+    try t.expectError(error.Canceled, workbookAll(&db, t.io, dbm.tmpPath(&b[1], &tmp, "out.bin"), &p, 100));
+    var folder = try tmp.dir.openDir(t.io, ".", .{ .iterate = true });
+    defer folder.close(t.io);
+    var it = folder.iterate();
+    while (try it.next(t.io)) |e| try t.expect(std.mem.eql(u8, e.name, "src.duckdb") or std.mem.eql(u8, e.name, "out.bin"));
 }
 
 // Excel: o erro do DuckDB (a view nao esta no catalogo dele), como no Python; .duckdb: o do SQLite, como no Rust

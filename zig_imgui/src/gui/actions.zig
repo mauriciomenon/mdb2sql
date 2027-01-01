@@ -210,6 +210,12 @@ pub fn closeFile(app: *App) void {
 }
 
 pub fn update(app: *App) void {
+    // o clique nas marcas vale para a grade em que foi feito: antes de o resultado de um trabalho a trocar
+    if (app.want_mark != null or app.want_unmark_all) {
+        app.editMarks();
+        app.want_reload = true;
+    }
+    if (app.want_term_mark != null or app.want_term_unmark) app.editTermMarks();
     if (app.slot.poll()) |out| app.apply(out);
     app.keepBack(); // outro termo, escopo ou tabela tira a seta de voltar a lista de Todas as tabelas (pedido 100)
     const now = ig.igGetTime();
@@ -297,11 +303,6 @@ pub fn update(app: *App) void {
         app.editFilters();
         app.reloadFirstPage();
     }
-    if (app.want_mark != null or app.want_unmark_all) {
-        app.editMarks();
-        app.want_reload = true;
-    }
-    if (app.want_term_mark != null or app.want_term_unmark) app.editTermMarks();
     if (app.want_fav) |i| {
         app.want_fav = null;
         app.toggleFavorite(i);

@@ -393,12 +393,15 @@ fn drawFound(app: *App, res: *const dbm.terms.Result) void {
     const st = ig.igGetStyle();
     const hit = if (app.terms_hit < res.tables.len) res.tables[app.terms_hit] else res.tables[0];
     const name = app.db.table_names[hit.table];
-    // com marcadas nesta tabela, a direita da contagem a caixa "So as marcadas"; a contagem quebra antes dela
+    // com marcadas nesta tabela, a direita da contagem a caixa "So as marcadas" e o botao Desmarcar todas; a contagem quebra
+    // antes deles
     const marked = app.term_marks.of(hit.table).len > 0;
     const only_l = tr("only_marked");
+    const unmark_l = tr("terms_unmark");
+    const marks_w = widgets.checkWidth(only_l) + st.*.ItemSpacing.x + widgets.buttonWidth(unmark_l);
     var clb: [780]u8 = undefined;
     const line = countLine(app, &clb, hit, name);
-    const line_w = ig.igGetContentRegionAvail().x - (if (marked) widgets.checkWidth(only_l) + 2 * st.*.ItemSpacing.x else 0);
+    const line_w = ig.igGetContentRegionAvail().x - (if (marked) marks_w + 2 * st.*.ItemSpacing.x else 0);
     const frame = ig.igGetFrameHeight();
     const text_h = @max(frame, ig.igCalcTextSize(line.ptr, line.ptr + line.len, false, line_w).y + st.*.FramePadding.y);
     app.terms_wrap_h += text_h - frame;
@@ -450,12 +453,14 @@ fn drawFound(app: *App, res: *const dbm.terms.Result) void {
     ig.igPopTextWrapPos();
     if (!marked) return;
     ig.igSameLine(0, -1);
-    widgets.rightAlign(widgets.checkWidth(only_l), 0);
+    widgets.rightAlign(marks_w, 0);
     var only = app.terms_only_marked;
     if (widgets.checkItem(only_l, &only, ig.igGetFrameHeight())) {
         app.terms_only_marked = only;
         app.want_terms_page = app.termsHitWanted();
     }
+    ig.igSameLine(0, -1);
+    if (widgets.sizedButton(unmark_l, widgets.buttonWidth(unmark_l), false)) app.want_term_unmark = true;
 }
 
 // "<tabela>: mostrando X de Y linhas" (as linhas achadas; copiar e exportar usam todas) e, com marcadas, ", N marcadas"

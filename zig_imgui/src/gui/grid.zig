@@ -32,14 +32,14 @@ extern fn shim_table_scrolls_x(id: ig.ImGuiID) bool;
 extern fn shim_table_fitting(id: ig.ImGuiID) bool;
 extern fn shim_table_reset(id: ig.ImGuiID) void;
 
-var schema_titles: [3][:0]const u8 = .{ "", "", "" }; // titulos da grade do Esquema no idioma da tela
+var schema_titles: [4][:0]const u8 = @splat(""); // titulos da grade do Esquema no idioma da tela
 
 // Coluna "Aceita nulo" do Esquema no idioma da tela (Sim/Nao, Si/No, Yes/No): o YES/NO do DuckDB troca pelo texto
 // do catalogo (estatico); refeito ao trocar o idioma
 pub fn localizeSchema(g: *dbm.Grid) void {
-    // titulos tambem (Editar > Copiar linha com cabecalho)
-    schema_titles = .{ tr("schema_column"), tr("schema_type"), tr("schema_null") };
-    if (g.columns.len == schema_titles.len) g.columns = &schema_titles;
+    // titulos tambem (a grade, Editar > Copiar linha com cabecalho e a exportacao); a chave, so na tabela que a tem
+    schema_titles = .{ tr("schema_column"), tr("schema_type"), tr("schema_null"), tr("schema_key") };
+    g.columns = schema_titles[0..g.columns.len];
     for (g.rows) |row| if (row.len > 2) if (row[2]) |v| {
         row[2] = i18n.yesNo(v);
     };
