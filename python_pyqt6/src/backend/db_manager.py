@@ -215,7 +215,8 @@ def column_expr(name: str, declared: str) -> str:
 def sqlite_views(path: str) -> tuple[list[tuple[str, str, str | None, bool]], dict[str, str]]:
     """(nome, SELECT ..., SELECT com o rowid na coluna MARK_KEY ou None, precisa de view) de cada tabela e view do
     SQLite, lidas por source_db, com os tipos declarados. Sem rowid: view e tabela WITHOUT ROWID. Precisa de view: uma
-    coluna DECIMAL/BOOLEAN (o cast) ou uma view do SQLite (o DuckDB nao da as colunas dela no information_schema).
+    coluna DECIMAL/BOOLEAN (o cast), uma view do SQLite (o DuckDB nao da as colunas dela no information_schema) ou uma
+    tabela WITHOUT ROWID (todo indice FTS5 tem duas: o DuckDB pede o rowid dela para contar as linhas, e falha).
     Uma coluna DECIMAL/BOOLEAN so ganha o tipo quando todo valor guardado cabe nele (uma consulta por tabela).
     Devolve tambem as views que nao se leem (a tabela delas foi apagada) com o erro de cada uma (pendencia 412)."""
     lite = sqlite3.connect(Path(path).as_uri() + "?mode=ro", uri=True)
@@ -244,7 +245,9 @@ def sqlite_views(path: str) -> tuple[list[tuple[str, str, str | None, bool]], di
             select = ", ".join(exprs) or "*"
             keyed = f"SELECT rowid AS {MARK_KEY}, {select} FROM source_db.{quote(name)}" if rowid else None
             cast = exprs != [quote(column[1]) for column in columns]
-            views.append((name, f"SELECT {select} FROM source_db.{quote(name)}", keyed, bool(is_view) or cast))
+            # !T: Always true, but it makes the engine read a column, not the rowid (a plain "true" is dropped)
+            count = "" if rowid or is_view else f" WHERE ({quote(columns[0][1])} IS NULL) IS NOT NULL"
+            views.append((name, f"SELECT {select} FROM source_db.{quote(name)}{count}", keyed, not rowid or cast))
         return views, broken
     finally:
         lite.close()

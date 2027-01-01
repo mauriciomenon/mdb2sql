@@ -276,6 +276,7 @@ def test_row_identity_is_the_rowid_or_the_whole_row(tmp_path: Path) -> None:
         rows = manager.fetch_rows(*manager.select_table("t", keyed=True))
         assert [r[MARK_KEY] for r in rows] == [1, 3, 4]  # o rowid do SQLite (a linha 2 foi apagada)
         assert [r[MARK_KEY] for r in manager.fetch_rows(*manager.select_table("w", keyed=True))] == ["{'k': k1, 'v': 1}"]
+        assert manager.get_row_count("w") == 1  # a aba Dados conta antes de abrir: falhava em "no such column: ROWID"
         view = [r[MARK_KEY] for r in manager.fetch_rows(*manager.select_table("v", keyed=True))]
         assert view[0] == view[1] != view[2]  # linhas iguais tem a mesma identidade
         # marcadas: na ordem da tabela, so as colunas da tabela
