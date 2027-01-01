@@ -453,11 +453,12 @@ namespace mdb2sql {
         for (EtapaPesquisaTermos& etapa : etapas) {
             etapa.opcoes.limiteLinhasPorTabela = std::numeric_limits<int>::max();
         }
-        const ResultadoPesquisaTermos res = mdb2sql::pesquisarEtapasTermos(*motor_, etapas, tabela, [this, geracaoBanco, geracaoTermos] {
+        const auto cancelCheck = [this, geracaoBanco, geracaoTermos] {
             return geracaoBanco != geracaoBanco_->load(std::memory_order_acquire) ||
                    geracaoTermos != geracaoTermos_->load(std::memory_order_acquire); // another search does not wait for this copy
-        });
-        if (!res.cancelado) {
+        };
+        const ResultadoPesquisaTermos res = mdb2sql::pesquisarEtapasTermos(*motor_, etapas, tabela, cancelCheck);
+        if (!res.cancelado && !cancelCheck()) {
             emit achadasLidas(geracaoBanco, res.tabelas.isEmpty() ? PaginaDados{} : res.tabelas.constFirst().pagina,
                               res.avisos.join(QLatin1Char('\n')));
         }

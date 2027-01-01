@@ -1122,6 +1122,24 @@ private slots:
         QTRY_COMPARE(cena.rodape(), QStringLiteral("visao: linhas 101 a 200 de 301"));
     }
 
+    // With the Log open the error is already read, and the next query that works takes it out of the status bar all the same.
+    void sqlQueFuncionaTiraOErroDaBarra() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        cena.achar<QToolButton>("botaoLogStatus")->click();
+        const auto executar = [&cena](const QString& sql) {
+            cena.achar<QPlainTextEdit>("editorSql")->setPlainText(sql);
+            cena.achar<QPushButton>("botaoExecutarSql")->click();
+        };
+        const auto* status = cena.achar<QLabel>("mensagemStatus");
+        const QString aberto = status->text();
+        executar(QStringLiteral("SELECT nada FROM zeta"));
+        QTRY_COMPARE(status->property("alerta").toString(), QStringLiteral("erro"));
+        executar(QStringLiteral("SELECT 1"));
+        QTRY_COMPARE(status->property("alerta").toString(), QString());
+        QCOMPARE(status->text(), aberto);
+    }
+
     // A long query in DuckDB does not hold the table opened after it.
     void abrirTabelaParaOSqlLongo() {
         JanelaAberta cena;

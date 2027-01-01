@@ -198,23 +198,39 @@ private slots:
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write(texto);
         };
-        arquivo(QStringLiteral("mdb2sql-cpp-caiu/em-uso.lock"), "2147483646\nmdb2sql\n\n\n\n");
-        arquivo(QStringLiteral("mdb2sql-cpp-caiu/conv-0.sqlite"), "x");
-        arquivo(QStringLiteral("mdb2sql-cpp-outra/conv-0.sqlite"), "x");
+        arquivo(QStringLiteral("mdb2sql-cpp-quecai/em-uso.lock"), "2147483646\nmdb2sql\n\n\n\n");
+        arquivo(QStringLiteral("mdb2sql-cpp-quecai/conv-0.sqlite"), "x");
+        arquivo(QStringLiteral("mdb2sql-cpp-quecai/.mdb2sql-odbc-7-0.tmp"), "x");
+        arquivo(QStringLiteral("mdb2sql-cpp-outraa/conv-0.sqlite"), "x");
         QString meu;
         {
             mdb2sql::PastaTemporaria pasta({lugar + QStringLiteral("/nao existe/nunca"), lugar});
             meu = pasta.novoArquivo();
             QVERIFY(meu.startsWith(lugar) && pasta.novoArquivo() != meu);
-            QVERIFY(QFile::copy(QDir(lugar).filePath(QStringLiteral("mdb2sql-cpp-outra/conv-0.sqlite")), meu));
+            QVERIFY(QFile::copy(QDir(lugar).filePath(QStringLiteral("mdb2sql-cpp-outraa/conv-0.sqlite")), meu));
             QCOMPARE(mdb2sql::limparPastasAntigas(lugar), 1);
             QVERIFY(QFile::exists(meu));
         }
         QVERIFY(!QFile::exists(meu));
-        QCOMPARE(QDir(lugar).entryList(QDir::Dirs | QDir::NoDotAndDotDot), QStringList{QStringLiteral("mdb2sql-cpp-outra")});
+        QCOMPARE(QDir(lugar).entryList(QDir::Dirs | QDir::NoDotAndDotDot), QStringList{QStringLiteral("mdb2sql-cpp-outraa")});
+        // Folders of the user with the same start of name, beside the Access file: the one with something else inside (also with a
+        // file named as ours) and the one of an extracted package stay whole, however old.
+        const QStringList doUsuario{QStringLiteral("mdb2sql-cpp-backup"), QStringLiteral("mdb2sql-cpp-qt6-1.5.11")};
+        arquivo(QStringLiteral("mdb2sql-cpp-backup/conv-0.sqlite"), "x");
+        arquivo(QStringLiteral("mdb2sql-cpp-backup/fotos/notas.txt"), "x");
+        arquivo(QStringLiteral("mdb2sql-cpp-qt6-1.5.11/conv-0.sqlite"), "x");
         // Without the lock: a new one is being made by another program; one of two days ago is what a removal left.
-        QVERIFY(envelhecerPasta(QDir(lugar).filePath(QStringLiteral("mdb2sql-cpp-outra"))));
+        for (const QString& nome : doUsuario + QStringList{QStringLiteral("mdb2sql-cpp-outraa")}) {
+            QVERIFY(envelhecerPasta(QDir(lugar).filePath(nome)));
+        }
         QCOMPARE(mdb2sql::limparPastasAntigas(lugar), 1);
+        QCOMPARE(QDir(lugar).entryList(QDir::Dirs | QDir::NoDotAndDotDot), doUsuario);
+        QVERIFY(QFile::exists(QDir(lugar).filePath(QStringLiteral("mdb2sql-cpp-backup/conv-0.sqlite"))) &&
+                QFile::exists(QDir(lugar).filePath(QStringLiteral("mdb2sql-cpp-backup/fotos/notas.txt"))) &&
+                QFile::exists(QDir(lugar).filePath(QStringLiteral("mdb2sql-cpp-qt6-1.5.11/conv-0.sqlite"))));
+        for (const QString& nome : doUsuario) {
+            QVERIFY(QDir(QDir(lugar).filePath(nome)).removeRecursively());
+        }
         QVERIFY(QDir(lugar).entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
     }
 

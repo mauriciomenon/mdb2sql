@@ -223,10 +223,11 @@ namespace mdb2sql {
         const QString linhas = trunc ? t("sql.rows_more").arg(formatarNumeroMilhar(n)) : tq("sql.rows", n);
         const QString resumo = QStringLiteral("%1, %2").arg(linhas, tq("sql.columns", pagina.colunas.size()));
         rodapeSql_->setText(resumo);
-        if (painelLog_->esquecer(NivelLog::Erro, erroSql_)) { // this one worked: the error is gone, the other ones stay
+        if (!erroSql_.isEmpty()) { // this one worked: the error is gone, read or not, and the other ones stay
+            painelLog_->esquecer(NivelLog::Erro, erroSql_);
+            erroSql_.clear();
             mostrarArquivoAberto();
         }
-        erroSql_.clear();
         registrar(t("log.sql_done").arg(resumo, formatarNumeroMilhar(duracaoMs)), NivelLog::Info);
     }
 

@@ -59,7 +59,7 @@ Details: [README-BUILD.txt](README-BUILD.txt) and the README-BUILD.txt of each f
 
 ## Safety
 
-All four open the source database read-only (an Access file is read into a separate SQLite file), accept only
+All five open the source database read-only (an Access file is read into a separate SQLite file), accept only
 database file extensions, validate table names against the list read from the database and pass search values as
 bound parameters.
 

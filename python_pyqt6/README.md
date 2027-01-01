@@ -2,7 +2,7 @@
 
 Desktop program that opens Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB
 (`.duckdb`) databases read-only, shows tables, schema and data, runs SQL, and exports the whole database to
-SQLite, DuckDB or Excel (one sheet per table), or the current table / SQL result to CSV or Excel.
+SQLite, DuckDB or Excel (one sheet per table), or the current table / SQL result to CSV, Excel, SQLite or DuckDB.
 Access files open without Microsoft Access, drivers or anything else installed. Version 1.5.11.
 
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
@@ -159,11 +159,13 @@ Menus:
 
 - **File**: Open... (Ctrl+O, = the Open... button), Open the typed path (= Enter in the path), Reopen (F5), Save (Ctrl+S), Save as...
   (Ctrl+Shift+S), Export (submenu, also the Export... button at the top), Close (Ctrl+W), Exit (Ctrl+Q).
-- **Export** (a fixed list; what does not apply is disabled): Current table, Marked rows, Current table schema
-  (Column, Type, Nullable; `<table>_schema`), Database schema (Table, Column, Type, Nullable; `<database>_schema`),
-  each to CSV or Excel; All tables to CSV (a folder, `<table>.csv` each; files that already exist: one question);
-  SQL result to CSV or Excel; All-tables search result (Excel: one sheet per table with hits, the rows the search
-  finds; `<database>_busca`); Advanced Search report (see Advanced Search).
+- **Export** (a fixed list; what does not apply is disabled): Current table, Marked rows and SQL result, each to CSV,
+  Excel, SQLite or DuckDB (the last two: a new file with one table); Current table schema (Column, Type, Nullable and, in a
+  table that has one, Primary key; `<table>_schema`) and Database schema (Table, Column, Type, Nullable;
+  `<database>_schema`), each to CSV or Excel; All tables to CSV (a folder, `<table>.csv` each; files that already exist:
+  one question); All-tables search result (Excel: one sheet per table with hits, the rows the search finds;
+  `<database>_busca`); Advanced Search report (see Advanced Search); Whole database (Excel, SQLite or DuckDB: a copy, it does
+  not count as Save).
   - Excel: sheet name = table name, cleaned of `[]:*?/\` and cut to the 31-character Excel limit (repeated names
     get `~2`, `~3`); header in row 1; each column as wide as its longest text (at most 80 characters); numbers
     and dates are number and date cells, NULL an empty cell; a table with more than 1,048,575 rows continues in sheets `<name> (2)`, ...
