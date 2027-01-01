@@ -213,16 +213,20 @@ fn pidAlive(io: Io, id: u32) bool {
     return true;
 }
 
-// O nome e o de um temporario do programa: <pid>-<hexadecimal de randomU64>.sqlite, ou com -<n>.csv; devolve o pid. Um
-// 2026-nota.csv do usuario numa pasta de mesmo nome nao e
+// O nome inteiro e o de um temporario do programa: <pid>-<hexadecimal de randomU64>.sqlite (ou o -journal dele), ou com
+// -<n>.csv; devolve o pid. Um 2026-nota.csv do usuario numa pasta de mesmo nome nao e
 fn tempOwner(n: []const u8) ?u32 {
-    if (!std.mem.endsWith(u8, n, ".sqlite") and !std.mem.endsWith(u8, n, ".csv") and !std.mem.endsWith(u8, n, ".sqlite-journal")) return null;
     const dash = std.mem.indexOfScalar(u8, n, '-') orelse return null;
     const rest = n[dash + 1 ..];
     const hex = for (rest, 0..) |ch, i| {
         if (!std.ascii.isHex(ch)) break i;
     } else rest.len;
     if (hex < 8) return null; // 16 algarismos; menos de 8 uma vez em 4 bilhoes
+    const end = rest[hex..];
+    if (!std.mem.eql(u8, end, ".sqlite") and !std.mem.eql(u8, end, ".sqlite-journal")) {
+        if (end.len < 6 or end[0] != '-' or !std.mem.endsWith(u8, end, ".csv")) return null;
+        for (end[1 .. end.len - 4]) |ch| if (!std.ascii.isDigit(ch)) return null;
+    }
     return std.fmt.parseInt(u32, n[0..dash], 10) catch null;
 }
 
@@ -949,13 +953,14 @@ test "crash cleanup deletes temporaries of programs that no longer run, keeps th
     var nb: [64]u8 = undefined;
     const mine = try std.fmt.bufPrint(&nb, "{d}-abcdef0123.sqlite", .{pid()});
     // 4294967291: nenhum processo tem esse id
-    for ([_][]const u8{ "4294967291-abcdef0123.sqlite", "4294967291-abcdef0123-0.csv", mine, "notes.txt", "x-1.sqlite", "2026-dados.csv" }) |n|
+    for ([_][]const u8{ "4294967291-abcdef0123.sqlite", "4294967291-abcdef0123-0.csv", mine, "notes.txt", "x-1.sqlite", "2026-dados.csv", "2026-abcdef0123-dados.csv" }) |n|
         try tmp.dir.writeFile(t.io, .{ .sub_path = n, .data = "x" });
     try t.expectEqual(2, cleanupStale(t.io, dir));
     try tmp.dir.access(t.io, mine, .{});
     try tmp.dir.access(t.io, "notes.txt", .{});
     try tmp.dir.access(t.io, "x-1.sqlite", .{});
     try tmp.dir.access(t.io, "2026-dados.csv", .{}); // do usuario: so o nome inteiro de um temporario sai
+    try tmp.dir.access(t.io, "2026-abcdef0123-dados.csv", .{});
     try t.expectError(error.FileNotFound, tmp.dir.access(t.io, "4294967291-abcdef0123.sqlite", .{}));
     try t.expectEqual(0, cleanupStale(t.io, "nao/existe"));
 }

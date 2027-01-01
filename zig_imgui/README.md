@@ -56,7 +56,7 @@ files). Nothing else is needed to open Access files.
 
 Opening an `.accdb`/`.mdb` converts every table once into a temporary SQLite file in the subfolder `mdb2sql-zig` (Linux:
 `mdb2sql-zig-<user id>`, one per user) of the user's temporary folder (Windows `%TEMP%`), else of the system one
-(`%SystemRoot%\Temp`, Linux `/tmp`), last in `mdb2sql-zig` next to the source file (the first where a file can be created;
+(`%SystemRoot%\Temp`, Linux `/tmp`), last in the same subfolder next to the source file (the first where a file can be created;
 on Linux only the user who opened the file can read that subfolder, and a link in its place is never followed), and the
 program reads that file (the status line says `Opened via mdbtools, converted to SQLite`). Each table
 is created by SQLite itself with the Access type of every column in its schema: `Byte`, `Integer`, `Long Integer` and
@@ -349,6 +349,10 @@ libdecor, which loads GTK; two early starts on WSLg crashed inside it (README-BU
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
   tables open normally; the export of the whole file stops with an error.
+- SQLite stores any value in any column. A column with a value that is not of its declared type (an empty text or 1.5 in an
+  INTEGER, a free text in a DATE) is read as text, with the value of the file; the other columns keep their types. The first
+  time such a value appears the program reads every table of the file once, which takes longer in a large one.
+- A table or view with identical rows and no rowid (a view, a table `WITHOUT ROWID`) counts them once in the Advanced Search.
 - The ODBC driver may create a `.laccdb` lock file next to the `.accdb` while it reads it (normal Access behavior).
 - The single executable (Windows) needs `%LOCALAPPDATA%` to be writable.
 - The open and save dialogs block the window while open (running work continues). On Linux without `zenity` there
