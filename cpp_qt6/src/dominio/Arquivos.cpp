@@ -51,7 +51,7 @@ namespace mdb2sql {
             }
             s = s.trimmed();
             if (s.isEmpty()) {
-                s = QStringLiteral("table");
+                s = QStringLiteral("_"); // as in the other versions
             }
             const qsizetype ponto = s.indexOf(QLatin1Char('.'));
             const QString prefixo = (ponto >= 0 ? s.left(ponto) : s).toUpper();

@@ -13,8 +13,10 @@
 
 #include "AuxiliarTestes.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -22,6 +24,12 @@
 #include <QTest>
 
 #include <memory>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#else
+#include <utime.h>
+#endif
 
 using namespace mdb2sql;
 using mdb2sql::testes::criarBancoDuck;
@@ -31,6 +39,23 @@ using mdb2sql::testes::lerArquivo;
 namespace {
 
     constexpr int kEsperaMs = 15000;
+
+    // Puts the date of a folder two days back (the library of MinGW cannot do it for a folder on Windows).
+    bool envelhecerPasta(const QString& pasta) {
+        const QDateTime antes = QDateTime::currentDateTime().addDays(-2);
+#ifdef Q_OS_WIN
+        const ULONGLONG cem = (static_cast<ULONGLONG>(antes.toSecsSinceEpoch()) + 11644473600ULL) * 10000000ULL; // 100 ns since 1601
+        const FILETIME data{static_cast<DWORD>(cem & 0xFFFFFFFFU), static_cast<DWORD>(cem >> 32U)};
+        const HANDLE aberta = CreateFileW(reinterpret_cast<LPCWSTR>(pasta.utf16()), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                          nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        const bool feito = aberta != INVALID_HANDLE_VALUE && SetFileTime(aberta, nullptr, nullptr, &data) != 0;
+        CloseHandle(aberta);
+        return feito;
+#else
+        const utimbuf data{antes.toSecsSinceEpoch(), antes.toSecsSinceEpoch()};
+        return utime(QFile::encodeName(pasta).constData(), &data) == 0;
+#endif
+    }
 
     QStringList tiposDaTabela(IMotorBanco& motor, const QString& tabela) {
         QStringList tipos;
@@ -176,6 +201,10 @@ private slots:
         }
         QVERIFY(!QFile::exists(meu));
         QCOMPARE(QDir(lugar).entryList(QDir::Dirs | QDir::NoDotAndDotDot), QStringList{QStringLiteral("mdb2sql-cpp-outra")});
+        // Without the lock: a new one is being made by another program; one of two days ago is what a removal left.
+        QVERIFY(envelhecerPasta(QDir(lugar).filePath(QStringLiteral("mdb2sql-cpp-outra"))));
+        QCOMPARE(mdb2sql::limparPastasAntigas(lugar), 1);
+        QVERIFY(QDir(lugar).entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
     }
 
     // The seven templates run in both engines, with a table and a column whose names need quotes.

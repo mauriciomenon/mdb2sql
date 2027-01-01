@@ -250,7 +250,7 @@ void Fatia3Tests::nomesSegurosEPastaCsvAtomica() {
     QCOMPARE(nomes.at(2), QStringLiteral("a_b_c.csv"));
     QCOMPARE(nomes.at(3), QStringLiteral("a_b_c (2).csv"));
     QCOMPARE(nomes.at(4), QStringLiteral("_LPT1.log.csv"));
-    QCOMPARE(nomes.at(5), QStringLiteral("table.csv"));
+    QCOMPARE(nomes.at(5), QStringLiteral("_.csv"));
 
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());

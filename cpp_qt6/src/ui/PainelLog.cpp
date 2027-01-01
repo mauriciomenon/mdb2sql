@@ -65,7 +65,11 @@ namespace mdb2sql {
     void PainelLog::registrar(NivelLog nivel, const QString& mensagem) {
         areaTexto_->appendPlainText(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")) + QStringLiteral("  ") + mensagem);
         if (nivel != NivelLog::Info && isHidden()) {
-            naoLidos_.at(static_cast<std::size_t>(nivel)).append(mensagem);
+            QStringList& mensagens = naoLidos_.at(static_cast<std::size_t>(nivel));
+            mensagens.append(mensagem);
+            if (mensagens.size() > maxBlocosLog) { // as many as the text keeps
+                mensagens.removeFirst();
+            }
         }
     }
 

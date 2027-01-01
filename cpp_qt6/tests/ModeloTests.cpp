@@ -117,6 +117,17 @@ private slots:
         ordem.sort(0, Qt::DescendingOrder);
         QCOMPARE(linhas(), (QList<int>{3, 1, 4, 0, 2}));
 
+        // One column with integers, reals and the values that are not numbers: the order of DuckDB, text after all of them.
+        modelo.definirColunaMarcaHabilitada(false);
+        pagina.colunas = {QStringLiteral("m")};
+        pagina.ehNumerica = {true};
+        pagina.linhas = {{qQNaN()}, {3}, {QStringLiteral("x")}, {-1e20}, {qInf()}, {2.5}, {-qInf()}, {QVariant()}, {4e-7}};
+        modelo.definirPagina(pagina);
+        ordem.sort(0, Qt::AscendingOrder);
+        QCOMPARE(linhas(), (QList<int>{6, 3, 8, 5, 1, 4, 0, 2, 7}));
+        ordem.sort(0, Qt::DescendingOrder);
+        QCOMPARE(linhas(), (QList<int>{2, 0, 4, 1, 5, 8, 3, 6, 7}));
+
         mdb2sql::DecimalNormalizado zero;
         mdb2sql::DecimalNormalizado menosZero;
         QVERIFY(mdb2sql::decomporDecimalExato(QStringLiteral("0.00"), zero) && mdb2sql::decomporDecimalExato(QStringLiteral("-0"), menosZero));

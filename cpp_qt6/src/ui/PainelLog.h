@@ -23,8 +23,6 @@ namespace mdb2sql {
     public:
         explicit PainelLog(QWidget* pai = nullptr);
 
-
-
         void registrar(NivelLog nivel, const QString& mensagem);
         void copiarTudo();
         void limpar();

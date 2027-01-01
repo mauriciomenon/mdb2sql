@@ -124,7 +124,12 @@ namespace mdb2sql {
     void ColunasDaGrade::aplicarOcultas() {
         const QStringList todos = nomes();
         for (int i = 0; i < todos.size(); ++i) {
-            grade_->setColumnHidden(primeira() + i, ocultas_.contains(todos.at(i)));
+            const int coluna = primeira() + i;
+            const bool ocultar = ocultas_.contains(todos.at(i));
+            if (ocultar && !grade_->isColumnHidden(coluna)) {
+                larguras_.insert(todos.at(i), grade_->columnWidth(coluna)); // a hidden one has no width to read later
+            }
+            grade_->setColumnHidden(coluna, ocultar);
         }
         emit mudou();
     }
@@ -143,7 +148,11 @@ namespace mdb2sql {
         trocar();
         const QStringList depois = nomes();
         if (!depois.isEmpty()) { // the same table may have come back without a column
-            ocultas_.intersect(QSet<QString>(depois.cbegin(), depois.cend()));
+            const QSet<QString> nomesDepois(depois.cbegin(), depois.cend());
+            ocultas_.intersect(nomesDepois);
+            if (ocultas_ == nomesDepois) { // the ones left were all hidden
+                ocultas_.clear();
+            }
         }
         QHeaderView* cabecalho = grade_->horizontalHeader();
         if (primeira() > 0 && !depois.isEmpty()) { // the marks: one width, the others can be dragged

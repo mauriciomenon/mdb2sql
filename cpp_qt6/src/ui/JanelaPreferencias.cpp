@@ -139,7 +139,11 @@ namespace mdb2sql {
         }
         gravarPreferenciasPesquisa(pesquisa);
         painelTermos_->definirPreferencias(pesquisa);
-        usarModo(geral.modo);
+        if (geral.modo == modoAtual_) {
+            geral.modo = prefs_.modo; // not changed in the box: --claro and --escuro are only of this run
+        } else {
+            usarModo(geral.modo);
+        }
         aplicarPreferencias(geral);
     }
 

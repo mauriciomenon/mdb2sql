@@ -23,6 +23,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QWheelEvent>
 
 #include <cstdlib>
 
@@ -370,6 +371,21 @@ private slots:
         barraMulti->setFocus();
         QTest::keyClick(barraMulti, Qt::Key_Delete);
         QVERIFY(painelMulti.etapasAtivas().isEmpty());
+
+        // More steps than the bar shows: a wheel and a touchpad (pixels, no angle) go through them.
+        mdb2sql::BarraEtapasTermos cheia;
+        cheia.definirEtapas(QList<mdb2sql::EtapaPesquisaTermos>(6));
+        cheia.resize(300, 60);
+        const int topo = cheia.pontoCorpoEtapa(0).y();
+        const auto girar = [&cheia](QPoint pixels, QPoint angulo) {
+            QWheelEvent roda(QPointF(10, 10), cheia.mapToGlobal(QPointF(10, 10)), pixels, angulo, Qt::NoButton, Qt::NoModifier,
+                             Qt::NoScrollPhase, false);
+            QApplication::sendEvent(&cheia, &roda);
+            return cheia.pontoCorpoEtapa(0).y();
+        };
+        const int depois = girar({0, -8}, {});
+        QVERIFY2(depois < topo, qPrintable(QString::number(depois)));
+        QCOMPARE(girar({}, {0, 120}), topo);
     }
 
     // As in the other versions: the rows in the order of the pasted terms, up to Rows; the copy has every row found; "Only

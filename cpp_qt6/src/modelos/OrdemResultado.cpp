@@ -3,7 +3,38 @@
 #include "dominio/DecimalExato.h"
 #include "modelos/ModeloPaginaTabela.h"
 
+#include <QLocale>
+
+#include <cmath>
+
 namespace mdb2sql {
+
+    namespace {
+
+        // The values of a numeric column in the order of DuckDB; what is not a number (SQLite takes any text) comes after them.
+        enum class Classe { MenosInfinito, Numero, Infinito, NaoNumero, Texto };
+
+        struct Chave {
+            Classe classe = Classe::Texto;
+            DecimalNormalizado decimal;
+        };
+
+        [[nodiscard]] Chave chaveDe(const QVariant& valor) {
+            Chave chave;
+            const bool real = valor.typeId() == QMetaType::Double || valor.typeId() == QMetaType::Float;
+            const double numero = real ? valor.toDouble() : 0.0;
+            if (!std::isfinite(numero)) {
+                chave.classe = std::isnan(numero) ? Classe::NaoNumero : numero < 0 ? Classe::MenosInfinito : Classe::Infinito;
+                return chave;
+            }
+            // 1e+20 with all its digits, to compare with an integer or a decimal of the same column
+            if (decomporDecimalExato(real ? QString::number(numero, 'f', QLocale::FloatingPointShortest) : valor.toString(), chave.decimal)) {
+                chave.classe = Classe::Numero;
+            }
+            return chave;
+        }
+
+    } // namespace
 
     void OrdemResultado::sort(int column, Qt::SortOrder order) {
         if (const auto* modelo = qobject_cast<const ModeloPaginaTabela*>(sourceModel());
@@ -30,19 +61,14 @@ namespace mdb2sql {
             const bool colNum =
                 colDados >= 0 && colDados < static_cast<int>(nums.size()) &&
                 nums.at(colDados);
-            if (colNum && va.typeId() == QMetaType::Double && vb.typeId() == QMetaType::Double) {
-                return va.toDouble() < vb.toDouble(); // 1e+20 has no digits to compare
-            }
             if (colNum) {
-                DecimalNormalizado da;
-                DecimalNormalizado db;
-                const bool aNum = decomporDecimalExato(va.toString(), da);
-                const bool bNum = decomporDecimalExato(vb.toString(), db);
-                if (aNum != bNum) {
-                    return aNum; // Strict weak order: all numeric values before non-numeric text
+                const Chave a = chaveDe(va);
+                const Chave b = chaveDe(vb);
+                if (a.classe != b.classe) {
+                    return a.classe < b.classe;
                 }
-                if (aNum) {
-                    return compararDecimalExato(da, db) < 0;
+                if (a.classe != Classe::Texto) {
+                    return a.classe == Classe::Numero && compararDecimalExato(a.decimal, b.decimal) < 0;
                 }
             }
         }

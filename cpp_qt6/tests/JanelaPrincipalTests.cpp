@@ -6,7 +6,9 @@
 //   Exibir > Linhas sync with combo, and zero overlapping visible controls at 1264x761 and 720x700.
 #include "dominio/Idioma.h"
 #include "infra/CatalogoSqlite.h"
+#include "modelos/ModeloPaginaTabela.h"
 #include "ui/CaixaAndamento.h"
+#include "ui/Colunas.h"
 #include "ui/JanelaPrincipal.h"
 #include "ui/PainelLog.h"
 #include "ui/Preferencias.h"
@@ -272,6 +274,43 @@ private slots:
         QVERIFY(!oculta(QStringLiteral("id")) && aviso->isHidden());
     }
 
+    // The same table read again: a hidden column keeps the width it had, and the grid is never left with no column.
+    void colunaOcultaGuardaALargura() {
+        QTableView grade;
+        mdb2sql::ModeloPaginaTabela modelo;
+        grade.setModel(&modelo);
+        auto* colunas = new mdb2sql::ColunasDaGrade(&grade, [] { return QString(); }, 0);
+        const auto carregar = [&modelo, colunas](const QStringList& nomes) {
+            mdb2sql::PaginaDados pagina;
+            pagina.colunas = nomes;
+            pagina.ehNumerica = QList<bool>(nomes.size(), false);
+            colunas->trocarLinhas(true, [&] { modelo.definirPagina(pagina); });
+        };
+        carregar({QStringLiteral("a"), QStringLiteral("b")});
+        grade.setColumnWidth(0, 137);
+        colunas->ocultar({QStringLiteral("a")});
+        carregar({QStringLiteral("a"), QStringLiteral("b")});
+        QVERIFY(grade.isColumnHidden(0));
+        colunas->ocultar({});
+        QCOMPARE(grade.columnWidth(0), 137);
+        colunas->ocultar({QStringLiteral("a")});
+        carregar({QStringLiteral("a")}); // b is gone from the file
+        QVERIFY(!grade.isColumnHidden(0) && colunas->ocultas().isEmpty());
+    }
+
+    // The list of tables is in alphabetical order whatever the case, as in the other versions.
+    void tabelasEmOrdemSemDiferenciarMaiusculas() {
+        JanelaAberta cena;
+        cena.abrirCom({QStringLiteral("CREATE TABLE Gama (id INTEGER)"), QStringLiteral("CREATE TABLE beta (id INTEGER)"),
+                       QStringLiteral("CREATE TABLE Alfa (id INTEGER)")},
+                      QStringLiteral("beta"));
+        QStringList nomes;
+        for (int i = 0; i < 3; ++i) {
+            nomes.append(cena.lista()->model()->index(i, 0).data().toString());
+        }
+        QCOMPARE(nomes, (QStringList{QStringLiteral("Alfa"), QStringLiteral("beta"), QStringLiteral("Gama")}));
+    }
+
     // A favorite goes first with its star, whatever the order, and the open table does not change.
     void favoritaFicaNoTopo() {
         JanelaAberta cena;
@@ -344,6 +383,11 @@ private slots:
             QCOMPARE(mdb2sql::lerPreferencias().linhas, aceitar ? 500 : 100);
             QCOMPARE(janela.findChild<QComboBox*>(QStringLiteral("seletorLinhas"))->currentData().toInt(), aceitar ? 500 : 100);
         }
+        mdb2sql::JanelaPrincipal escura(mdb2sql::tema::Modo::Escuro); // --escuro: only of this run, also after OK
+        escura.show();
+        QTimer::singleShot(0, &escura, [] { qobject_cast<QDialog*>(QApplication::activeModalWidget())->accept(); });
+        escura.findChild<QAction*>(QStringLiteral("acaoPreferencias"))->trigger();
+        QCOMPARE(mdb2sql::lerPreferencias().modo, mdb2sql::tema::Modo::Sistema);
     }
 
     // Fit to window: a page has the rows that fit; a higher grid gets more; the next page starts after the last row.
@@ -816,6 +860,19 @@ private slots:
         auto* painelLog = janela.findChild<mdb2sql::PainelLog*>(QStringLiteral("painelLog"));
         QVERIFY(btnLog && acaoLog && painelLog);
         QVERIFY(!painelLog->isVisible());
+        // While it is hidden: each error apart, and no more of them than the lines it keeps.
+        painelLog->marcarLidos();
+        painelLog->registrar(mdb2sql::NivelLog::Erro, QStringLiteral("exportar"));
+        painelLog->registrar(mdb2sql::NivelLog::Erro, QStringLiteral("sql"));
+        QVERIFY(painelLog->esquecer(mdb2sql::NivelLog::Erro, QStringLiteral("sql")) &&
+                !painelLog->esquecer(mdb2sql::NivelLog::Erro, QStringLiteral("sql")));
+        QCOMPARE(painelLog->naoLidos(mdb2sql::NivelLog::Erro), QStringList{QStringLiteral("exportar")});
+        for (int i = 0; i < 2000; ++i) {
+            painelLog->registrar(mdb2sql::NivelLog::Erro, QString::number(i));
+        }
+        QCOMPARE(painelLog->naoLidos(mdb2sql::NivelLog::Erro).size(), 2000);
+        QCOMPARE(painelLog->naoLidos(mdb2sql::NivelLog::Erro).first(), QStringLiteral("0"));
+        painelLog->limpar();
         btnLog->click();
         QApplication::processEvents();
         QVERIFY(painelLog->isVisible());
