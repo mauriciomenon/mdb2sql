@@ -23,19 +23,16 @@ namespace mdb2sql {
     public:
         explicit PainelLog(QWidget* pai = nullptr);
 
-        struct Alerta {
-            QString texto; // the last one
-            int naoLidos = 0;
-        };
+
 
         void registrar(NivelLog nivel, const QString& mensagem);
         void copiarTudo();
         void limpar();
 
-        // The errors and warnings that came while the panel was hidden.
-        [[nodiscard]] const Alerta& alerta(NivelLog nivel) const { return alertas_.at(static_cast<std::size_t>(nivel)); }
-        void marcarLidos() { alertas_ = {}; }
-        void marcarLido(NivelLog nivel) { alertas_.at(static_cast<std::size_t>(nivel)) = {}; }
+        // The errors and warnings that came while the panel was hidden, the last one at the end.
+        [[nodiscard]] const QStringList& naoLidos(NivelLog nivel) const { return naoLidos_.at(static_cast<std::size_t>(nivel)); }
+        void marcarLidos() { naoLidos_ = {}; }
+        bool esquecer(NivelLog nivel, const QString& texto) { return naoLidos_.at(static_cast<std::size_t>(nivel)).removeAll(texto) > 0; }
 
     signals:
         void recolher();
@@ -45,7 +42,7 @@ namespace mdb2sql {
         QPlainTextEdit* areaTexto_ = nullptr;
         QPushButton* botaoCopiar_ = nullptr;
         QPushButton* botaoLimpar_ = nullptr;
-        std::array<Alerta, 3> alertas_;
+        std::array<QStringList, 3> naoLidos_;
     };
 
 } // namespace mdb2sql

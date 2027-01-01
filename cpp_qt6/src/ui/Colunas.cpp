@@ -142,6 +142,9 @@ namespace mdb2sql {
         }
         trocar();
         const QStringList depois = nomes();
+        if (!depois.isEmpty()) { // the same table may have come back without a column
+            ocultas_.intersect(QSet<QString>(depois.cbegin(), depois.cend()));
+        }
         QHeaderView* cabecalho = grade_->horizontalHeader();
         if (primeira() > 0 && !depois.isEmpty()) { // the marks: one width, the others can be dragged
             grade_->setColumnHidden(0, false);

@@ -1,4 +1,5 @@
-// The Settings menu of the main window and what each choice does. Every choice goes through aplicarPreferencias.
+// The Settings menu of the main window and what each choice does. The general choices go through aplicarPreferencias; how the
+// terms are compared is stored with the preferences of the Advanced Search.
 #include "ui/JanelaPrincipal.h"
 
 #include "ui/Caixas.h"

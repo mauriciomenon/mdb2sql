@@ -8,7 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
+#include <iterator>
+#include <map>
 #include <utility>
 
 namespace mdb2sql {
@@ -286,22 +287,43 @@ namespace mdb2sql {
             return termo;
         }
 
-        // The order of the other versions: by the first term that finds the row, then as in the table.
-        void ordenarPelosTermos(PaginaDados& pagina, const QList<int>& termos) {
-            QList<qsizetype> ordem(termos.size());
-            std::iota(ordem.begin(), ordem.end(), 0);
-            std::ranges::stable_sort(ordem, {}, [&termos](qsizetype i) { return termos.at(i); });
-            QList<QVariantList> linhas;
-            QList<qint64> chaves;
-            linhas.reserve(ordem.size());
-            chaves.reserve(ordem.size());
-            for (const qsizetype i : std::as_const(ordem)) {
-                linhas.append(std::move(pagina.linhas[i]));
-                chaves.append(pagina.chavesLinhas.at(i));
+        // The first rows of the result, in the order of the other versions: by the first term that finds the row, then as in
+        // the table. A row of an earlier term takes the place of the last one, so the limit never hides it.
+        class PrimeirasLinhas {
+        public:
+            explicit PrimeirasLinhas(int limite) : limite_(limite) {}
+
+            void guardar(int termo, qint64 chave, QVariantList&& valores) {
+                if (quantas_ == limite_) {
+                    const auto ultimo = std::prev(porTermo_.end());
+                    if (ultimo->first <= termo) {
+                        return;
+                    }
+                    ultimo->second.removeLast();
+                    if (ultimo->second.isEmpty()) {
+                        porTermo_.erase(ultimo);
+                    }
+                    --quantas_;
+                }
+                porTermo_[termo].append({chave, std::move(valores)});
+                ++quantas_;
             }
-            pagina.linhas = std::move(linhas);
-            pagina.chavesLinhas = std::move(chaves);
-        }
+
+            void passarPara(ResultadoTabelaTermos& achada) {
+                for (auto& [termo, linhas] : porTermo_) {
+                    for (auto& [chave, valores] : linhas) {
+                        achada.chavesEncontradas.insert(chave);
+                        achada.pagina.chavesLinhas.append(chave);
+                        achada.pagina.linhas.append(std::move(valores));
+                    }
+                }
+            }
+
+        private:
+            std::map<int, QList<QPair<qint64, QVariantList>>> porTermo_;
+            int limite_;
+            int quantas_ = 0;
+        };
 
         QVariantList lerLinha(const ICursorDados& cursor, int nCols) {
             QVariantList valores;
@@ -454,7 +476,7 @@ namespace mdb2sql {
             hitTabela.pagina.tipos = cursor->tiposDeclarados();
 
             qint64 lidas = 0;
-            QList<int> termos; // of each row in the page
+            PrimeirasLinhas primeiras(limitePorTabela);
             while (cursor->proximo()) {
                 if ((lidas & 0xFF) == 0 && cancelado && cancelado()) {
                     res.cancelado = true;
@@ -465,24 +487,19 @@ namespace mdb2sql {
                 QVariantList valores = lerLinha(*cursor, nCols);
                 if (const int termo = termoDaLinha(valores, colNumerica, compiladas); termo >= 0) {
                     ++hitTabela.linhasEncontradas;
-                    if (static_cast<int>(hitTabela.pagina.linhas.size()) < limitePorTabela) {
-                        hitTabela.chavesEncontradas.insert(lidas);
-                        hitTabela.pagina.linhas.append(std::move(valores));
-                        hitTabela.pagina.chavesLinhas.append(lidas);
-                        termos.append(termo);
-                    } else {
-                        hitTabela.truncado = true;
-                    }
+                    primeiras.guardar(termo, lidas, std::move(valores));
                 }
             }
+            hitTabela.truncado = hitTabela.linhasEncontradas > limitePorTabela;
             if (!cursor->erro().isEmpty()) {
                 avisar(nomeTabela, cursor->erro());
+                hitTabela.truncado = true; // the copy and the export read it again, and say what is wrong
             }
             if (res.cancelado) {
                 break;
             }
             if (hitTabela.linhasEncontradas > 0) {
-                ordenarPelosTermos(hitTabela.pagina, termos);
+                primeiras.passarPara(hitTabela);
                 hitTabela.pagina.totalFiltrado = hitTabela.linhasEncontradas;
                 hitTabela.pagina.truncado = hitTabela.truncado;
                 res.tabelas.append(std::move(hitTabela));

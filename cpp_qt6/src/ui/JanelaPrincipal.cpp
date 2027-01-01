@@ -357,7 +357,7 @@ namespace mdb2sql {
         });
         connect(&controlador_, &ControladorBanco::achadasLidas, this, [this](const PaginaDados& pagina, const QString& erro) {
             if (erro.isEmpty()) {
-                painelTermos_->copiarPagina(pagina);
+                painelTermos_->receberAchadas(pagina);
             } else {
                 avisar(t("status.table_error").arg(erro), NivelLog::Erro);
             }
@@ -590,7 +590,7 @@ namespace mdb2sql {
         }
     }
 
-    void JanelaPrincipal::limparVista() {
+    void JanelaPrincipal::limparVista(bool mesmoArquivo) {
         tabelaAtual_.clear();
 
         controlador_.cancelarSql();
@@ -606,12 +606,15 @@ namespace mdb2sql {
         limparAchadas();
         limparMarcas();
         consultaNaTela_ = {};
-        modeloDados_->limpar();
-        modeloSchema_->limpar();
+        // F5: the hidden columns and the widths stay for the same table.
+        colunasDados_->trocarLinhas(mesmoArquivo, [this] { modeloDados_->limpar(); });
+        colunasSchema_->trocarLinhas(mesmoArquivo, [this] { modeloSchema_->limpar(); });
         modeloSql_->limpar();
         esquemaAtual_.clear();
-        tabelaNaGrade_.clear();
-        tabelaNoSchema_.clear();
+        if (!mesmoArquivo) {
+            tabelaNaGrade_.clear();
+            tabelaNoSchema_.clear();
+        }
         painelTermos_->definirTabelaAtual({});
         atualizarDicaBusca();
         rodapeDados_->clear();
@@ -642,13 +645,15 @@ namespace mdb2sql {
 
     // With the Log hidden, the last unread error (or else warning) stays in the status bar, and how many there are.
     void JanelaPrincipal::atualizarAlertas() {
-        const PainelLog::Alerta& erro = painelLog_->alerta(NivelLog::Erro);
-        const PainelLog::Alerta& aviso = painelLog_->alerta(NivelLog::Aviso);
-        const int naoLidos = erro.naoLidos + aviso.naoLidos;
-        rotuloNaoLidos_->setText(QStringLiteral("(%1)").arg(naoLidos));
-        rotuloNaoLidos_->setVisible(naoLidos > 0);
-        if (naoLidos > 0) {
-            erro.naoLidos > 0 ? mostrarMensagem(erro.texto, NivelLog::Erro) : mostrarMensagem(aviso.texto, NivelLog::Aviso);
+        const QStringList& erros = painelLog_->naoLidos(NivelLog::Erro);
+        const QStringList& avisos = painelLog_->naoLidos(NivelLog::Aviso);
+        const qsizetype quantos = erros.size() + avisos.size();
+        rotuloNaoLidos_->setText(QStringLiteral("(%1)").arg(quantos));
+        rotuloNaoLidos_->setVisible(quantos > 0);
+        if (!erros.isEmpty()) {
+            mostrarMensagem(erros.constLast(), NivelLog::Erro);
+        } else if (!avisos.isEmpty()) {
+            mostrarMensagem(avisos.constLast(), NivelLog::Aviso);
         }
     }
 
@@ -745,7 +750,7 @@ namespace mdb2sql {
         caminho_->setText(QDir::toNativeSeparators(caminho)); // a late cancel had put the previous path back
         aberturaEmAndamento_ = false;
         versaoAtual_ = versaoPedida_;
-        limparVista();
+        limparVista(mesmoBanco);
         if (!mesmoBanco) {
             filtroTabelas_->clear();
             buscaDados_->blockSignals(true);

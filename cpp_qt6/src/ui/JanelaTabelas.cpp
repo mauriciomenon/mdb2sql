@@ -39,6 +39,7 @@ namespace mdb2sql {
         proxyTabelas_->setFilterKeyColumn(ModeloListaTabelas::ColunaNome);
         proxyTabelas_->setFilterRole(ModeloListaTabelas::FiltroRole);
         proxyTabelas_->setSortRole(ModeloListaTabelas::OrdenacaoRole);
+        proxyTabelas_->setSortCaseSensitivity(Qt::CaseInsensitive);
 
         listaTabelas_ = new ListaTabelas;
         listaTabelas_->setObjectName(QStringLiteral("listaTabelas"));

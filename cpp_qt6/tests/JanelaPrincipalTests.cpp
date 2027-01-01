@@ -6,6 +6,7 @@
 //   Exibir > Linhas sync with combo, and zero overlapping visible controls at 1264x761 and 720x700.
 #include "dominio/Idioma.h"
 #include "infra/CatalogoSqlite.h"
+#include "ui/CaixaAndamento.h"
 #include "ui/JanelaPrincipal.h"
 #include "ui/PainelLog.h"
 #include "ui/Preferencias.h"
@@ -259,6 +260,10 @@ private slots:
         fotografar(*caixa, "cpp_colunas");
         caixa->close();
         cena.janela.findChild<QLineEdit*>(QStringLiteral("buscaDados"))->setText(QStringLiteral("yb"));
+        QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linha 1 de 1 encontrada"));
+        QVERIFY(oculta(QStringLiteral("id")));
+        cena.achar<QAction>("acaoReabrir")->trigger(); // F5: the same table, the same columns
+        QTRY_VERIFY(!cena.trabalhando());
         QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linha 1 de 1 encontrada"));
         QVERIFY(oculta(QStringLiteral("id")));
         cena.janela.findChild<QLineEdit*>(QStringLiteral("buscaDados"))->clear();
@@ -540,6 +545,30 @@ private slots:
         QTRY_COMPARE(cena.rodape(), QStringLiteral("zeta: linha 1 de 1 encontrada"));
         QCOMPARE(cena.primeiroNome(), QStringLiteral("yb"));
         QVERIFY(cena.achar<QWidget>("barraFiltros")->isVisible());
+    }
+
+    // The copies of a grid, each with its words in the status bar; Esc in the progress box cancels the work.
+    void copiasEAndamento() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        auto* grade = cena.achar<QTableView>("gradeDados");
+        grade->setCurrentIndex(grade->model()->index(1, 2));
+        cena.achar<QAction>("acaoCopiarCelula")->trigger();
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("yb"));
+        QCOMPARE(cena.achar<QLabel>("mensagemStatus")->text(), QStringLiteral("Valor copiado"));
+        for (QAction* acao : cena.janela.findChildren<QAction*>()) {
+            if (acao->text() == mdb2sql::t("action.copy_row_header")) {
+                acao->trigger();
+            }
+        }
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("id\tnome\n2\tyb"));
+        QCOMPARE(cena.achar<QLabel>("mensagemStatus")->text(), QStringLiteral("Linha com cabeçalho copiada"));
+
+        int cancelados = 0;
+        mdb2sql::CaixaAndamento caixa(&cena.janela, QStringLiteral("Exportar"), QStringLiteral("t"), [&cancelados] { ++cancelados; });
+        caixa.show();
+        QTest::keyClick(&caixa, Qt::Key_Escape);
+        QCOMPARE(cancelados, 1);
     }
 
     // The schemas and the report of the Advanced Search, each to a file; the report also to a folder.

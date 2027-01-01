@@ -13,8 +13,7 @@ namespace mdb2sql {
         QSortFilterProxyModel::sort(column, order);
     }
 
-    bool OrdemResultado::lessThan(const QModelIndex& esq,
-                                const QModelIndex& dir) const {
+    bool OrdemResultado::lessThan(const QModelIndex& esq, const QModelIndex& dir) const {
         const QVariant va = sourceModel()->data(esq, ModeloPaginaTabela::ValorBrutoRole);
         const QVariant vb = sourceModel()->data(dir, ModeloPaginaTabela::ValorBrutoRole);
         const bool aNulo = !va.isValid() || va.isNull();
@@ -31,6 +30,9 @@ namespace mdb2sql {
             const bool colNum =
                 colDados >= 0 && colDados < static_cast<int>(nums.size()) &&
                 nums.at(colDados);
+            if (colNum && va.typeId() == QMetaType::Double && vb.typeId() == QMetaType::Double) {
+                return va.toDouble() < vb.toDouble(); // 1e+20 has no digits to compare
+            }
             if (colNum) {
                 DecimalNormalizado da;
                 DecimalNormalizado db;

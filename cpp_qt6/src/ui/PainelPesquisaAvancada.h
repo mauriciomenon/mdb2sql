@@ -72,7 +72,7 @@ namespace mdb2sql {
         [[nodiscard]] QHash<QString, PaginaDados> paginasInteiras() const; // of the tables with every row found in the memory
         // Every row found in the table on the screen or, if it has marked ones and the answer is so, only them.
         void copiarDadosResultado();
-        void copiarPagina(PaginaDados pagina);
+        void receberAchadas(const PaginaDados& pagina); // for achadasSolicitadas; late for another copy or result: ignored
         [[nodiscard]] const QList<EtapaPesquisaTermos>& etapasDoResultado() const { return ultimoResultado_.etapas; }
         [[nodiscard]] bool temRelatorio() const { return !pesquisando_ && !ultimoResultado_.tabelas.isEmpty(); }
         // The report with every table of the result; with marked rows, first asks between all the rows and them.
@@ -100,7 +100,7 @@ namespace mdb2sql {
         void pesquisaCancelada();
         void relatorioSolicitado(const QString& extensao, // empty `marcadas`: every row found, no row limit
                                  const QList<QPair<QString, mdb2sql::PaginaDados>>& marcadas);
-        void achadasSolicitadas(const QString& tabela); // all its rows, for copiarPagina: not all of them are here
+        void achadasSolicitadas(const QString& tabela); // all its rows, for receberAchadas: not all of them are here
         void copiado(const QString& aviso);             // what the status bar says of the copy
         void disponibilidadePesquisaAlterada(bool disponivel);
 
@@ -129,6 +129,7 @@ namespace mdb2sql {
         bool pesquisando_ = false;
         ColunasDaGrade* colunas_ = nullptr;
         QString tabelaMostrada_;
+        QString copiaPedida_; // the table of the copy that waits for its rows
         void atualizarInfoResultado();
         void abrirPreferencias();
 
@@ -141,6 +142,7 @@ namespace mdb2sql {
         void reconstruirListaTabelas(const QString& preservarTabela = {});
         void aoTabelaResultadoSelecionada(int linha);
         void aoMarcasModeloAlteradas();
+        void copiarPagina(PaginaDados pagina);
         void copiarTexto(const QString& texto, const QString& aviso);
         [[nodiscard]] PaginaDados paginaNaTela(const ResultadoTabelaTermos& achada) const;
         [[nodiscard]] const ResultadoTabelaTermos* tabelaResultadoAtual() const;

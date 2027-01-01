@@ -57,7 +57,7 @@ namespace mdb2sql {
         void pesquisarEtapasTermos(quint64 geracaoBanco, quint64 geracaoTermos,
                                    const QList<mdb2sql::EtapaPesquisaTermos>& etapas,
                                    const QString& tabelaRestrita);
-        void lerAchadas(quint64 geracaoBanco, QList<mdb2sql::EtapaPesquisaTermos> etapas, const QString& tabela);
+        void lerAchadas(quint64 geracaoBanco, quint64 geracaoTermos, QList<mdb2sql::EtapaPesquisaTermos> etapas, const QString& tabela);
         void exportarTabelaCsv(quint64 geracaoBanco, const mdb2sql::ConsultaPagina& consulta,
                                const QString& destino, const mdb2sql::TokenCancelamento& token);
         void exportarSqlCsv(quint64 geracaoBanco, const QString& sql, const QString& destino,

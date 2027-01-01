@@ -108,7 +108,7 @@ namespace mdb2sql {
         void perguntarSeCancelaAbertura(); // Esc
         void retomarBancoAnterior(const QString& mensagem, NivelLog nivel);
         void registrarDescarte();
-        void limparVista();
+        void limparVista(bool mesmoArquivo = false);
         bool salvarBanco(bool naUltimaPasta = false); // false: the save dialog was canceled
 
         // The search of the Data tab: the current table, or all of them with a list in the place of the grid.
@@ -236,6 +236,7 @@ namespace mdb2sql {
         bool aberturaEmAndamento_ = false;
         bool exportacaoEmAndamento_ = false;
         bool exportacaoCancelada_ = false;
+        bool recusouInteiros_ = false; // canceled in the question about them, not in the progress box
         bool fecharAposSalvar_ = false;
         bool fecharAposCancelar_ = false;
         bool sincronizandoLista_ = false;

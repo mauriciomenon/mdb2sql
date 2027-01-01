@@ -275,7 +275,7 @@ private slots:
         QVERIFY(copiado.contains(QStringLiteral("GENERADOR CGS")));
         QVERIFY(!copiado.contains(QStringLiteral("TURBINA CGI")));
 
-        // Export CSV asks confirmation and emits only the marked row when SomenteMarcadas is chosen.
+        // Save (the report in Excel) asks too and emits only the marked row when SomenteMarcadas is chosen.
         QSignalSpy spyExport(&painel, &mdb2sql::PainelPesquisaAvancada::relatorioSolicitado);
         QVERIFY(btnExportar->isEnabled());
         painel.findChild<QPushButton*>(QStringLiteral("botaoSalvarTermos"))->click();
@@ -432,6 +432,17 @@ private slots:
         QSignalSpy pedidas(&painel, &mdb2sql::PainelPesquisaAvancada::achadasSolicitadas);
         painel.copiarDadosResultado();
         QCOMPARE(pedidas.takeFirst().at(0).toString(), QStringLiteral("a"));
+        mdb2sql::PaginaDados lida{.tabela = QStringLiteral("a"), .colunas = {QStringLiteral("x")}, .ehNumerica = {false},
+                                  .linhas = {{QStringLiteral("um")}, {QStringLiteral("dois")}}};
+        painel.receberAchadas(lida);
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("x\num\ndois"));
+        QApplication::clipboard()->setText(QStringLiteral("outra"));
+        painel.receberAchadas(lida); // nobody waits for it any more
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("outra"));
+        // The limit keeps the rows of the first terms, not the first ones of the table.
+        QCOMPARE(modelo->textoCelulaBruto(0, 0), QStringLiteral("um"));
+        const auto poucas = mdb2sql::pesquisarEtapasTermos(cat, {{QStringLiteral("tres\ndois\num"), uma}}, QStringLiteral("a"));
+        QCOMPARE(poucas.tabelas.at(0).pagina.linhas, QList<QVariantList>{{QStringLiteral("tres")}});
         QCOMPARE(painel.paginasInteiras().keys(), QStringList{QStringLiteral("b")});
     }
 

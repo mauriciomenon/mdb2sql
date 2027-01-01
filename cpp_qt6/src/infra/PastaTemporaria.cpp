@@ -1,6 +1,8 @@
 #include "infra/PastaTemporaria.h"
 
+#include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
 #include <QLockFile>
 
 #include <chrono>
@@ -49,8 +51,9 @@ namespace mdb2sql {
         const QDir base(lugar);
         for (const QString& nome : base.entryList({QLatin1StringView(kNome) + QLatin1Char('*')}, QDir::Dirs | QDir::NoSymLinks)) {
             QDir pasta(base.filePath(nome));
-            if (!pasta.exists(QLatin1StringView(kTrava))) {
-                continue; // another program is making it now
+            if (!pasta.exists(QLatin1StringView(kTrava)) &&
+                QFileInfo(pasta.path()).lastModified() > QDateTime::currentDateTime().addDays(-1)) {
+                continue; // another program is making it now; an old one is what a removal that failed left
             }
             const auto trava = travaDe(pasta.path());
             if (trava->tryLock(std::chrono::milliseconds{0})) { // its process is gone

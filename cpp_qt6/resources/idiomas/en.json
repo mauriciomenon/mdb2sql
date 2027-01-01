@@ -97,7 +97,7 @@
   "error.make_folder": "Could not create the folder: %1",
   "error.no_folder": "Destination folder not found: %1",
   "error.no_mdbtools": "mdbtools (mdb-schema / mdb-export) not found. Set MDB2SQL_MDBTOOLS_DIR or add mdbtools to the PATH.",
-  "error.no_temp": "Neither the temporary folder nor the one of the file takes files: the Access file cannot be converted",
+  "error.no_temp": "Neither the temporary folder nor the folder of the file can be written to: the Access file cannot be converted",
   "error.odbc_no_mdbtools": "Access ODBC failed (%1) and mdbtools was not found.",
   "error.odbc_start": "Could not start ODBC.",
   "error.odbc_unknown": "Unknown ODBC error",

@@ -191,11 +191,12 @@ namespace mdb2sql {
     void BarraEtapasTermos::wheelEvent(QWheelEvent* evento) {
         const int maxScroll = std::max(
             0, static_cast<int>(etapas_.size()) * tema::alturaFaixaEtapa - std::max(0, height() - 1));
-        if (maxScroll <= 0) {
+        const int giro = evento->angleDelta().y() != 0 ? evento->angleDelta().y() : evento->pixelDelta().y(); // a touchpad
+        if (maxScroll <= 0 || giro == 0) {
             evento->ignore();
             return;
         }
-        const int passo = (evento->angleDelta().y() > 0 ? -1 : 1) * tema::alturaFaixaEtapa;
+        const int passo = (giro > 0 ? -1 : 1) * tema::alturaFaixaEtapa;
         rolagemY_ = std::clamp(rolagemY_ + passo, 0, maxScroll);
         update();
         evento->accept();

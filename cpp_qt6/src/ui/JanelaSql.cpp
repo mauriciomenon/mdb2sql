@@ -156,7 +156,8 @@ namespace mdb2sql {
 
     // With the table on the screen and its first column, made each time the menu opens.
     void JanelaPrincipal::preencherModelosSql() {
-        const QString coluna = esquemaAtual_.isEmpty() ? QString() : esquemaAtual_.constFirst().nome;
+        const bool daTabela = !esquemaAtual_.isEmpty() && tabelaNoSchema_ == tabelaAtual_; // not the one of the table before
+        const QString coluna = daTabela ? esquemaAtual_.constFirst().nome : QString();
         QMenu* menu = botaoModelos_->menu();
         menu->clear();
         for (const ModeloSql& modelo : modelosSql(tabelaAtual_, coluna, dialetoDe(motorAtual_, motorConverteu_))) {
@@ -221,8 +222,7 @@ namespace mdb2sql {
         const QString linhas = trunc ? t("sql.rows_more").arg(formatarNumeroMilhar(n)) : tq("sql.rows", n);
         const QString resumo = QStringLiteral("%1, %2").arg(linhas, tq("sql.columns", pagina.colunas.size()));
         rodapeSql_->setText(resumo);
-        if (!erroSql_.isEmpty() && painelLog_->alerta(NivelLog::Erro).texto == erroSql_) { // this one worked: the error is gone
-            painelLog_->marcarLido(NivelLog::Erro);
+        if (painelLog_->esquecer(NivelLog::Erro, erroSql_)) { // this one worked: the error is gone, the other ones stay
             mostrarArquivoAberto();
         }
         erroSql_.clear();

@@ -371,6 +371,9 @@ namespace mdb2sql {
 
     // Column = value of the current cell, in place of another filter of the same column.
     void JanelaPrincipal::filtrarPelaCelula() {
+        if (abas_->currentIndex() != 0 || listaNaTela()) { // the cell chosen is not on the screen
+            return;
+        }
         const QModelIndex celula = gradeDados_->currentIndex();
         const PaginaDados& pagina = modeloDados_->pagina();
         const int c = celula.column() - 1;                    // after the column of the marks

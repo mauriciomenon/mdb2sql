@@ -1221,11 +1221,11 @@ namespace mdb2sql {
 
     bool exportarConjunto(IMotorBanco& motor, const QStringList& tabelas, const AbrirTabela& abrir, const QString& destino,
                           const TokenCancelamento& token, const CallbackProgressoExportacao& progresso, QString* erro) {
-        if (QFileInfo(destino).isDir()) {
-            return gravarPastaCsv(motor, tabelas, abrir, destino, QLatin1Char(','), true, token, progresso, erro);
-        }
         if (!validarBancoParaExportar(motor, destino, erro)) {
             return false;
+        }
+        if (QFileInfo(destino).isDir()) {
+            return gravarPastaCsv(motor, tabelas, abrir, destino, QLatin1Char(','), true, token, progresso, erro);
         }
         const QString ext = QFileInfo(destino).suffix().toLower();
         if (ext == QLatin1StringView("duckdb") || ext == QLatin1StringView("ddb")) {

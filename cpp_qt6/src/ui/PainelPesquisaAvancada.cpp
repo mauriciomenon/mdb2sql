@@ -608,6 +608,8 @@ namespace mdb2sql {
 
     void PainelPesquisaAvancada::limparResultado() {
         limparMarcas();
+        copiaPedida_.clear();
+        tabelaMostrada_.clear(); // the next file may have a table of the same name
         ultimoResultado_ = ResultadoPesquisaTermos{};
         listaTabelasHit_->clear();
         modeloResultado_->definirMarcas({});
@@ -653,6 +655,7 @@ namespace mdb2sql {
     void PainelPesquisaAvancada::dispararEtapas(const QList<EtapaPesquisaTermos>& etapas,
                                                 const QString& restrita) {
         pesquisando_ = true;
+        copiaPedida_.clear();
         resumo_->setText(t("terms.running"));
         atualizarEstadoBotoes();
         emit etapasPesquisaSolicitada(etapas, restrita);
@@ -1046,9 +1049,16 @@ namespace mdb2sql {
             }
         }
         if (achada.truncado) {
+            copiaPedida_ = achada.tabela;
             emit achadasSolicitadas(achada.tabela);
         } else {
             copiarPagina(achada.pagina);
+        }
+    }
+
+    void PainelPesquisaAvancada::receberAchadas(const PaginaDados& pagina) {
+        if (!copiaPedida_.isEmpty() && pagina.tabela == copiaPedida_) {
+            copiarPagina(pagina);
         }
     }
 
@@ -1060,6 +1070,7 @@ namespace mdb2sql {
     }
 
     void PainelPesquisaAvancada::copiarTexto(const QString& texto, const QString& aviso) {
+        copiaPedida_.clear();
         QApplication::clipboard()->setText(texto);
         emit copiado(aviso);
     }

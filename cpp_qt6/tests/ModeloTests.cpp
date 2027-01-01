@@ -1,8 +1,10 @@
 // QtTest suite for ModeloPaginaTabela, ModeloListaTabelas and multi-word proxy filter
 // verified with QAbstractItemModelTester.
+#include "dominio/DecimalExato.h"
 #include "dominio/Formatacao.h"
 #include "modelos/ModeloListaTabelas.h"
 #include "modelos/ModeloPaginaTabela.h"
+#include "modelos/OrdemResultado.h"
 
 #include <QAbstractItemModelTester>
 #include <QByteArray>
@@ -83,6 +85,47 @@ private slots:
         modelo.limpar();
         QCOMPARE(modelo.rowCount(), 0);
         QCOMPARE(modelo.columnCount(), 0);
+    }
+
+    // A click on a title of a result: numbers by their value, also decimals longer than a double and 1e+20; NULL last in both
+    // directions; the column of the marks orders nothing.
+    void ordemDoResultadoPeloValor() {
+        mdb2sql::ModeloPaginaTabela modelo;
+        modelo.definirColunaMarcaHabilitada(true);
+        mdb2sql::PaginaDados pagina;
+        pagina.colunas = {QStringLiteral("d"), QStringLiteral("f")};
+        pagina.ehNumerica = {true, true};
+        pagina.linhas = {{QStringLiteral("10.50"), 1e20}, {QStringLiteral("-3"), 2.5}, {QVariant(), QVariant()},
+                         {QStringLiteral("10.5000000000000000001"), -7.0}, {QStringLiteral("9"), 3.0}};
+        modelo.definirPagina(pagina);
+        mdb2sql::OrdemResultado ordem;
+        ordem.setSourceModel(&modelo);
+        ordem.setSortRole(mdb2sql::ModeloPaginaTabela::ValorBrutoRole);
+        const auto linhas = [&ordem] {
+            QList<int> origem;
+            for (int r = 0; r < ordem.rowCount(); ++r) {
+                origem.append(ordem.mapToSource(ordem.index(r, 0)).row());
+            }
+            return origem;
+        };
+        ordem.sort(1, Qt::AscendingOrder);
+        QCOMPARE(linhas(), (QList<int>{1, 4, 0, 3, 2}));
+        ordem.sort(1, Qt::DescendingOrder);
+        QCOMPARE(linhas(), (QList<int>{3, 0, 4, 1, 2}));
+        ordem.sort(2, Qt::AscendingOrder);
+        QCOMPARE(linhas(), (QList<int>{3, 1, 4, 0, 2}));
+        ordem.sort(0, Qt::DescendingOrder);
+        QCOMPARE(linhas(), (QList<int>{3, 1, 4, 0, 2}));
+
+        mdb2sql::DecimalNormalizado zero;
+        mdb2sql::DecimalNormalizado menosZero;
+        QVERIFY(mdb2sql::decomporDecimalExato(QStringLiteral("0.00"), zero) && mdb2sql::decomporDecimalExato(QStringLiteral("-0"), menosZero));
+        QCOMPARE(mdb2sql::compararDecimalExato(zero, menosZero), 0);
+        for (const char* texto : {"", "-", ".", "1,5", "1e3"}) {
+            QVERIFY2(!mdb2sql::decomporDecimalExato(QLatin1StringView(texto), zero), texto);
+        }
+        QCOMPARE(mdb2sql::nomesUnicosColunas({QStringLiteral("a"), QStringLiteral("A"), QStringLiteral("a_2"), QString()}),
+                 (QStringList{QStringLiteral("a"), QStringLiteral("A_2"), QStringLiteral("a_2_2"), QStringLiteral("coluna")}));
     }
 
     void modeloListaPreservaSelecaoEFiltraMultiPalavra() {

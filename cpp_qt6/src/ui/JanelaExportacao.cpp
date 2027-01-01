@@ -91,7 +91,7 @@ namespace mdb2sql {
                 ext == QLatin1StringView("db") || ext == QLatin1StringView("s3db")) {
                 return QStringLiteral("SQLite");
             }
-            return QStringLiteral("CSV");
+            return QStringLiteral("SQLite"); // what Save writes with another extension
         }
 
         // The count of all columns, then the first ones, each with its value and what would be written.
@@ -138,6 +138,7 @@ namespace mdb2sql {
     void JanelaPrincipal::iniciarExportacao(const QString& destino, Gravacao gravacao) {
         exportacaoEmAndamento_ = true;
         exportacaoCancelada_ = false;
+        recusouInteiros_ = false;
         destinoEmAndamento_ = QFileInfo(destino).fileName();
         gravacao_ = gravacao;
         atualizarAcoesExportacao();
@@ -185,6 +186,7 @@ namespace mdb2sql {
                    .escape = 2});
         if (resposta == 2) {
             exportacaoCancelada_ = true;
+            recusouInteiros_ = true;
             return false;
         }
         iniciarExportacao(destino, gravacao_);
@@ -229,7 +231,7 @@ namespace mdb2sql {
         if (!ok && std::exchange(exportacaoCancelada_, false)) {
             texto = t("export.cancelled").arg(destinoEmAndamento_);
             // Canceled in the question about the integers: an error, not the wish of the user (owner, 28/12).
-            nivel = controlador_.inteirosSemEscolha().isEmpty() ? NivelLog::Aviso : NivelLog::Erro;
+            nivel = recusouInteiros_ ? NivelLog::Erro : NivelLog::Aviso;
         } else if (!ok) {
             texto = t("export.failed").arg(erro);
             nivel = NivelLog::Erro;

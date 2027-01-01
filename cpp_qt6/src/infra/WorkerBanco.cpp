@@ -423,15 +423,16 @@ namespace mdb2sql {
         emit termosPesquisados(geracaoBanco, geracaoTermos, res, ms);
     }
 
-    void WorkerBanco::lerAchadas(quint64 geracaoBanco, QList<EtapaPesquisaTermos> etapas, const QString& tabela) {
+    void WorkerBanco::lerAchadas(quint64 geracaoBanco, quint64 geracaoTermos, QList<EtapaPesquisaTermos> etapas, const QString& tabela) {
         if (!motor_) {
             return;
         }
         for (EtapaPesquisaTermos& etapa : etapas) {
             etapa.opcoes.limiteLinhasPorTabela = std::numeric_limits<int>::max();
         }
-        const ResultadoPesquisaTermos res = mdb2sql::pesquisarEtapasTermos(*motor_, etapas, tabela, [this, geracaoBanco] {
-            return geracaoBanco != geracaoBanco_->load(std::memory_order_acquire);
+        const ResultadoPesquisaTermos res = mdb2sql::pesquisarEtapasTermos(*motor_, etapas, tabela, [this, geracaoBanco, geracaoTermos] {
+            return geracaoBanco != geracaoBanco_->load(std::memory_order_acquire) ||
+                   geracaoTermos != geracaoTermos_->load(std::memory_order_acquire); // another search does not wait for this copy
         });
         if (!res.cancelado) {
             emit achadasLidas(geracaoBanco, res.tabelas.isEmpty() ? PaginaDados{} : res.tabelas.constFirst().pagina,
@@ -640,7 +641,11 @@ namespace mdb2sql {
         quint64 geracaoBanco, const QStringList& tabelas,
         const std::function<std::unique_ptr<ICursorDados>(IMotorBanco&, const QString&)>& abrir, const QString& destino,
         const TokenCancelamento& token) {
-        if (!motor_ || !prepararDestinoExportacao(geracaoBanco, destino, token)) {
+        if (!motor_) {
+            emit exportacaoConcluida(geracaoBanco, destino, false, t("status.empty"));
+            return;
+        }
+        if (!prepararDestinoExportacao(geracaoBanco, destino, token)) {
             return;
         }
         QString erro;
@@ -987,8 +992,9 @@ namespace mdb2sql {
     void ControladorBanco::lerAchadas(const QList<EtapaPesquisaTermos>& etapas, const QString& tabela) {
         QMetaObject::invokeMethod(
             worker_,
-            [w = worker_, genBanco = geracaoBanco_.load(std::memory_order_acquire), etapas, tabela] {
-                w->lerAchadas(genBanco, etapas, tabela);
+            [w = worker_, genBanco = geracaoBanco_.load(std::memory_order_acquire),
+             genTermos = geracaoTermos_.load(std::memory_order_acquire), etapas, tabela] {
+                w->lerAchadas(genBanco, genTermos, etapas, tabela);
             },
             Qt::QueuedConnection);
     }
