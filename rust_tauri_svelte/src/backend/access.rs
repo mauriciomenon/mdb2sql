@@ -545,8 +545,7 @@ pub(crate) fn load_csv(duck: &duckdb::Connection, csv: &Path, table: &str, types
     let types = types.ok_or_else(|| format!("{table}: mdb-schema did not list the columns of this table"))?;
     let list: Vec<String> = types.iter().map(|t| literal(if t == "BLOB" { "VARCHAR" } else { t })).collect();
     let typing = format!("types = [{}]", list.join(", "));
-    // allow_quoted_nulls = false: "" e texto vazio; so o campo sem nada e NULL. max_line_size: uma foto num campo OLE passa
-    // dos 2 MB por linha do padrao (em hexadecimal, o dobro do tamanho dela) e o arquivo inteiro nao abria
+    // allow_quoted_nulls = false: "" e texto vazio; so o campo sem nada e NULL. max_line_size: uma foto OLE passa dos 2 MB padrao
     duck.execute_batch(&format!(
         "CREATE TABLE {} AS SELECT * FROM read_csv({}, header = true, delim = ',', quote = '\"', escape = '\"', \
          allow_quoted_nulls = false, max_line_size = 1073741824, {typing})",
