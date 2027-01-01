@@ -408,15 +408,21 @@ def test_failed_or_cancelled_export_keeps_previous_file(manager: DBManager, tmp_
 
 
 @pytest.mark.parametrize("suffix", [".duckdb", ".csv"])
-def test_cancel_stops_the_query_that_is_running(manager: DBManager, tmp_path: Path, suffix: str) -> None:
+def test_cancel_stops_the_query_that_is_running(manager: DBManager, tmp_path: Path, suffix: str, monkeypatch) -> None:
     # uma consulta de minutos: antes o Cancelar so valia quando ela acabava
-    cancel = threading.Event()
-    threading.Timer(0.3, cancel.set).start()
+    cancel, stoppable, asked = threading.Event(), export._stoppable, []
+
+    def watched(cursor, event):  # o Cancelar 0,3 s depois de a consulta ir para o motor
+        asked.append(event)
+        threading.Timer(0.3, cancel.set).start()
+        return stoppable(cursor, event)
+
+    monkeypatch.setattr(export, "_stoppable", watched)
     start = time.monotonic()
     with pytest.raises(Cancelled):
         export_result(manager, "SELECT sum(a.range * b.range) AS n FROM range(1000000) a, range(1000000) b", "n",
                       tmp_path / f"n{suffix}", _noop, cancel)
-    assert time.monotonic() - start < 20 and not list(tmp_path.glob("n*"))
+    assert asked == [cancel] and 0.3 <= time.monotonic() - start < 20 and not list(tmp_path.glob("n*"))
     assert manager.fetch_rows("SELECT 1 AS n") == [{"n": 1}]  # o banco continua aberto
 
 

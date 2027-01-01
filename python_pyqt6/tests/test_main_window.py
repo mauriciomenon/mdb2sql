@@ -3380,6 +3380,10 @@ def test_advanced_search_filter_on_filter_steps_back_edit_and_remove(real_font, 
     win.terms_run_button.click()
     qtbot.waitUntil(lambda: win._job is None and win._busy == 0 and len(win.terms_steps) == 1, timeout=30000)
     win.terms_target_buttons[1].click()
+    win.match_actions["contains"].setChecked(True)
+    win.terms_back_button.click()  # com uma etapa so: os termos e a comparacao dela
+    assert (win.terms_edit.toPlainText(), win.terms_options()["match"]) == ("U9A\nturbina cgi\nMISSING_1", "whole")
+    win.terms_target_buttons[1].click()
     assert win.terms_edit.toPlainText() == ""
     win.load_database()
     qtbot.waitUntil(lambda: win._opening is None and not win.terms_steps, timeout=30000)

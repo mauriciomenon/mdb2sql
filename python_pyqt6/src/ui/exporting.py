@@ -269,7 +269,8 @@ class Exporting:
     def _choice_box(self, title_key: str, ask_key: str, all_key: str, subset_key: str,
                     count: int) -> tuple[QMessageBox, QAbstractButton, QAbstractButton]:
         one = "_one" if count == 1 else ""
-        box = QMessageBox(QMessageBox.Icon.NoIcon, tr(title_key), tr(f"{ask_key}{one}", count=num(count)),
+        title = tr(title_key).replace("&", "")  # o texto de um item de menu tem o & da letra sublinhada
+        box = QMessageBox(QMessageBox.Icon.NoIcon, title, tr(f"{ask_key}{one}", count=num(count)),
                           QMessageBox.StandardButton.NoButton, self)
         first = box.addButton(tr(all_key), QMessageBox.ButtonRole.AcceptRole)
         second = box.addButton(tr(f"{subset_key}{one}", count=num(count)), QMessageBox.ButtonRole.AcceptRole)
