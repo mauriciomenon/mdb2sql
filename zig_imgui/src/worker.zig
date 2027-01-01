@@ -525,10 +525,18 @@ fn dropPivotTypes(db: *dbm.Db, gpa: Allocator) void {
     var g = db.run("SELECT type_name FROM duckdb_types() WHERE database_name = 'temp' AND starts_with(type_name, '__pivot_enum_')", &.{}) catch return;
     defer g.deinit();
     for (g.rows) |r| {
-        const sql = gpa.printSentinel("DROP TYPE temp.main.\"{s}\"", .{r[0] orelse continue}, 0) catch return;
+        const sql = dropTypeSql(gpa, r[0] orelse continue) catch return;
         defer gpa.free(sql);
         db.exec(sql) catch {};
     }
+}
+
+fn dropTypeSql(gpa: Allocator, name: []const u8) Allocator.Error![:0]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(gpa);
+    try out.appendSlice(gpa, "DROP TYPE temp.main.");
+    try query.writeIdent(&out, gpa, name);
+    return out.toOwnedSliceSentinel(gpa, 0);
 }
 
 // Schema + as primeiras `limit` linhas, sem ordenacao; com a busca pedida (vazia = nenhuma) e as linhas marcadas da
