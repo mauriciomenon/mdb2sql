@@ -720,7 +720,7 @@ fn marked_condition(id: &str, marked: &[serde_json::Value]) -> String {
     format!(" WHERE {}{}", marked_in(id, marked), if id == "rowid" { " ORDER BY rowid" } else { "" })
 }
 
-// NIVEL BASICO: Le ate `limit` linhas de uma consulta com a coluna ROW_ID: as linhas sem ela e, na mesma ordem, a
+// NIVEL BASICO: Le ate `limit` linhas de uma consulta com a coluna ROW_ID na frente: as linhas sem ela e, na mesma ordem, a
 // identidade de cada uma
 pub(crate) fn keyed_rows(
     conn: &Connection,
@@ -733,9 +733,14 @@ pub(crate) fn keyed_rows(
     // NIVEL TECNICO: duckdb-rs panics if column metadata is read before the
     // statement runs, so execute first and take the names from the result
     let mut rows = stmt.query(duckdb::params_from_iter(params)).map_err(|e| e.to_string())?;
-    let names = rows.as_ref().map(|s| s.column_names()).unwrap_or_default();
+    let mut names = rows.as_ref().map(|s| s.column_names()).unwrap_or_default();
+    // a identidade e a 1a coluna: aqui com um nome que nenhuma coluna do arquivo pode ter, para uma "mdb2sql id" dele ficar
+    let id = "\0id";
+    if let Some(first) = names.first_mut() {
+        *first = id.to_string();
+    }
     let mut rows = rows_to_json(&mut rows, &names, limit)?.0;
-    let ids = rows.iter_mut().map(|row| row.as_object_mut().and_then(|r| r.remove(ROW_ID)).unwrap_or_default()).collect();
+    let ids = rows.iter_mut().map(|row| row.as_object_mut().and_then(|r| r.remove(id)).unwrap_or_default()).collect();
     Ok((rows, ids))
 }
 

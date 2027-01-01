@@ -918,6 +918,18 @@ mod tests {
             };
             assert_eq!(export(json!({ "scope": "database" })).unwrap().count, 3, "tables");
             if format == "xlsx" {
+                #[cfg(windows)] // o leitor da planilha usa o tar do Windows
+                for (request, titles, last) in [
+                    (json!({ "scope": "table", "table": "T 1" }), "id name n", "3 b"),
+                    (json!({ "scope": "table", "table": "T 1", "search": "2.25" }), "id name n", "2 b 2.25"),
+                    (json!({ "scope": "marked", "table": "v", "ids": [mark] }), "id name", "3 b"),
+                    (json!({ "scope": "sql", "sql": "SELECT 1 AS a, 2 AS a, 3 AS A;" }), "a a A", "1 2 3"),
+                ] {
+                    let count = export(request.clone()).unwrap().count;
+                    let rows = xlsx_sheet(&out, 1).0;
+                    let text = |row: &Vec<(String, String, String)>| row.iter().map(|cell| cell.2.as_str()).collect::<Vec<_>>().join(" ").trim().to_string();
+                    assert_eq!((rows.len(), text(&rows[0]).as_str(), text(rows.last().unwrap()).as_str()), (count as usize + 1, titles, last), "{request}");
+                }
                 continue;
             }
             assert_eq!(read(format, &out).iter().map(|t| t.0.as_str()).collect::<Vec<_>>(), ["T 1", "query", "v"]);
@@ -949,6 +961,21 @@ mod tests {
         let grid = state.db_manager.run_sql("SELECT 1 AS a, 2 AS a, 3 AS A", 10).unwrap();
         assert_eq!(grid.columns.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["a", "a_2", "A_3"]);
         assert_eq!(grid.rows, [json!({ "a": 1, "a_2": 2, "A_3": 3 })]);
+    }
+
+    // uma coluna do arquivo com o nome da coluna da identidade fica na grade, e a marca e a da linha
+    #[test]
+    fn a_column_named_as_the_row_key_stays() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("key.duckdb");
+        let sql = "CREATE TABLE t (\"mdb2sql id\" VARCHAR, n INTEGER); INSERT INTO t VALUES ('x', 1), ('y', 2)";
+        duckdb::Connection::open(&path).unwrap().execute_batch(sql).unwrap();
+        let db = DBManager::new();
+        db.connect(path.to_str().unwrap(), &mut no_progress()).unwrap();
+        let page = db.table_page("t", 10, 0, &[], "", &[json!(1)], None).unwrap();
+        assert_eq!((page.ids, page.marked_ids), (vec![json!(0), json!(1)], vec![json!(1)]));
+        assert_eq!(page.rows, [json!({ "mdb2sql id": "x", "n": 1 }), json!({ "mdb2sql id": "y", "n": 2 })]);
+        assert_eq!(page.marked, [json!({ "mdb2sql id": "y", "n": 2 })]);
     }
 
     // 1.5.11: o texto que passa do limite de uma celula do Excel (32.767) e cortado, e a gravacao diz quantos foram; o que cabe

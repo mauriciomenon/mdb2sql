@@ -101,7 +101,7 @@ Tabs:
     4 at the default window size), a filter field on top with "N of M visible" at its right, "Show all" / "Hide all" (only the columns the filter
     shows) and "Close"; each change applies at once; one column always stays visible. With several boxes selected,
     checking one checks them all. Right-click on a column header, in every grid (Data, Schema, SQL, Advanced Search;
-    the same menu in the 4 versions): "Size column to fit", "Size all columns to fit", "Hide this column",
+    the same menu in the 5 versions): "Size column to fit", "Size all columns to fit", "Hide this column",
     "Columns", "Show all columns" (only with a hidden column) and the list of the columns with a check mark. The
     right side of the status bar shows "N hidden columns" of the grid on screen. Each grid keeps its hidden columns
     and widths until it shows another table or result (F5 keeps them; another language starts the Schema over).

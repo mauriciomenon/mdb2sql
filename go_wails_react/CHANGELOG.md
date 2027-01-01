@@ -7,8 +7,13 @@ C++ version has the same number as the others (the last one was 0.3.4).
 
 New:
 
-- Go and Rust: Advanced Search in steps, as in Python and C++. "In results" searches only in the rows already found, each step
-  with its own Exact or Contains. A click on a step edits it, the x removes it, and Back undoes the last one.
+- Export has the same list in the five versions. "Whole database" writes every table to one Excel, SQLite or DuckDB file; it is
+  a copy, and Save stays as it was. The current table, the marked rows and the SQL result also go to SQLite and DuckDB, not only
+  to CSV and Excel.
+- Go, Rust and Zig: marked rows in the Advanced Search (Space), as in Python and C++. They can be shown alone, and Copy, Save and
+  Export ask whether to take all the rows found or only the marked ones. The marks stay when a step is added or removed.
+- Go, Rust and Zig: Advanced Search in steps, as in Python and C++. "In results" searches only in the rows already found, each
+  step with its own Exact or Contains. A click on a step edits it, the x removes it, and Back undoes the last one.
 - C++ now has what the other versions had:
   - Portuguese, English and Spanish, changed at once; the theme of the system; the Preferences window. The choices are kept.
   - Search in all tables, with a list of the tables that have the words and how many rows each one has.
@@ -22,13 +27,23 @@ New:
 Changes:
 
 - A table without rows shows the same line under the grid and the same sentence in it in the five versions.
+- Python, C++ and Zig: the status bar says what was copied, as in Go and Rust.
+- Go: the end of an export says how many rows or tables were written.
+- C++: the Advanced Search shows the rows in the order of the pasted terms and as many as Rows says, Copy Data takes every row
+  found (it stopped at 5,000 per table), and "Only marked" is of the table on the screen.
 - C++: Export and Save in the Advanced Search write all the tables found, not only the one on the screen.
 - C++: an error or a warning that nobody read stays in the status bar, with how many there are, until the Log opens.
 
 Fixes:
 
-- C++: a converted Access file left in the temporary folder by a crash is removed the next time an Access file opens. On Linux and
-  FreeBSD only the user who opened it can read it.
+- Python, Go and Rust: Excel takes at most 32,767 characters in a cell. A longer text was cut without a word; now the end of the
+  export says how many were cut.
+- Linux: a converted Access file can be read only by the user who opened it (Python, Rust, Zig and C++; Go already did this).
+- C++: a converted Access file left in the temporary folder by a crash is removed the next time an Access file opens.
+- Rust: in the Data tab, marking a row that moved to the top also showed a mark in the row that took its place.
+- Rust: an SQL result with repeated column names showed the values of the last one in all of them; now they are a, a_2, a_3.
+- Go: built with Go 1.26.12, which has the security fixes of the 1.26 line.
+- Python, dark theme on Debian and Windows 10: the frame of the check boxes had the color of the background; now it shows.
 
 ## 1.5.10 (2026-12-29)
 

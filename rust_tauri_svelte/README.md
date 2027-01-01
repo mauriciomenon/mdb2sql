@@ -89,7 +89,7 @@ the export read the tables still missing first.
   window (at least 262 px); it lasts until another file opens and is not saved. **Favorites**: right-click a table > **Add to
   favorites** (or **View > Favorite or unfavorite table**, `Ctrl+D`, on the open table): it goes to the top of the
   list, in alphabetical order ignoring case, with "★ " before the name; it holds by name while the program is open.
-- **Data** tab, top to bottom (the same in the 4 versions): one line with the search, **Current table | All tables**,
+- **Data** tab, top to bottom (the same in the 5 versions): one line with the search, **Current table | All tables**,
   **Rows** (50/100/500/1000 or **Fit to window**: the rows that fit whole in the grid, following its height) and
   **Columns**; the value filters, when there are any; the grid; under it
   "<table>: rows 1 to 100 of Y" with the pages **◀ ▶** (the size of **Rows**; search and filters hold on all of them;
@@ -112,7 +112,7 @@ the export read the tables still missing first.
   open (closing, opening another and F5 clear them). A row is told apart by DuckDB's `rowid` (tables of the .duckdb and
   those copied from SQLite and Access); in a view, by all its values (identical rows mark together).
   The **Advanced Search** grid has the same boxes, with marks of its own for each table found: the rows stay in their
-  place, **Only marked** reads the marked ones again from the database (also those beyond **Rows**), **New search**
+  place, **Only marked** reads only the marked ones from the database (up to **Rows**), **New search**
   clears them, and **In results** (search only in the rows found) and **Back** keep those of the rows still found.
 - **Advanced Search** tab: one line above the box: **Exact | Contains** (the mode of this search, the same as in **Preferences...**) and, at the right, "One term per line; Ctrl+Enter new line" and a
   **?** in a circle that opens "How the search compares" (the rules and the examples); the empty box shows the two modes
@@ -203,7 +203,7 @@ tabs General, the same as this menu, and Advanced Search, the defaults of the se
 at once. General also has the default **Rows** (100 when nothing is saved) and "Default folder to open databases" with
 Choose...: File > Open starts there (Downloads when empty).
 
-**Help > About mdb2sql menu**, the same in the 4 versions: "MDB2SQL (Rust)", "Version 1.5.11 - commit <hash>",
+**Help > About mdb2sql menu**, the same in the 5 versions: "MDB2SQL (Rust)", "Version 1.5.11 - commit <hash>",
 the runtime line (Rust, Tauri, Svelte, WebView2/WebKitGTK), "Tools: SQLite, DuckDB, mdbtools" with the versions, "ODBC
 driver support, if installed.", author, "License: GPLv2" and the GitHub / GitLab links (the app can only open these two
 addresses).

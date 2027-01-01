@@ -280,7 +280,7 @@ pub fn kept_marks(conn: &Connection, tables: &[String], marks: &Marks) -> Result
     let mut kept = Marks::new();
     for table in tables {
         let Some(ids) = marks.get(table).filter(|ids| !ids.is_empty()) else { continue };
-        let found = rows(conn, table, usize::MAX, ids)?.ids;
+        let found: std::collections::HashSet<Value> = rows(conn, table, usize::MAX, ids)?.ids.into_iter().collect();
         let left: Vec<Value> = ids.iter().filter(|id| found.contains(id)).cloned().collect();
         if !left.is_empty() {
             kept.insert(table.clone(), left);
