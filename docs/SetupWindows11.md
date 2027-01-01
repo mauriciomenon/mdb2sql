@@ -93,7 +93,7 @@ With Go 1.27 installed, Wails CLI 2.13.0 stops with
 `internal error: package "database/sql" without types was imported` (its bundled golang.org/x/tools is older than
 Go 1.27). Run the CLI with the Go 1.26 toolchain; Go downloads it by itself:
 ```powershell
-$env:GOTOOLCHAIN = "go1.26.11"
+$env:GOTOOLCHAIN = "go1.26.12"
 ```
 `go build`, `go test` and `go vet` work with Go 1.27 without this.
 

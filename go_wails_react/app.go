@@ -411,15 +411,15 @@ var askWide = func(a *App, columns []backend.WideColumn) string {
 }
 
 // saveWide runs save; when it stops at integers SQLite cannot hold (nothing written), it asks once and runs again
-func (a *App) saveWide(save func(wide ...string) error) error {
-	err := save()
+func (a *App) saveWide(save func(wide ...string) (backend.Written, error)) (backend.Written, error) {
+	written, err := save()
 	var wide *backend.WideIntegers
 	if !errors.As(err, &wide) {
-		return err
+		return written, err
 	}
 	choice := askWide(a, wide.Columns)
 	if choice == "" {
-		return errors.New(i18n.T("err.exportCancelled"))
+		return backend.Written{}, errors.New(i18n.T("err.exportCancelled"))
 	}
 	return save(choice)
 }
@@ -695,9 +695,6 @@ func (a *App) RunQuery(query string, limit int) (backend.QueryResult, error) {
 	return res, err
 }
 
-// file name the save dialog proposes for the SQL result: query.csv / query.xlsx (standard item 17)
-const queryExportName = "query"
-
 // export file types: catalog key of the name and the pattern
 var exportFilters = map[string][2]string{
 	"duckdb": {"filter.duckdbOut", "*.duckdb"},
@@ -732,10 +729,11 @@ func (a *App) saveDialog(title, name, format string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("unknown export format %q", format)
 	}
+	dir := defaultSaveDir(a.dbPath, a.settings.LastDir)
 	path, err := saveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		Title:            title,
-		DefaultDirectory: defaultSaveDir(a.dbPath, a.settings.LastDir),
-		DefaultFilename:  name + "." + format,
+		DefaultDirectory: dir,
+		DefaultFilename:  a.proposedName(dir, name, format),
 		Filters:          []runtime.FileFilter{{DisplayName: i18n.T(filter[0]), Pattern: filter[1]}},
 	})
 	if err != nil || path == "" {
@@ -762,19 +760,28 @@ func (a *App) jobFile(path string) {
 	}
 }
 
-// runExportAs: an export to one file; title = the save box's (itemTitle), name = the file name it proposes
-func (a *App) runExportAs(title, name, format string, export func(ctx context.Context, out string) error) (string, error) {
+// runExportAs: an export to one file; title = the save box's (itemTitle), name = the file name it proposes. What it wrote,
+// nothing (no path) when the box is cancelled; wide: the answer to the question of saveWide
+func (a *App) runExportAs(title, name, format string, export func(ctx context.Context, out string, wide ...string) (backend.Written, error)) (backend.Written, error) {
 	out, err := a.saveDialog(title, name, format)
 	if err != nil || out == "" {
-		return "", err
+		return backend.Written{}, err
 	}
+	return a.exportJob(out, func(ctx context.Context) (backend.Written, error) {
+		return a.saveWide(func(wide ...string) (backend.Written, error) { return export(ctx, out, wide...) })
+	})
+}
+
+// exportJob runs export, which writes to out, as a job with progress and Cancel
+func (a *App) exportJob(out string, export func(ctx context.Context) (backend.Written, error)) (backend.Written, error) {
 	a.jobFile(out)
 	ctx, done := a.startJob(true)
 	defer done()
-	if err := export(ctx, out); err != nil {
-		return "", a.writeError(err)
+	written, err := export(ctx)
+	if err != nil {
+		return backend.Written{}, a.writeError(err)
 	}
-	return out, nil
+	return written, nil
 }
 
 // the native folder box (a variable so a test can see the title it gets)
@@ -805,19 +812,13 @@ func (a *App) csvFolder(title string, names []string) (string, error) {
 	return dir, nil
 }
 
-// runFolderExport: an export of one CSV per item into a folder the user picks; returns the folder ("" = cancelled)
-func (a *App) runFolderExport(title string, names []string, export func(ctx context.Context, dir string) error) (string, error) {
+// runFolderExport: an export of one CSV per item into a folder the user picks (nothing written when it is cancelled)
+func (a *App) runFolderExport(title string, names []string, export func(ctx context.Context, dir string) (backend.Written, error)) (backend.Written, error) {
 	dir, err := a.csvFolder(title, backend.CSVNames(names))
 	if err != nil || dir == "" {
-		return "", err
+		return backend.Written{}, err
 	}
-	a.jobFile(dir)
-	ctx, done := a.startJob(true)
-	defer done()
-	if err := export(ctx, dir); err != nil {
-		return "", a.writeError(err)
-	}
-	return dir, nil
+	return a.exportJob(dir, func(ctx context.Context) (backend.Written, error) { return export(ctx, dir) })
 }
 
 // dbStem is the name of the open file without its extension: the start of the names the exports propose
@@ -838,6 +839,14 @@ var saveFilters = map[string][2]string{
 	"xlsx":   {"filter.xlsxDb", "*.xlsx"},
 }
 
+// proposedName is saveName with the open file and, of an Access file, the SQLite it was converted to
+func (a *App) proposedName(dir, stem, format string) string {
+	if a.dbPath == "" {
+		return stem + "." + format
+	}
+	return saveName(dir, stem, format, a.dbPath, a.dbManager.Path())
+}
+
 // saveName is the name File > Save proposes in dir: the open file's own name with the extension of format; when that
 // is the open file itself, "<name> (copy)"
 func saveName(dir, stem, format string, open ...string) string {
@@ -852,11 +861,12 @@ func saveName(dir, stem, format string, open ...string) string {
 
 // SaveDatabase is File > Save (saveAs false: the dialog starts in the folder of the open file) and File > Save as...
 // (in the last folder saved or exported to). The native dialog offers SQLite, DuckDB and Excel, starting on the type of
-// the open file (Access: SQLite). Returns the file written ("" = cancelled). An Access file saved as SQLite or DuckDB
+// the open file (Access: SQLite). Returns what it wrote (no path: cancelled). An Access file saved as SQLite or DuckDB
 // is remembered (standard item 22), and once saved in any type, leaving it asks nothing (standard item 28).
-func (a *App) SaveDatabase(saveAs bool) (string, error) {
+func (a *App) SaveDatabase(saveAs bool) (backend.Written, error) {
+	none := backend.Written{}
 	if a.dbPath == "" {
-		return "", nil
+		return none, nil
 	}
 	format := "sqlite"
 	if a.dbManager.Source() == backend.SourceDuckDB {
@@ -876,11 +886,11 @@ func (a *App) SaveDatabase(saveAs bool) (string, error) {
 	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		Title:            i18n.T("dlg.save"),
 		DefaultDirectory: dir,
-		DefaultFilename:  saveName(dir, a.dbStem(), format, a.dbPath, a.dbManager.Path()),
+		DefaultFilename:  a.proposedName(dir, a.dbStem(), format),
 		Filters:          filters,
 	})
 	if err != nil || path == "" {
-		return "", err
+		return none, err
 	}
 	// the dialog puts the extension of the type chosen in it; a name with any other extension gets the starting type
 	added := false
@@ -892,43 +902,48 @@ func (a *App) SaveDatabase(saveAs bool) (string, error) {
 	}
 	for _, open := range []string{a.dbManager.Path(), a.converted} {
 		if open != "" && backend.SamePath(path, open) {
-			return "", errors.New(i18n.T("err.exportOverOpen")) // refused before "replace it?" is asked
+			return none, errors.New(i18n.T("err.exportOverOpen")) // refused before "replace it?" is asked
 		}
 	}
 	// the native box already asked about the name it returned; only a name the app completed is asked here
 	if added && !a.replaceOK(i18n.T("menu.save"), path) {
-		return "", nil
+		return none, nil
 	}
 	a.settings.LastDir = filepath.Dir(path)
 	a.saveSettings()
-	a.jobFile(path)
-	if err := a.saveTo(path, format); err != nil {
-		return "", err
-	}
-	return path, nil
+	return a.saveTo(path, format)
 }
 
-// saveTo writes the open database to path (format sqlite, duckdb or xlsx) as a job with progress and Cancel. The
-// SQLite an Access file was converted to is already that file: it is copied; the other cases write table by table.
-func (a *App) saveTo(path, format string) error {
-	ctx, done := a.startJob(true)
-	defer done()
-	var err error
-	if a.converted != "" && format == "sqlite" {
-		err = a.dbManager.SaveConverted(path)
-	} else {
-		err = a.saveWide(func(wide ...string) error { return a.dbManager.ExportDatabase(ctx, format, path, a.progress, wide...) })
-	}
+// saveTo is File > Save to path (format sqlite, duckdb or xlsx) as a job with progress and Cancel; with an Access file
+// open, leaving it asks nothing more
+func (a *App) saveTo(path, format string) (backend.Written, error) {
+	written, err := a.exportJob(path, func(ctx context.Context) (backend.Written, error) {
+		return a.saveWide(func(wide ...string) (backend.Written, error) { return a.writeDatabase(ctx, path, format, wide...) })
+	})
 	if err == nil && a.converted != "" {
 		a.convSaved = true
 		if format != "xlsx" { // the same unchanged Access file now opens the saved database
 			a.rememberConversion(a.convertedFrom, a.convertedFromKey, path)
 		}
 	}
-	if err != nil {
-		return a.writeError(err)
+	return written, err
+}
+
+// writeDatabase writes the whole open file to path. The SQLite an Access file was converted to is already that file: it is
+// copied; the other cases write table by table
+func (a *App) writeDatabase(ctx context.Context, path, format string, wide ...string) (backend.Written, error) {
+	if a.converted != "" && format == "sqlite" {
+		return a.dbManager.SaveConverted(path)
 	}
-	return nil
+	return a.dbManager.ExportDatabase(ctx, format, path, a.progress, wide...)
+}
+
+// ExportDatabase is Export > Whole database (format xlsx, sqlite or duckdb): the file of File > Save, but it does not
+// count as a save (an Access file is not remembered, and leaving it still asks)
+func (a *App) ExportDatabase(format string) (backend.Written, error) {
+	return a.runExportAs(itemTitle("export.database"), a.dbStem(), format, func(ctx context.Context, out string, wide ...string) (backend.Written, error) {
+		return a.writeDatabase(ctx, out, format, wide...)
+	})
 }
 
 // writeError: a file that cannot be written (open in another program, which holds it, or a read-only folder) is told
@@ -944,18 +959,18 @@ func (a *App) writeError(err error) error {
 	return errors.New(i18n.T("err.cannotWrite") + backend.KeptLine(err))
 }
 
-// ExportTable exporta a tabela atual (format csv ou xlsx): inteira, ou com search/filters so as linhas encontradas
-// (com a busca ativa a UI pergunta qual das duas)
-func (a *App) ExportTable(table, format string, filters []backend.Filter, search string) (string, error) {
-	return a.runExportAs(itemTitle("export.table"), table, format, func(ctx context.Context, out string) error {
-		return a.dbManager.ExportTable(ctx, table, format, out, a.progress, search, filters...)
+// ExportTable exporta a tabela atual (format csv, xlsx, sqlite ou duckdb): inteira, ou com search/filters so as linhas
+// encontradas (com a busca ativa a UI pergunta qual das duas)
+func (a *App) ExportTable(table, format string, filters []backend.Filter, search string) (backend.Written, error) {
+	return a.runExportAs(itemTitle("export.table"), table, format, func(ctx context.Context, out string, wide ...string) (backend.Written, error) {
+		return a.dbManager.ExportTable(ctx, table, format, out, a.progress, search, filters, wide...)
 	})
 }
 
-// ExportQuery exporta o resultado completo do SQL (format csv ou xlsx); nome proposto query.csv / query.xlsx
-func (a *App) ExportQuery(query, format string) (string, error) {
-	return a.runExportAs(itemTitle("export.sql"), queryExportName, format, func(ctx context.Context, out string) error {
-		return a.dbManager.ExportQuery(ctx, query, format, out, a.progress)
+// ExportQuery exporta o resultado completo do SQL (format csv, xlsx, sqlite ou duckdb); nome proposto query.<ext>
+func (a *App) ExportQuery(query, format string) (backend.Written, error) {
+	return a.runExportAs(itemTitle("export.sql"), backend.QueryTable, format, func(ctx context.Context, out string, wide ...string) (backend.Written, error) {
+		return a.dbManager.ExportQuery(ctx, query, format, out, a.progress, wide...)
 	})
 }
 
@@ -964,41 +979,41 @@ func (a *App) MarkedRows(table string, marks []map[string]any) ([]map[string]any
 	return a.dbManager.MarkedRows(table, marks)
 }
 
-// ExportMarked exporta as linhas marcadas da tabela (format csv ou xlsx), todas as colunas, na ordem da tabela; nome
-// proposto <tabela>_marcadas
-func (a *App) ExportMarked(table, format string, marks []map[string]any) (string, error) {
-	return a.runExportAs(itemTitle("export.marked"), table+"_marcadas", format, func(ctx context.Context, out string) error {
-		return a.dbManager.ExportMarked(ctx, table, marks, format, out, a.progress)
+// ExportMarked exporta as linhas marcadas da tabela (format csv, xlsx, sqlite ou duckdb), todas as colunas, na ordem da
+// tabela; nome proposto <tabela>_marcadas
+func (a *App) ExportMarked(table, format string, marks []map[string]any) (backend.Written, error) {
+	return a.runExportAs(itemTitle("export.marked"), table+"_marcadas", format, func(ctx context.Context, out string, wide ...string) (backend.Written, error) {
+		return a.dbManager.ExportMarked(ctx, table, marks, format, out, a.progress, wide...)
 	})
 }
 
 // ExportSchema exporta o esquema da tabela (nome <tabela>_schema) ou, com table "", do banco inteiro (<banco>_schema);
 // format csv ou xlsx
-func (a *App) ExportSchema(table, format string) (string, error) {
+func (a *App) ExportSchema(table, format string) (backend.Written, error) {
 	name, title := table, itemTitle("export.tableSchema")
 	if table == "" {
 		name, title = a.dbStem(), itemTitle("export.dbSchema")
 	}
-	return a.runExportAs(title, name+"_schema", format, func(ctx context.Context, out string) error {
+	return a.runExportAs(title, name+"_schema", format, func(ctx context.Context, out string, _ ...string) (backend.Written, error) {
 		return a.dbManager.ExportSchema(ctx, table, format, out, a.progress)
 	})
 }
 
-// ExportAllCSV exporta todas as tabelas, <tabela>.csv cada uma, na pasta escolhida; devolve a pasta ("" = cancelado)
-func (a *App) ExportAllCSV() (string, error) {
+// ExportAllCSV exporta todas as tabelas, <tabela>.csv cada uma, na pasta escolhida
+func (a *App) ExportAllCSV() (backend.Written, error) {
 	tables, err := a.dbManager.ListTables()
 	if err != nil {
-		return "", err
+		return backend.Written{}, err
 	}
-	return a.runFolderExport(itemTitle("export.allCsv"), tables, func(ctx context.Context, dir string) error {
+	return a.runFolderExport(itemTitle("export.allCsv"), tables, func(ctx context.Context, dir string) (backend.Written, error) {
 		return a.dbManager.ExportTablesCSV(ctx, dir, a.progress)
 	})
 }
 
 // ExportSearch exporta para Excel o resultado da busca em todas as tabelas: uma aba por tabela da lista, com as linhas
 // que a busca acha nela (todas as colunas); nome proposto <banco>_busca
-func (a *App) ExportSearch(search string, tables []string) (string, error) {
-	return a.runExportAs(itemTitle("export.searchAll"), a.dbStem()+"_busca", "xlsx", func(ctx context.Context, out string) error {
+func (a *App) ExportSearch(search string, tables []string) (backend.Written, error) {
+	return a.runExportAs(itemTitle("export.searchAll"), a.dbStem()+"_busca", "xlsx", func(ctx context.Context, out string, _ ...string) (backend.Written, error) {
 		return a.dbManager.ExportSearch(ctx, search, tables, out, a.progress)
 	})
 }
@@ -1024,26 +1039,25 @@ func (a *App) SearchSteps(before []backend.TermStep, lines []string, contains bo
 // TermRows: the rows of table the terms found, the term first and then every column, in term order; at most limit
 // (0 = all of them, for "Copy the rows found")
 func (a *App) TermRows(table string, terms []string, contains bool, limit int) (backend.QueryResult, error) {
-	return a.StepRows(nil, table, terms, contains, limit)
+	return a.StepRows(nil, table, terms, contains, limit, nil)
 }
 
-// StepRows is TermRows of a SearchSteps with the same earlier steps
-func (a *App) StepRows(before []backend.TermStep, table string, terms []string, contains bool, limit int) (backend.QueryResult, error) {
-	return a.dbManager.TermRows(context.Background(), table, terms, contains, limit, before...)
+// StepRows is TermRows of a SearchSteps with the same earlier steps; marks: only these rows (as MarkedRows) of them
+func (a *App) StepRows(before []backend.TermStep, table string, terms []string, contains bool, limit int, marks []map[string]any) (backend.QueryResult, error) {
+	return a.dbManager.TermRows(context.Background(), table, terms, contains, limit, marks, before...)
 }
 
 // ExportTerms exporta o relatorio da Pesquisa Avancada: xlsx, sqlite ou duckdb num arquivo "<banco> - Pesquisa
-// Avançada" (nome da aba no idioma da tela, padrao 19e); csv numa pasta, um arquivo por tabela
-func (a *App) ExportTerms(res backend.TermsResult, contains bool, format string) (string, error) {
+// Avançada" (nome da aba no idioma da tela, padrao 19e); csv numa pasta, um arquivo por tabela; so as linhas de res.Marks,
+// quando ha
+func (a *App) ExportTerms(res backend.TermsResult, contains bool, format string) (backend.Written, error) {
 	if format == "csv" {
-		return a.runFolderExport(itemTitle("export.terms"), backend.TermsSheets(res), func(ctx context.Context, dir string) error {
+		return a.runFolderExport(itemTitle("export.terms"), backend.TermsSheets(res), func(ctx context.Context, dir string) (backend.Written, error) {
 			return a.dbManager.ExportTerms(ctx, res, contains, format, dir, a.progress)
 		})
 	}
 	// the save box titled "Advanced Search report", as Python (not "Export to XLSX")
-	return a.runExportAs(itemTitle("export.terms"), termsReportName(a.dbStem()), format, func(ctx context.Context, out string) error {
-		return a.saveWide(func(wide ...string) error {
-			return a.dbManager.ExportTerms(ctx, res, contains, format, out, a.progress, wide...)
-		})
+	return a.runExportAs(itemTitle("export.terms"), termsReportName(a.dbStem()), format, func(ctx context.Context, out string, wide ...string) (backend.Written, error) {
+		return a.dbManager.ExportTerms(ctx, res, contains, format, out, a.progress, wide...)
 	})
 }

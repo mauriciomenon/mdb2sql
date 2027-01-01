@@ -4,14 +4,14 @@ import './DataTab.css';
 import type { AppCtx, WithSql } from './App';
 import type { T } from './i18n';
 import type { Filter, Row } from './types';
-import { filterLabel, FIT_DELAY_MS, FIT_ROWS, getWailsBridge, NO_ROWS, nullableText, pageRows, progressText, ROW_CHOICES, rowKey, rowsArea, SCOPES } from './logic';
+import { filterLabel, FIT_DELAY_MS, FIT_ROWS, getWailsBridge, markedRows, NO_ROWS, nullableText, pageRows, progressText, ROW_CHOICES, rowKey, rowsArea, SCOPES, withMark } from './logic';
 import { Grid } from './Grid';
 
 const NONE = new Set<string>(); // no hidden column (a change always makes a new Set)
 const NO_WIDTHS: Record<string, number> = {}; // no width dragged (a change always makes a new object)
 
 export function useTable(app: WithSql) {
-  const { filters, hidden, hits, limit, loadedFind, markedRows, marks, num, onlyMarked, first, result } = app;
+  const { filters, hidden, hits, limit, loadedFind, marks, num, onlyMarked, first, result, termsMarks, setTermsMarks } = app;
   const { rowCount, rows, schema, scope, selectedTable, setFilters, setHidden, setLimit, setMarks, setFirst } = app;
   const { setRowCount, setRows, setSchema, setScope, setSel, setSelectedTable, setShownFind, setShownTable } = app;
   const { setSort, setView, setWidths, shownFind, shownRef, shownTable, sortRef, tableReq, tables, tableSearch } = app;
@@ -178,22 +178,19 @@ export function useTable(app: WithSql) {
     loadTable(shownTable, limit, filters, shownFind, step > 0 ? first + rows.length : Math.max(0, first - pageRows(limit, rowsArea('table'))));
   // marked rows (standard item 31): the marks of the table on screen; Go returns those rows in table order
   const tableMarks = marks[shownTable];
-  const markList = useMemo(() => [...(tableMarks?.values() ?? [])], [tableMarks]);
-  const shownMarked = markedRows.table === shownTable ? markedRows.rows : NO_ROWS;
+  const markList = useMemo(() => markedRows(marks, shownTable), [tableMarks]);
+  const shownMarked = app.markedRows.table === shownTable ? app.markedRows.rows : NO_ROWS;
   const markCount = shownMarked.length;
   const onlyShown = onlyMarked && markCount > 0;
-  const isMarked = (row: Row) => !!tableMarks?.has(rowKey(row, tableColumns));
-  const toggleMark = (row: Row) =>
-    setMarks((old) => {
-      const next = new Map(old[shownTable]);
-      const key = rowKey(row, tableColumns);
-      if (!next.delete(key)) next.set(key, row);
-      return { ...old, [shownTable]: next };
-    });
   const unmarkAll = () => setMarks((old) => ({ ...old, [shownTable]: new Map() }));
   // schema order = database column order (Go maps reach JS sorted by key); also gives empty tables a header
   // memoized so the search index below is built once per load, not on every keystroke
   const tableColumns = useMemo(() => (schema.length > 0 ? schema.map((c) => c.name) : Object.keys(rows[0] ?? {})), [schema, rows]);
+  // the boxes of the grid on screen and Space: the Data tab and the Advanced Search have their own marks, the same rule
+  const [gridMarks, setGridMarks, marksOf, marksColumns] =
+    view === 'terms' ? [termsMarks, setTermsMarks, termGrid?.table ?? '', termGrid?.columns ?? []] as const : [marks, setMarks, shownTable, tableColumns] as const;
+  const isMarked = (row: Row) => !!gridMarks[marksOf]?.has(rowKey(row, marksColumns));
+  const toggleMark = (row: Row) => setGridMarks((old) => withMark(old, marksOf, rowKey(row, marksColumns), row));
   // Data grid: the marked rows always on top, in table order, then the rows of the search that are not marked (only
   // the marked ones with View > Only marked rows)
   const dataRows = useMemo(() => {
@@ -257,8 +254,8 @@ export function useTable(app: WithSql) {
   // the SQL and Advanced Search grids leave with their result; the Schema leaves with another table (loadTable) and
   // stays on F5, as the Data hidden columns and widths (15/12, the 4)
   function clearGrids() {
-    setHiddenOf(({ schema }) => (schema ? { schema } : {}));
-    setWidthsOf(({ schema }) => (schema ? { schema } : {}));
+    setHiddenOf(({ schema }): typeof hiddenOf => (schema ? { schema } : {}));
+    setWidthsOf(({ schema }): typeof widthsOf => (schema ? { schema } : {}));
   }
   return {
     ...{ searchAll, shownHits, openHit, backToList, sortBy, loadTable, turnPage, applyFilters, setColumnHidden, changeLimit, tableMarks, fitTick },
@@ -281,6 +278,16 @@ export function RowsField({ label, rows, t, onChange }: { label: string; rows: n
           </option>
         ))}
       </select>
+    </label>
+  );
+}
+
+// the discreet "Only marked" of the line under a grid with marked rows (Data tab, Advanced Search)
+export function OnlyMarked({ on, set, t }: { on: boolean; set: (on: boolean) => void; t: T }) {
+  return (
+    <label className="only-marked">
+      <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />
+      {t('mark.only')}
     </label>
   );
 }
@@ -407,13 +414,8 @@ export function TableView({ app }: { app: AppCtx }) {
         // "..."; "Only marked" and the pages fixed on the right, disabled when there is no page to turn (as Python, Zig)
         <footer className="info">
           <span className="info-text">{infoText}</span>
-          {/* with marked rows: their count, and the discreet "Only marked" (View > Only marked rows) */}
-          {view === 'data' && !searchAll && markCount > 0 && (
-            <label className="only-marked">
-              <input type="checkbox" checked={onlyShown} onChange={(e) => setOnlyMarked(e.target.checked)} />
-              {t('mark.only')}
-            </label>
-          )}
+          {/* with marked rows: their count, and "Only marked" (View > Only marked rows) */}
+          {view === 'data' && !searchAll && markCount > 0 && <OnlyMarked on={onlyShown} set={setOnlyMarked} t={t} />}
           {/* pages of the Data tab (standard 13h): previous and next, disabled at the ends */}
           {view === 'data' && (
             <span className="pager">

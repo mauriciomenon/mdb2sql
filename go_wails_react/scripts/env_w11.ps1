@@ -25,7 +25,7 @@ if (Test-Path -LiteralPath (Join-Path $toolsGo 'go.exe')) {
     Remove-Item Env:GOROOT -ErrorAction Ignore
 } else {
     # o Wails CLI 2.13.0 quebra com Go 1.27; o go do sistema baixa este toolchain sozinho
-    $env:GOTOOLCHAIN = 'go1.26.11'
+    $env:GOTOOLCHAIN = 'go1.26.12'
 }
 if (Test-Path -LiteralPath (Join-Path $toolsBin 'wails.exe')) { $env:PATH = "$toolsBin;$env:PATH" }
 # makensis para `wails build -nsis` (sem .tools vale o NSIS do sistema, se houver)

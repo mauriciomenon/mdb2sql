@@ -33,7 +33,7 @@ Requisitos (Windows):
   No sistema: Node.js 22+, WebView2 Runtime (parte do Windows 11), git. gh (GitHub CLI logado) so se o release do
               mdbtools_custom continuar privado (o curl recebe 404 e o script tenta o gh).
   Baixados para .tools\ pelo proprio comando (sha256 conferido), cerca de 1,4 GB:
-    .tools\go          Go 1.26.10 (zip oficial de go.dev)
+    .tools\go          Go 1.26.12 (zip oficial de go.dev)
     .tools\winlibs     GCC 16.2.0 MinGW-w64 14.0.0 UCRT r3 (WinLibs), exigido pelo cgo do duckdb-go
     .tools\bin         Wails CLI 2.13.0 (go install; hash do modulo conferido pelo sum.golang.org)
     .tools\nsis        NSIS 3.12 (makensis, para o instalador)
@@ -42,7 +42,7 @@ Requisitos (Windows):
     .tools\pnpm        pnpm 12.23.0 (zip do release oficial); store e cache em .tools\pnpm-store e .tools\pnpm-cache.
                        O workspace pnpm e da raiz do repositorio (pnpm-lock.yaml unico); o clean apaga o
                        node_modules da raiz e o refaz deste store.
-  Sem .tools\ o build usa go/wails do PATH (GOTOOLCHAIN=go1.26.11), o GCC de MDB2SQL_GCC_BIN e o
+  Sem .tools\ o build usa go/wails do PATH (GOTOOLCHAIN=go1.26.12), o GCC de MDB2SQL_GCC_BIN e o
   makensis do PATH; mdbtools e a extensao sao obrigatorios (vao para dentro do exe).
 
 Requisitos (Debian 13 amd64):
@@ -50,7 +50,7 @@ Requisitos (Debian 13 amd64):
               libwebkit2gtk-4.1-dev dpkg-dev zip curl
               node no PATH do shell do usuario (ex.: mise use -g node@26)
   Baixados para .tools/linux/ pelo proprio comando (sha256 conferido):
-    go/            Go 1.26.10 (tar.gz oficial de go.dev)
+    go/            Go 1.26.12 (tar.gz oficial de go.dev)
     bin/wails      Wails CLI 2.13.0 (go install)
     pnpm/          pnpm 12.23.0 (tar.gz do release oficial); store e cache em pnpm-store/ e pnpm-cache/
     mdbtools/      mdbtools_1.0.1-0.1 e libmdb3t64_1.0.1-0.1 do Debian 13 (deb.debian.org, extraidos sem root)

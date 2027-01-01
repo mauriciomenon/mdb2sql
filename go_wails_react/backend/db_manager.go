@@ -579,12 +579,13 @@ func (m *DBManager) RunQuery(ctx context.Context, query string, limit int) (Quer
 		return QueryResult{}, err
 	}
 	defer done()
-	return queryResult(ctx, conn, query, limit)
+	return queryResult(ctx, conn, query, limit, false)
 }
 
-// queryResult runs a SELECT and returns at most limit rows (limit 0 = all of them)
-func queryResult(ctx context.Context, q queryer, query string, limit int) (QueryResult, error) {
-	rows, err := q.QueryContext(ctx, query)
+// queryResult runs a SELECT and returns at most limit rows (limit 0 = all of them); with rowID its first column is the
+// rowid, kept in each row under RowIDKey and out of the columns
+func queryResult(ctx context.Context, q queryer, query string, limit int, rowID bool, args ...any) (QueryResult, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return QueryResult{}, err
 	}
@@ -594,11 +595,15 @@ func queryResult(ctx context.Context, q queryer, query string, limit int) (Query
 		return QueryResult{}, err
 	}
 	uuids := uuidColumns(rows)
-	res := QueryResult{Columns: uniqueNames(cols), Rows: []map[string]any{}, Decimal: []string{}}
+	keys := uniqueNames(cols)
+	res := QueryResult{Columns: keys, Rows: []map[string]any{}, Decimal: []string{}}
+	if rowID {
+		keys[0], res.Columns = RowIDKey, keys[1:]
+	}
 	if types, err := rows.ColumnTypes(); err == nil {
 		for i, t := range types {
 			if strings.HasPrefix(t.DatabaseTypeName(), "DECIMAL") {
-				res.Decimal = append(res.Decimal, res.Columns[i])
+				res.Decimal = append(res.Decimal, keys[i])
 			}
 		}
 	}
@@ -617,8 +622,8 @@ func queryResult(ctx context.Context, q queryer, query string, limit int) (Query
 		}
 		fixUUIDs(values, uuids)
 		row := make(map[string]any, len(cols))
-		for i, c := range res.Columns {
-			row[c] = jsonValue(values[i])
+		for i, key := range keys {
+			row[key] = jsonValue(values[i])
 		}
 		res.Rows = append(res.Rows, row)
 	}
@@ -646,23 +651,9 @@ func fixUUIDs(values []any, uuids []bool) {
 	}
 }
 
-// uniqueNames renames repeated result columns ("id", "id (2)") so each one keeps its own value
-func uniqueNames(cols []string) []string {
-	seen := map[string]int{}
-	out := make([]string, len(cols))
-	for i, c := range cols {
-		seen[c]++
-		out[i] = c
-		for n := seen[c]; n > 1; n++ {
-			if cand := fmt.Sprintf("%s (%d)", c, n); seen[cand] == 0 {
-				out[i] = cand
-				seen[cand] = 1
-				break
-			}
-		}
-	}
-	return out
-}
+// uniqueNames renames repeated result columns (a, a, A: a, a_2, A_3, as Python), on the screen and in a file: each one keeps
+// its own value, and a SQLite or DuckDB table does not take "a" and "A"
+func uniqueNames(cols []string) []string { return uniqueAs("%s_%d", cols) }
 
 // Retorna lista de nomes de tabelas no banco atual
 // !T: Executes DuckDB-specific SHOW TABLES query and returns string slice
@@ -954,8 +945,8 @@ func (m *DBManager) QueryTableSorted(tableName string, limit, offset int, search
 	return m.rowMaps(rowID, query, append(args, limit, max(offset, 0))...)
 }
 
-// RowIDKey is the key that holds, in each row sent to the Data tab, the engine's rowid of that row (no column can be
-// named like this): the UI tells the marked rows apart by it
+// RowIDKey is the key that holds, in each row sent to the Data tab and to the Advanced Search, the engine's rowid of that
+// row (no column can be named like this): the UI tells the marked rows apart by it
 const RowIDKey = "\x00rowid"
 
 // hasRowID tells whether the engine gives the rows of table a rowid (DuckDB and SQLite tables). A view has none and a
@@ -1080,13 +1071,30 @@ func (m *DBManager) rowMaps(rowID bool, query string, args ...any) ([]map[string
 
 // markedTail is the " FROM ... WHERE ... ORDER BY ..." that selects the marked rows of table, in table order (ORDER BY
 // rowid, else the position of the row in the table: a big table read in parallel keeps its order), with sel = the
-// columns of the table over that FROM and the parameters ("" = no mark). Each mark is what the UI keeps of a marked row:
-// with a rowid, that rowid (RowIDKey); else the whole row, compared value by value in the column types, so rows equal
-// in every value are marked together. Values the UI cannot send back as they are (lists, structs, binary) stay out of
-// the comparison.
+// columns of the table over that FROM and the parameters ("" = no mark)
 func (m *DBManager) markedTail(table string, marks []map[string]any) (sel, from string, args []any, rowID bool, err error) {
-	if rowID, err = m.hasRowID(table); err != nil || len(marks) == 0 {
+	where, args, rowID, err := m.markedWhere(table, marks)
+	if err != nil || where == "" {
 		return "", "", nil, rowID, err
+	}
+	if !rowID {
+		return "* EXCLUDE (mdb2sql_rn)", " FROM (SELECT row_number() OVER () AS mdb2sql_rn, * FROM " + quoteIdent(table) + ")" +
+			where + " ORDER BY mdb2sql_rn", args, rowID, nil
+	}
+	from, id := m.rowIDFrom(table)
+	if sel = "*"; id != "rowid" {
+		sel = "* EXCLUDE (mdb2sql_id)"
+	}
+	return sel, " FROM " + from + where + " ORDER BY " + id, args, rowID, nil
+}
+
+// markedWhere is the " WHERE ..." that keeps the marked rows of table (over rowIDFrom when it has a rowid) and its
+// parameters; "" = no mark. Each mark is what the UI keeps of a marked row: with a rowid, that rowid (RowIDKey); else the
+// whole row, compared value by value in the column types, so rows equal in every value are marked together. Values the UI
+// cannot send back as they are (lists, structs, binary) stay out of the comparison.
+func (m *DBManager) markedWhere(table string, marks []map[string]any) (where string, args []any, rowID bool, err error) {
+	if rowID, err = m.hasRowID(table); err != nil || len(marks) == 0 {
+		return "", nil, rowID, err
 	}
 	if rowID {
 		ids := make([]string, 0, len(marks))
@@ -1097,18 +1105,15 @@ func (m *DBManager) markedTail(table string, marks []map[string]any) (sel, from 
 			case int64:
 				ids = append(ids, strconv.FormatInt(v, 10))
 			default:
-				return "", "", nil, rowID, fmt.Errorf("marked row without its rowid")
+				return "", nil, rowID, fmt.Errorf("marked row without its rowid")
 			}
 		}
-		from, id := m.rowIDFrom(table)
-		if sel = "*"; id != "rowid" {
-			sel = "* EXCLUDE (mdb2sql_id)"
-		}
-		return sel, " FROM " + from + " WHERE " + id + " IN (" + strings.Join(ids, ", ") + ") ORDER BY " + id, nil, rowID, nil
+		_, id := m.rowIDFrom(table)
+		return " WHERE " + id + " IN (" + strings.Join(ids, ", ") + ")", nil, rowID, nil
 	}
 	schema, err := m.tableSchema(table)
 	if err != nil {
-		return "", "", nil, rowID, err
+		return "", nil, rowID, err
 	}
 	rowsCond := make([]string, len(marks))
 	for i, mark := range marks {
@@ -1125,12 +1130,11 @@ func (m *DBManager) markedTail(table string, marks []map[string]any) (sel, from 
 			}
 		}
 		if len(conds) == 0 {
-			return "", "", nil, rowID, fmt.Errorf("marked row with no value to compare")
+			return "", nil, rowID, fmt.Errorf("marked row with no value to compare")
 		}
 		rowsCond[i] = "(" + strings.Join(conds, " AND ") + ")"
 	}
-	return "* EXCLUDE (mdb2sql_rn)", " FROM (SELECT row_number() OVER () AS mdb2sql_rn, * FROM " + quoteIdent(table) + ") WHERE " +
-		strings.Join(rowsCond, " OR ") + " ORDER BY mdb2sql_rn", args, rowID, nil
+	return " WHERE " + strings.Join(rowsCond, " OR "), args, rowID, nil
 }
 
 // MarkedRows returns the marked rows of table (see markedTail) as QueryTableSorted returns rows, in table order

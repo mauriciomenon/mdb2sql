@@ -34,6 +34,10 @@ export function ExportAllCSV() {
   return window['go']['main']['App']['ExportAllCSV']();
 }
 
+export function ExportDatabase(arg1) {
+  return window['go']['main']['App']['ExportDatabase'](arg1);
+}
+
 export function ExportMarked(arg1, arg2, arg3) {
   return window['go']['main']['App']['ExportMarked'](arg1, arg2, arg3);
 }
@@ -158,8 +162,8 @@ export function SourceKind() {
   return window['go']['main']['App']['SourceKind']();
 }
 
-export function StepRows(arg1, arg2, arg3, arg4, arg5) {
-  return window['go']['main']['App']['StepRows'](arg1, arg2, arg3, arg4, arg5);
+export function StepRows(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['StepRows'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
 export function SwitchDatabase() {

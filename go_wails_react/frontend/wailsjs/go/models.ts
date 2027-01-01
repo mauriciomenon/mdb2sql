@@ -101,6 +101,7 @@ export namespace backend {
 	    tables: TableHits[];
 	    notFound: string[];
 	    before?: TermStep[];
+	    marks?: Record<string, Array<any>>;
 	
 	    static createFrom(source: any = {}) {
 	        return new TermsResult(source);
@@ -114,6 +115,7 @@ export namespace backend {
 	        this.tables = this.convertValues(source["tables"], TableHits);
 	        this.notFound = source["notFound"];
 	        this.before = this.convertValues(source["before"], TermStep);
+	        this.marks = source["marks"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -133,6 +135,24 @@ export namespace backend {
 		    }
 		    return a;
 		}
+	}
+	export class Written {
+	    path: string;
+	    count: number;
+	    rows: boolean;
+	    cut: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Written(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.count = source["count"];
+	        this.rows = source["rows"];
+	        this.cut = source["cut"];
+	    }
 	}
 
 }

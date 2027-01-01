@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import App from './App.tsx';
 import { LANGS, translate } from './i18n';
-import { widestText } from './logic';
+import { ROWID, widestText } from './logic';
 
 function problems(dialog) {
   const box = dialog.getBoundingClientRect();
@@ -569,6 +569,35 @@ describe('dialog layout in Edge', () => {
       [29, 8, 8, 8, 0, true, oneLine ? 8 : 4, 1],
       [true, 72, 13],
     ]);
+  });
+
+  // owner 31/12: the grid of the Advanced Search with the mark column of the Data tab (the box 13 px, the column as wide),
+  // Only marked at the right end of the line under it, and the two questions about the marked rows whole in the box
+  it.each(LANGS.flatMap((l) => [[l, 1280], [l, 720]]))('marks the rows of the Advanced Search as the Data tab and asks whole (%s, %i px)', async (lang, width) => {
+    const t = (key, ...args) => translate(lang, key, ...args);
+    await page.viewport(width, 800);
+    mount(lang, {
+      SearchTerms: async (terms) => ({ terms, repeated: 0, hits: [], tables: [{ table: 'RANGER_SOACCU', rows: 1234567 }], notFound: [] }),
+      TermRows: async () => ({ columns: ['ID', 'NAME'], rows: [{ [ROWID]: 1, ID: 1, NAME: 'Alpha' }], more: true }),
+    });
+    await open(t);
+    const mark = (grid) => [' td.mark', ' td.mark input'].map((s) => document.querySelector(grid + s)).map((e) => [e.offsetWidth, e.offsetHeight]);
+    const data = mark('.table-container');
+    fireEvent.click(screen.getByRole('tab', { name: t('tab.terms') }));
+    fireEvent.change(document.querySelector('.terms-text'), { target: { value: 'Alpha' } });
+    fireEvent.click(screen.getByRole('button', { name: t('terms.search') }));
+    await waitFor(() => expect(document.querySelector('.terms-hits td.mark')).not.toBeNull());
+    fireEvent.click(document.querySelector('.terms-hits td.mark input'));
+    const [line, only] = ['.terms-result footer', '.terms-result .only-marked'].map((s) => document.querySelector(s).getBoundingClientRect());
+    const seen = [mark('.terms-hits'), Math.round(line.right - only.right), only.bottom <= line.bottom + 0.5];
+    for (const [button, title] of [['terms.copyRows', 'status.copy'], ['terms.save', 'exportAsk.title']]) {
+      fireEvent.click(screen.getByRole('button', { name: t(button) }));
+      seen.push(problems(await dialog(t(title))));
+      fireEvent.keyDown(window, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+    await page.viewport(1280, 800);
+    expect(seen).toEqual([data, 0, true, [], []]);
   });
 
   // 1.5.3: before a run the SQL result is the empty frame, as wide as the SQL box, as Python and Rust (it had an empty

@@ -3,10 +3,13 @@ package backend
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -45,7 +48,7 @@ func featureDBs(t *testing.T) map[string]string {
 			t.Fatal(err)
 		}
 		lite := filepath.Join(dir, "f.sqlite")
-		if err := m.ExportDatabase(context.Background(), "sqlite", lite, func(int, int, string) {}); err != nil {
+		if _, err := m.ExportDatabase(context.Background(), "sqlite", lite, func(int, int, string) {}); err != nil {
 			t.Fatal(err)
 		}
 		m.Close()
@@ -128,7 +131,7 @@ func TestSQLTabIsReadOnly(t *testing.T) {
 			if _, err := m.RunQuery(ctx, q, 10); err == nil || err.Error() != refused {
 				t.Errorf("write not refused: %s: %v", q, err)
 			}
-			if err := m.ExportQuery(ctx, q, "csv", filepath.Join(t.TempDir(), "q.csv"), noProgress); err == nil || err.Error() != refused {
+			if _, err := m.ExportQuery(ctx, q, "csv", filepath.Join(t.TempDir(), "q.csv"), noProgress); err == nil || err.Error() != refused {
 				t.Errorf("export of a write not refused: %s: %v", q, err)
 			}
 		}
@@ -159,14 +162,14 @@ func TestSQLTabIsReadOnly(t *testing.T) {
 		}
 		// the SQL result still exports, on its read-only connection
 		out := filepath.Join(t.TempDir(), "r.csv")
-		if err := m.ExportQuery(ctx, `SELECT id FROM pontos WHERE id < 3 ORDER BY id`, "csv", out, noProgress); err != nil {
+		if _, err := m.ExportQuery(ctx, `SELECT id FROM pontos WHERE id < 3 ORDER BY id`, "csv", out, noProgress); err != nil {
 			t.Fatal(err)
 		}
 		if data, _ := os.ReadFile(out); string(data) != "\xEF\xBB\xBFid\r\n1\r\n2\r\n" {
 			t.Errorf("exported result %q", data)
 		}
 		xlsx := filepath.Join(t.TempDir(), "r.xlsx")
-		if err := m.ExportQuery(ctx, `SELECT id FROM pontos ORDER BY id`, "xlsx", xlsx, noProgress); err != nil {
+		if _, err := m.ExportQuery(ctx, `SELECT id FROM pontos ORDER BY id`, "xlsx", xlsx, noProgress); err != nil {
 			t.Fatal(err)
 		}
 		// review 1.4.1: one pooled connection (each new one loaded sqlite_scanner and attached again); the sheet's count
@@ -179,13 +182,13 @@ func TestSQLTabIsReadOnly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sheet, _ := book.GetRows("Result")
+		sheet, _ := book.GetRows(QueryTable)
 		book.Close()
 		if want := [][]string{{"id"}, {"1"}, {"2"}, {"3"}, {"4"}, {"5"}}; !reflect.DeepEqual(sheet, want) {
 			t.Errorf("exported result sheet %v", sheet)
 		}
 		for _, q := range []string{`EXPLAIN SELECT id FROM pontos`, `SELECT 1; SELECT 2 AS two`} {
-			if err := m.ExportQuery(ctx, q, "xlsx", filepath.Join(t.TempDir(), "e.xlsx"), noProgress); err != nil {
+			if _, err := m.ExportQuery(ctx, q, "xlsx", filepath.Join(t.TempDir(), "e.xlsx"), noProgress); err != nil {
 				t.Errorf("export of %s: %v", q, err)
 			}
 		}
@@ -239,14 +242,14 @@ func TestMarkedRows(t *testing.T) {
 			t.Error("a mark without the rowid must fail on a table that has one")
 		}
 		out := filepath.Join(t.TempDir(), "m.csv")
-		if err := m.ExportMarked(context.Background(), "pontos", marks, "csv", out, noProgress); err != nil {
+		if _, err := m.ExportMarked(context.Background(), "pontos", marks, "csv", out, noProgress); err != nil {
 			t.Fatal(err)
 		}
 		want := "\xEF\xBB\xBFid,nome,sub,num,valor\r\n2,\" gerador a \",U9A,20,2\r\n4,Turbina C,,238,4\r\n"
 		if data, _ := os.ReadFile(out); string(data) != want {
 			t.Errorf("marked csv\n%q\nwant\n%q", data, want)
 		}
-		if err := m.ExportMarked(context.Background(), "pontos", nil, "csv", out, noProgress); err == nil {
+		if _, err := m.ExportMarked(context.Background(), "pontos", nil, "csv", out, noProgress); err == nil {
 			t.Error("export without marks must fail")
 		}
 		if source != SourceDuckDB {
@@ -354,7 +357,7 @@ func TestSearchTerms(t *testing.T) {
 
 		// the grid of a table (standard 19d): its own columns, no Term column; each row once, in the order of the first
 		// term that finds it, then of the table (row 3, found by "gerador a" and "turbina b", once)
-		grid, err := m.TermRows(ctx, "pontos", res.Terms, false, 0)
+		grid, err := m.TermRows(ctx, "pontos", res.Terms, false, 0, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -368,18 +371,18 @@ func TestSearchTerms(t *testing.T) {
 		if want := []string{"1", "2", "3", "5", "4"}; !reflect.DeepEqual(got, want) {
 			t.Errorf("grid rows %v\nwant %v", got, want)
 		}
-		if first, err := m.TermRows(ctx, "pontos", res.Terms, false, 2); err != nil || len(first.Rows) != 2 || !first.More {
+		if first, err := m.TermRows(ctx, "pontos", res.Terms, false, 2, nil); err != nil || len(first.Rows) != 2 || !first.More {
 			t.Errorf("limited grid: %d rows, more %v (%v)", len(first.Rows), first.More, err)
 		}
 		// a column of the table called Term keeps its name and values
-		if same, err := m.TermRows(ctx, "termos", res.Terms, false, 0); err != nil || !reflect.DeepEqual(same.Columns, []string{"Term", "x"}) || len(same.Rows) != 1 {
+		if same, err := m.TermRows(ctx, "termos", res.Terms, false, 0, nil); err != nil || !reflect.DeepEqual(same.Columns, []string{"Term", "x"}) || len(same.Rows) != 1 {
 			t.Errorf("table with a Term column: %v (%v)", same, err)
 		}
 
 		// the report: Excel
 		dir := t.TempDir()
 		xlsx := filepath.Join(dir, "t.xlsx")
-		if err := m.ExportTerms(ctx, res, false, "xlsx", xlsx, noProgress); err != nil {
+		if _, err := m.ExportTerms(ctx, res, false, "xlsx", xlsx, noProgress); err != nil {
 			t.Fatal(err)
 		}
 		f, err := excelize.OpenFile(xlsx)
@@ -402,7 +405,7 @@ func TestSearchTerms(t *testing.T) {
 		// CSV: a folder, one file per sheet
 		csvDir := filepath.Join(dir, "csv")
 		os.Mkdir(csvDir, 0o755)
-		if err := m.ExportTerms(ctx, res, false, "csv", csvDir, noProgress); err != nil {
+		if _, err := m.ExportTerms(ctx, res, false, "csv", csvDir, noProgress); err != nil {
 			t.Fatal(err)
 		}
 		var files []string
@@ -423,7 +426,7 @@ func TestSearchTerms(t *testing.T) {
 				continue
 			}
 			out := filepath.Join(dir, "t."+format)
-			if err := m.ExportTerms(ctx, res, false, format, out, noProgress); err != nil {
+			if _, err := m.ExportTerms(ctx, res, false, format, out, noProgress); err != nil {
 				t.Fatalf("%s: %v", format, err)
 			}
 			back := NewDBManager()
@@ -469,12 +472,12 @@ func TestSearchTermsInResults(t *testing.T) {
 			if !reflect.DeepEqual(hitsOf(res), c.hits) || !reflect.DeepEqual(res.NotFound, c.missing) || !reflect.DeepEqual(res.Tables, []TableHits{{"pontos", len(c.ids)}}) {
 				t.Errorf("%d steps before: hits %v, tables %v, not found %q", len(c.before), hitsOf(res), res.Tables, res.NotFound)
 			}
-			grid, err := m.TermRows(ctx, "pontos", res.Terms, false, 0, res.Before...)
+			grid, err := m.TermRows(ctx, "pontos", res.Terms, false, 0, nil, res.Before...)
 			if err != nil {
 				t.Fatal(err)
 			}
 			xlsx := filepath.Join(t.TempDir(), "steps.xlsx")
-			if err := m.ExportTerms(ctx, res, false, "xlsx", xlsx, noProgress); err != nil {
+			if _, err := m.ExportTerms(ctx, res, false, "xlsx", xlsx, noProgress); err != nil {
 				t.Fatal(err)
 			}
 			f, err := excelize.OpenFile(xlsx)
@@ -495,10 +498,167 @@ func TestSearchTermsInResults(t *testing.T) {
 			}
 		}
 		// a view (no rowid): the equal rows of the first step are still two in the next one
-		if two, err := m.TermRows(ctx, "dupla", []string{"1"}, false, 0, TermStep{[]string{"a"}, false}); err != nil || len(two.Rows) != 2 {
+		if two, err := m.TermRows(ctx, "dupla", []string{"1"}, false, 0, nil, TermStep{[]string{"a"}, false}); err != nil || len(two.Rows) != 2 {
 			t.Errorf("view: %v (%v)", two.Rows, err)
 		}
 	})
+}
+
+// owner 31/12 (as Python terms_marks): the rows of the Advanced Search carry the identity of the Data tab; only the marked
+// ones: the grid also gives the one past its limit, another step leaves out the ones it does not find, and the report
+// has only the tables with marks
+func TestMarkedTermRows(t *testing.T) {
+	eachFeatureDB(t, func(t *testing.T, m *DBManager, source string) {
+		ctx := context.Background()
+		res, err := m.SearchTerms(ctx, []string{"gerador a"}, false, "", IgnoreBoth, noProgress)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := func(limit int, table string, terms []string, marks []map[string]any, before ...TermStep) []map[string]any {
+			t.Helper()
+			got, err := m.TermRows(ctx, table, terms, len(before) > 0, limit, marks, before...)
+			if err != nil || slices.Contains(got.Columns, RowIDKey) {
+				t.Fatalf("columns %q (%v)", got.Columns, err)
+			}
+			return got.Rows
+		}
+		mark := func(row map[string]any) map[string]any { return uiValue(t, row).(map[string]any) } // as the UI sends it back
+		all := rows(0, "pontos", res.Terms, nil)                                                    // 1, 2, 3 and 5
+		data, _ := m.QueryTable("pontos", 100, "")
+		if len(all) != 4 || all[2][RowIDKey] == nil || all[2][RowIDKey] != data[2][RowIDKey] {
+			t.Fatalf("rows %v, the Data tab %v", all, data)
+		}
+		marks := []map[string]any{mark(data[3]), mark(all[3]), mark(all[0])} // 4 (not found), 5 and 1
+		if got := fmt.Sprint(ids(rows(0, "pontos", res.Terms, marks), "id"), ids(rows(2, "pontos", res.Terms, marks[1:2]), "id")); got != "[1 5] [5]" {
+			t.Errorf("marked rows %s", got)
+		}
+		step := TermStep{res.Terms, false}
+		if got := ids(rows(0, "pontos", []string{"u9a"}, marks, step), "id"); fmt.Sprint(got) != "[1]" {
+			t.Errorf("marked rows left by another step: %v", got)
+		}
+		report := res
+		report.Marks = map[string][]map[string]any{"pontos": marks, "termos": {}}
+		for _, format := range []string{"xlsx", "duckdb"} {
+			out := filepath.Join(t.TempDir(), "r."+format)
+			if w, err := m.ExportTerms(ctx, report, false, format, out, noProgress); err != nil || w != (Written{Path: out, Count: 1}) {
+				t.Fatalf("%s: %+v (%v)", format, w, err)
+			}
+			if format == "xlsx" {
+				f, _ := excelize.OpenFile(out)
+				sheet, _ := f.GetRows("pontos")
+				if f.Close(); len(f.GetSheetList()) != 1 || len(sheet) != 3 || sheet[1][0]+sheet[2][0] != "15" {
+					t.Errorf("sheets %v, pontos %v", f.GetSheetList(), sheet)
+				}
+			}
+		}
+		if source != SourceDuckDB {
+			return
+		}
+		// a view has no rowid: marked by the values, the equal rows together
+		view := rows(0, "dupla", []string{"a", "b"}, nil)
+		if got := ids(rows(0, "dupla", []string{"a", "b"}, []map[string]any{mark(view[0])}), "k"); len(view) != 3 || view[0][RowIDKey] != nil || fmt.Sprint(got) != "[a a]" {
+			t.Errorf("view %v, marked %v", view, got)
+		}
+	})
+}
+
+// owner 31/12: one table, the marked rows and the SQL result go to a new SQLite or DuckDB file too, one table named as the
+// table ("query" for the SQL); the engine counts the rows. The SQL: the last query of the box, a repeated column renamed
+// without regard to case, the question about integers beyond 64 bits, and never over the open file
+func TestExportOneTableToADatabase(t *testing.T) {
+	eachFeatureDB(t, func(t *testing.T, m *DBManager, source string) {
+		ctx := context.Background()
+		rows, _ := m.QueryTable("pontos", 100, "")
+		marks := []map[string]any{uiValue(t, rows[1]).(map[string]any)}
+		sub := []Filter{{"sub", "U9A"}}
+		script := "SELECT 'x;y'; SELECT 1 AS a, 2 AS a, 3 AS A UNION ALL SELECT 4, 5, 6 ORDER BY 1; -- end"
+		for _, format := range []string{"sqlite", "duckdb"} {
+			if format == "sqlite" && !hasAsset(sqliteExtensionAsset) {
+				continue
+			}
+			for name, c := range map[string]struct {
+				export func(out string) (Written, error)
+				rows   int
+				query  string
+				want   string
+			}{
+				"table": {func(out string) (Written, error) {
+					return m.ExportTable(ctx, "pontos", format, out, noProgress, "", nil)
+				}, 5, "SELECT count(*), sum(num) FROM pontos", "[[5 348]]"},
+				"found": {func(out string) (Written, error) {
+					return m.ExportTable(ctx, "pontos", format, out, noProgress, "gerador", sub)
+				}, 2, "SELECT id, sub FROM pontos ORDER BY id", "[[1 U9A] [2 U9A]]"},
+				"marked": {func(out string) (Written, error) {
+					return m.ExportMarked(ctx, "pontos", marks, format, out, noProgress)
+				}, 1, "SELECT id, nome FROM pontos", "[[2  gerador a ]]"},
+				"sql": {func(out string) (Written, error) { return m.ExportQuery(ctx, script, format, out, noProgress) }, 2, `SELECT a, a_2, A_3 FROM query ORDER BY a`, "[[1 2 3] [4 5 6]]"},
+			} {
+				out := filepath.Join(t.TempDir(), "one."+format)
+				if w, err := c.export(out); err != nil || w != (Written{Path: out, Count: c.rows, Rows: true}) {
+					t.Errorf("%s %s: %+v (%v)", format, name, w, err)
+					continue
+				}
+				back := NewDBManager()
+				if err := back.Connect(out); err != nil {
+					t.Fatal(err)
+				}
+				if tables, _ := back.ListTables(); len(tables) != 1 || fmt.Sprint(queryText(t, back, c.query)) != c.want {
+					t.Errorf("%s %s: tables %v, %v, want %s", format, name, tables, queryText(t, back, c.query), c.want)
+				}
+				back.Close()
+			}
+		}
+		out := filepath.Join(t.TempDir(), "w.sqlite")
+		wide, big := &WideIntegers{}, "SELECT 18446744073709551615::UBIGINT AS u"
+		if _, err := m.ExportQuery(ctx, big, "sqlite", out, noProgress); hasAsset(sqliteExtensionAsset) && (!errors.As(err, &wide) || len(wide.Columns) != 1) {
+			t.Errorf("integer beyond 64 bits: %v", err)
+		}
+		if w, err := m.ExportQuery(ctx, big, "sqlite", out, noProgress, "text"); hasAsset(sqliteExtensionAsset) && (err != nil || w.Count != 1) {
+			t.Errorf("as text: %+v (%v)", w, err)
+		}
+		if _, err := m.ExportTable(ctx, "pontos", source2format[source], m.Path(), noProgress, "", nil); err == nil || err.Error() != i18n.T("err.exportOverOpen") {
+			t.Errorf("over the open file: %v", err)
+		}
+	})
+}
+
+var source2format = map[string]string{SourceDuckDB: "duckdb", SourceSQLite: "sqlite"}
+
+// owner 31/12: a text longer than an Excel cell holds (32,767 UTF-16 units) is cut there, never in the middle of a
+// surrogate pair, and counted
+func TestExcelCountsTheTextsItCuts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "long.duckdb")
+	db, err := sql.Open("duckdb", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE x (t VARCHAR); INSERT INTO x VALUES (repeat('a', 40000)), (repeat('a', 32766) || '😀'), (repeat('a', 32767)), (repeat('😀', 16383) || 'a'), (NULL)`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewDBManager()
+	if err := m.Connect(path); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	out := filepath.Join(t.TempDir(), "long.xlsx")
+	if w, err := m.ExportTable(context.Background(), "x", "xlsx", out, noProgress, "", nil); err != nil || w != (Written{out, 5, true, 2}) {
+		t.Fatalf("%+v (%v)", w, err)
+	}
+	f, err := excelize.OpenFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for i, want := range []string{strings.Repeat("a", 32767), strings.Repeat("a", 32766), strings.Repeat("a", 32767), strings.Repeat("😀", 16383) + "a"} {
+		if got, _ := f.GetCellValue("x", fmt.Sprintf("A%d", i+2)); got != want {
+			t.Errorf("A%d: %d units, want %d", i+2, utf16Len(got), utf16Len(want))
+		}
+	}
+	if w, err := m.ExportDatabase(context.Background(), "xlsx", out, noProgress); err != nil || w != (Written{out, 1, false, 2}) {
+		t.Errorf("whole file: %+v (%v)", w, err)
+	}
 }
 
 // section 4: the schema of a table and of the database, every table to a folder of CSV files (all or nothing) and the
@@ -520,25 +680,25 @@ func TestSchemaFolderAndSearchExports(t *testing.T) {
 			return strings.TrimPrefix(string(data), "\xEF\xBB\xBF")
 		}
 		i18n.SetLang("pt-BR")
-		if err := m.ExportSchema(ctx, "outra", "csv", filepath.Join(dir, "outra_schema.csv"), noProgress); err != nil {
+		if _, err := m.ExportSchema(ctx, "outra", "csv", filepath.Join(dir, "outra_schema.csv"), noProgress); err != nil {
 			t.Fatal(err)
 		}
 		if got, want := read("outra_schema.csv"), "Coluna,Tipo,Aceita nulo\r\ncodigo,"+text+",Sim\r\nobs,"+text+",Sim\r\n"; got != want {
 			t.Errorf("table schema %q, want %q", got, want)
 		}
 		i18n.SetLang("en")
-		if err := m.ExportSchema(ctx, "", "csv", filepath.Join(dir, "db_schema.csv"), noProgress); err != nil {
+		if _, err := m.ExportSchema(ctx, "", "csv", filepath.Join(dir, "db_schema.csv"), noProgress); err != nil {
 			t.Fatal(err)
 		}
 		all := read("db_schema.csv")
 		if !strings.HasPrefix(all, "Table,Column,Type,Nullable\r\ndupla,k,"+text+",Yes\r\n") || !strings.Contains(all, "\r\npontos,id,") || strings.Count(all, "\r\n") != 13 {
 			t.Errorf("database schema %q", all)
 		}
-		if err := m.ExportSchema(ctx, "nope", "csv", filepath.Join(dir, "x.csv"), noProgress); err == nil {
+		if _, err := m.ExportSchema(ctx, "nope", "csv", filepath.Join(dir, "x.csv"), noProgress); err == nil {
 			t.Error("schema of an unknown table must fail")
 		}
 		xlsx := filepath.Join(dir, "db_schema.xlsx")
-		if err := m.ExportSchema(ctx, "", "xlsx", xlsx, noProgress); err != nil {
+		if _, err := m.ExportSchema(ctx, "", "xlsx", xlsx, noProgress); err != nil {
 			t.Fatal(err)
 		}
 		if f, err := excelize.OpenFile(xlsx); err != nil || f.GetSheetList()[0] != "Schema" {
@@ -553,7 +713,7 @@ func TestSchemaFolderAndSearchExports(t *testing.T) {
 		os.WriteFile(filepath.Join(folder, "pontos.csv"), []byte("old"), 0o644)
 		cancelled, cancel := context.WithCancel(ctx)
 		cancel()
-		if err := m.ExportTablesCSV(cancelled, folder, noProgress); err == nil || err.Error() != i18n.T("err.exportCancelled") {
+		if _, err := m.ExportTablesCSV(cancelled, folder, noProgress); err == nil || err.Error() != i18n.T("err.exportCancelled") {
 			t.Errorf("cancelled folder export: %v", err)
 		}
 		if entries, _ := os.ReadDir(folder); len(entries) != 1 {
@@ -562,7 +722,7 @@ func TestSchemaFolderAndSearchExports(t *testing.T) {
 		if data, _ := os.ReadFile(filepath.Join(folder, "pontos.csv")); string(data) != "old" {
 			t.Errorf("cancelled export changed pontos.csv: %q", data)
 		}
-		if err := m.ExportTablesCSV(ctx, folder, noProgress); err != nil {
+		if _, err := m.ExportTablesCSV(ctx, folder, noProgress); err != nil {
 			t.Fatal(err)
 		}
 		var names []string
@@ -579,7 +739,7 @@ func TestSchemaFolderAndSearchExports(t *testing.T) {
 
 		// the "All tables" search to Excel: one sheet per table of the list, the rows the search finds
 		found := filepath.Join(dir, "busca.xlsx")
-		if err := m.ExportSearch(ctx, "turbina", []string{"outra", "pontos"}, found, noProgress); err != nil {
+		if _, err := m.ExportSearch(ctx, "turbina", []string{"outra", "pontos"}, found, noProgress); err != nil {
 			t.Fatal(err)
 		}
 		f, err := excelize.OpenFile(found)
@@ -596,10 +756,10 @@ func TestSchemaFolderAndSearchExports(t *testing.T) {
 		if rows, _ := f.GetRows("outra"); len(rows) != 2 {
 			t.Errorf("outra sheet %v", rows)
 		}
-		if err := m.ExportSearch(ctx, "turbina", []string{"nope"}, found, noProgress); err == nil {
+		if _, err := m.ExportSearch(ctx, "turbina", []string{"nope"}, found, noProgress); err == nil {
 			t.Error("search export of an unknown table must fail")
 		}
-		if err := m.ExportSearch(ctx, "turbina", nil, found, noProgress); err == nil {
+		if _, err := m.ExportSearch(ctx, "turbina", nil, found, noProgress); err == nil {
 			t.Error("search export without tables must fail")
 		}
 	})
@@ -639,7 +799,7 @@ func TestFolderExportReplacesAllOrNothing(t *testing.T) {
 		}
 		return names
 	}
-	if err := m.ExportTablesCSV(context.Background(), folder, noProgress); err == nil {
+	if _, err := m.ExportTablesCSV(context.Background(), folder, noProgress); err == nil {
 		t.Fatal("the export over a folder b.csv did not fail")
 	}
 	if data, err := os.ReadFile(filepath.Join(folder, "b.csv", "keep.txt")); err != nil || string(data) != "keep" {
@@ -657,7 +817,7 @@ func TestFolderExportReplacesAllOrNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = m.ExportTablesCSV(context.Background(), folder, noProgress)
+	_, err = m.ExportTablesCSV(context.Background(), folder, noProgress)
 	held.Close()
 	if err == nil {
 		t.Fatal("the export over a held b.csv did not fail")
@@ -698,7 +858,7 @@ func TestFolderExportUndoKeepsABackupItCannotRestore(t *testing.T) {
 		return os.Rename(from, to)
 	}
 	defer func() { renameFile = os.Rename }()
-	err = m.ExportTablesCSV(context.Background(), folder, noProgress)
+	_, err = m.ExportTablesCSV(context.Background(), folder, noProgress)
 	kept, _ := filepath.Glob(filepath.Join(folder, ".mdb2sql-export-*"))
 	if len(kept) != 1 || err == nil || !strings.HasSuffix(err.Error(), "\n"+i18n.T("err.oldFilesKept", kept[0])) {
 		t.Fatalf("temporary folder %q, error %v", kept, err)
@@ -751,7 +911,7 @@ func TestMarkedRowsOfABigTableInTableOrder(t *testing.T) {
 		t.Errorf("by values: %v (%v)", ids(rows, "i"), err)
 	}
 	out := filepath.Join(t.TempDir(), "m.csv")
-	if err := m.ExportMarked(context.Background(), "bigv", byValues, "csv", out, noProgress); err != nil {
+	if _, err := m.ExportMarked(context.Background(), "bigv", byValues, "csv", out, noProgress); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(out); string(data) != "\xEF\xBB\xBFi,k\r\n5,5\r\n250000,"+strconv.Itoa(250000%7)+"\r\n499990,"+strconv.Itoa(499990%7)+"\r\n" {
@@ -780,7 +940,7 @@ func TestTermColumnNameOfTheTable(t *testing.T) {
 	defer i18n.SetLang("en")
 	for _, lang := range []string{"en", "pt-BR", "es"} {
 		i18n.SetLang(lang)
-		res, err := m.TermRows(context.Background(), "t", []string{"abc"}, false, 0)
+		res, err := m.TermRows(context.Background(), "t", []string{"abc"}, false, 0, nil)
 		if err != nil || len(res.Rows) != 1 || !reflect.DeepEqual(res.Columns, []string{"Term", "Termo", "Término", "x"}) {
 			t.Fatalf("%s: %v (%v)", lang, res, err)
 		}
@@ -996,7 +1156,7 @@ func TestTermsReportResultSheet(t *testing.T) {
 	}
 	defer m.Close()
 	i18n.SetLang("en")
-	err := m.ExportTerms(context.Background(), TermsResult{Terms: []string{"zzz"}}, false, "xlsx", filepath.Join(t.TempDir(), "n.xlsx"), noProgress)
+	_, err := m.ExportTerms(context.Background(), TermsResult{Terms: []string{"zzz"}}, false, "xlsx", filepath.Join(t.TempDir(), "n.xlsx"), noProgress)
 	if err == nil || err.Error() != "No row found to export." {
 		t.Errorf("empty report: %v", err)
 	}
@@ -1040,7 +1200,7 @@ func TestTermsIgnoreBlankAndDash(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rows, err := m.TermRows(context.Background(), "b", res.Terms, contains, 0)
+		rows, err := m.TermRows(context.Background(), "b", res.Terms, contains, 0, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1082,7 +1242,7 @@ func TestTermsFindNumbersLoosely(t *testing.T) {
 	if !reflect.DeepEqual(hitsOf(res), want) || !reflect.DeepEqual(res.NotFound, []string{"1.234", "1234567", "999"}) {
 		t.Errorf("hits %v, not found %q\nwant %v", hitsOf(res), res.NotFound, want)
 	}
-	grid, err := m.TermRows(ctx, "n", res.Terms, false, 0)
+	grid, err := m.TermRows(ctx, "n", res.Terms, false, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1104,7 +1264,7 @@ func TestTermsFindNumbersLoosely(t *testing.T) {
 	if got := strings.ReplaceAll(strings.Join(hitsOf(resView), " "), "/nv/", "/n/"); got != strings.Join(want, " ") {
 		t.Errorf("view hits %s", got)
 	}
-	gridView, err := m.TermRows(ctx, "nv", res.Terms, false, 0)
+	gridView, err := m.TermRows(ctx, "nv", res.Terms, false, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1146,7 +1306,7 @@ func TestExcelKeepsTypesAndFitsColumns(t *testing.T) {
 	}
 	defer m.Close()
 	out := filepath.Join(t.TempDir(), "x.xlsx")
-	if err := m.ExportTable(context.Background(), "x", "xlsx", out, noProgress, ""); err != nil {
+	if _, err := m.ExportTable(context.Background(), "x", "xlsx", out, noProgress, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	f, err := excelize.OpenFile(out)

@@ -13,6 +13,7 @@ export function useActions(app: WithDatabase) {
   const { chooseShowNull, chooseTheme, runSql, applyFilters, changeLimit, gridColumns, markCount, markList } = app;
   const { onlyShown, toggleMark, unmarkAll, exportItems, exportMarked, exportTerms, formats, save } = app;
   const { canSearchTerms, copyHits, runTerms, openAbout, closeDatabase, loadDatabase, openTyped, quit, reload } = app;
+  const { termsMarked, unmarkTerms } = app;
   const copyCell = () => sel && copyText(cellText(sel.row[sel.col]), t('copied.value'));
   const copyRow = (withHeader: boolean) =>
     sel && copyText(rowToTsv(gridColumns, sel.row, withHeader), t(withHeader ? 'copied.rowHeader' : 'copied.row'));
@@ -53,6 +54,7 @@ export function useActions(app: WithDatabase) {
     { sep: true },
     { label: t('menu.exit'), kbd: 'Ctrl+Q', run: () => quit() },
   ];
+  const markItem = { label: t('menu.mark'), kbd: t('kbd.space'), run: () => sel && toggleMark(sel.row) };
   const editItems: MenuItem[] = [
     { label: t('cellmenu.copy'), kbd: 'Ctrl+C', on: !!sel, run: copyCell },
     { label: t('cellmenu.copyRow'), on: !!sel, run: () => copyRow(false) },
@@ -63,7 +65,7 @@ export function useActions(app: WithDatabase) {
     { label: t('cellmenu.filter'), on: view === 'data' && !!sel, run: filterBySel },
     { label: t('cellmenu.clear'), on: view === 'data' && filters.length > 0, run: () => applyFilters([]) },
     { sep: true },
-    { label: t('menu.mark'), kbd: t('kbd.space'), on: view === 'data' && !!sel, run: () => sel && toggleMark(sel.row) },
+    { ...markItem, on: view === 'data' && !!sel },
     { label: t('menu.unmarkAll'), on: markList.length > 0, run: unmarkAll },
   ];
   // View > Run SQL, as the Run button (its Ctrl+Enter is the SQL box's): a file open, no job (an opening ran it on the
@@ -109,7 +111,7 @@ export function useActions(app: WithDatabase) {
     { label: t('cellmenu.copyRowHeader'), run: () => copyRow(true) },
   ];
   // menu of a grid cell (standard item 14: the value filters, then the copies); Data adds the marks, Terms the copy of
-  // every row found and the report
+  // every row found, its own marks and the report, in the order of Python
   const cellItems: MenuItem[] =
     view === 'data'
       ? [
@@ -118,12 +120,20 @@ export function useActions(app: WithDatabase) {
           { sep: true },
           ...copyItems,
           { sep: true },
-          { label: t('menu.mark'), kbd: t('kbd.space'), run: () => sel && toggleMark(sel.row) },
+          { ...markItem },
           { label: t('mark.export'), on: markList.length > 0, items: formats(TABLE_FORMATS, exportMarked) },
           { label: t('menu.unmarkAll'), on: markList.length > 0, run: unmarkAll },
         ]
       : view === 'terms'
-        ? [...copyItems, { sep: true }, { label: t('terms.copyHits'), run: copyHits }, { label: t('export.terms'), items: formats(REPORT_FORMATS, exportTerms) }]
+        ? [
+            ...copyItems,
+            { label: t('terms.copyHits'), run: copyHits },
+            { sep: true },
+            { ...markItem },
+            { label: t('menu.unmarkAll'), on: termsMarked > 0, run: unmarkTerms },
+            { sep: true },
+            { label: t('export.terms'), items: formats(REPORT_FORMATS, exportTerms) },
+          ]
         : copyItems;
 
   const toggleMenu = (name: MenuName) => (e: React.MouseEvent) => {
@@ -132,7 +142,7 @@ export function useActions(app: WithDatabase) {
     setOpenMenu(openMenu === name ? null : name);
   };
   // keys of a grid: Ctrl+C copies the selected cell (unless the user marked text with the mouse: native copy),
-  // Space marks or unmarks its row (Data tab; on the box itself the box does it)
+  // Space marks or unmarks its row (Data tab, Advanced Search; on the box itself the box does it)
   const gridKeys = (e: React.KeyboardEvent) => {
     const k = e.key.toLowerCase();
     const ctrl = e.ctrlKey || e.metaKey;
@@ -152,7 +162,7 @@ export function useActions(app: WithDatabase) {
       !sel ? null
       : ctrl && k === 'c' && e.shiftKey ? null // no Ctrl+Shift+C (owner 10/12): Edit > Copy row
       : ctrl && k === 'c' && !window.getSelection()?.toString() ? copyCell
-      : e.key === ' ' && view === 'data' && !(e.target instanceof HTMLInputElement) ? () => toggleMark(sel.row)
+      : e.key === ' ' && (view === 'data' || view === 'terms') && !(e.target instanceof HTMLInputElement) ? () => toggleMark(sel.row)
       : null;
     if (!action) return;
     e.preventDefault();

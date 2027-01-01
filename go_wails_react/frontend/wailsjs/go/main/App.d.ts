@@ -17,19 +17,21 @@ export function DropPending():Promise<void>;
 
 export function Exit():Promise<void>;
 
-export function ExportAllCSV():Promise<string>;
+export function ExportAllCSV():Promise<backend.Written>;
 
-export function ExportMarked(arg1:string,arg2:string,arg3:Array<Record<string, any>>):Promise<string>;
+export function ExportDatabase(arg1:string):Promise<backend.Written>;
 
-export function ExportQuery(arg1:string,arg2:string):Promise<string>;
+export function ExportMarked(arg1:string,arg2:string,arg3:Array<Record<string, any>>):Promise<backend.Written>;
 
-export function ExportSchema(arg1:string,arg2:string):Promise<string>;
+export function ExportQuery(arg1:string,arg2:string):Promise<backend.Written>;
 
-export function ExportSearch(arg1:string,arg2:Array<string>):Promise<string>;
+export function ExportSchema(arg1:string,arg2:string):Promise<backend.Written>;
 
-export function ExportTable(arg1:string,arg2:string,arg3:Array<backend.Filter>,arg4:string):Promise<string>;
+export function ExportSearch(arg1:string,arg2:Array<string>):Promise<backend.Written>;
 
-export function ExportTerms(arg1:backend.TermsResult,arg2:boolean,arg3:string):Promise<string>;
+export function ExportTable(arg1:string,arg2:string,arg3:Array<backend.Filter>,arg4:string):Promise<backend.Written>;
+
+export function ExportTerms(arg1:backend.TermsResult,arg2:boolean,arg3:string):Promise<backend.Written>;
 
 export function GetAppInfo():Promise<main.AppInfo>;
 
@@ -53,7 +55,7 @@ export function ReplaceAnswer(arg1:boolean):Promise<void>;
 
 export function RunQuery(arg1:string,arg2:number):Promise<backend.QueryResult>;
 
-export function SaveDatabase(arg1:boolean):Promise<string>;
+export function SaveDatabase(arg1:boolean):Promise<backend.Written>;
 
 export function SearchAllTables(arg1:string):Promise<Array<backend.TableHits>>;
 
@@ -81,7 +83,7 @@ export function SetTheme(arg1:string):Promise<void>;
 
 export function SourceKind():Promise<string>;
 
-export function StepRows(arg1:Array<backend.TermStep>,arg2:string,arg3:Array<string>,arg4:boolean,arg5:number):Promise<backend.QueryResult>;
+export function StepRows(arg1:Array<backend.TermStep>,arg2:string,arg3:Array<string>,arg4:boolean,arg5:number,arg6:Array<Record<string, any>>):Promise<backend.QueryResult>;
 
 export function SwitchDatabase():Promise<void>;
 

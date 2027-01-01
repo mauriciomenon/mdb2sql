@@ -109,7 +109,7 @@ func TestAccessConvertsToSQLite(t *testing.T) {
 			numericTipos(t, m)
 			// Save as DuckDB keeps DECIMAL and BOOLEAN (DuckDB reads them from SQLite as DOUBLE and BIGINT)
 			duck := filepath.Join(t.TempDir(), "saved.duckdb")
-			if err := m.ExportDatabase(context.Background(), "duckdb", duck, func(int, int, string) {}); err != nil {
+			if _, err := m.ExportDatabase(context.Background(), "duckdb", duck, func(int, int, string) {}); err != nil {
 				t.Fatal(err)
 			}
 			saved := NewDBManager()
@@ -142,10 +142,10 @@ func TestAccessConvertsToSQLite(t *testing.T) {
 			// File > Save copies the converted file (never over itself) and the database stays open on it; Close leaves
 			// it to the caller, who removes it with its folder
 			dest := filepath.Join(t.TempDir(), "saved.sqlite")
-			if err := m.SaveConverted(dest); err != nil {
+			if _, err := m.SaveConverted(dest); err != nil {
 				t.Fatal(err)
 			}
-			if err := m.SaveConverted(conv); err == nil {
+			if _, err := m.SaveConverted(conv); err == nil {
 				t.Error("saved over the temporary file itself")
 			}
 			if n, _ := m.GetRowCount("Tipos", ""); n != 3 {
@@ -174,7 +174,7 @@ func TestAccessConvertsToSQLite(t *testing.T) {
 			}
 			// Save as SQLite of the open file keeps the schema (standard 19h and 20)
 			lite := filepath.Join(t.TempDir(), "again.sqlite")
-			if err := back.ExportDatabase(context.Background(), "sqlite", lite, func(int, int, string) {}); err != nil {
+			if _, err := back.ExportDatabase(context.Background(), "sqlite", lite, func(int, int, string) {}); err != nil {
 				t.Fatal(err)
 			}
 			again := NewDBManager()

@@ -64,7 +64,9 @@ func TestStructureCaps(t *testing.T) {
 	// 29/12: source +61, the Schema with the types of the SQLite file (fileSchema) and smaller functions; tests +32, its test, the types of each file and this line
 	// 1.5.11: source +280, the Advanced Search in steps (New search | In results, Back, the lines of the steps: terms.go, TermsTab.tsx
 	// and .css); tests +221, the engine, the steps in jsdom (cancel, F5, Clear, language) and their measures in Edge, these 2 lines
-	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1 + 6 + 103 + 20 + 132 + 61 + 280, "app.go": 33, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1 + 7 + 8 + 4 + 174 + 43 + 227 + 32 + 221}
+	// 1.5.11 (owner 31/12): source +237 (app.go +14), the marks of the Advanced Search, Export > Whole database, SQLite and DuckDB
+	// for one table, the rows, tables and cut texts counted (Written); tests +369, the engine, the app, jsdom and Edge, these 2 lines
+	more := map[string]int{"source": 199 + 65 + 25 + 3 + 80 + 6 + 31 + 1 + 11 + 2 + 12 + 24 + 1 + 2 + 1 + 76 + 1 + 6 + 103 + 20 + 132 + 61 + 280 + 237, "app.go": 33 + 14, "tests": 116 + 50 + 20 + 26 + 40 + 90 + 15 + 78 + 9 + 26 + 16 + 67 + 21 + 24 + 144 + 48 + 1 + 25 + 1 + 3 + 3 + 3 + 10 + 1 + 1 + 1 + 8 + 32 + 1 + 7 + 8 + 4 + 174 + 43 + 227 + 32 + 221 + 369}
 	caps := map[string]int{}
 	for key, n := range base {
 		caps[key] = n*103/100 + more[key]

@@ -4,7 +4,7 @@ import './dialogs.css';
 import appIcon from '../../build/appicon.png'; // the icon of the exe, as Python's About
 import { LANGS, translate, translateN, type T, type TN } from './i18n';
 import type { AppCtx, WithTerms } from './App';
-import type { Job, Question } from './types';
+import type { AskSome, Job, Question } from './types';
 import { aboutLines, filterNames, getWailsBridge, MATCHES, missText, REPOS, TERM_EXAMPLES, widestText } from './logic';
 import { PrefsDialog } from './Preferences';
 import { DialogX, Sized } from './Sized';
@@ -75,7 +75,7 @@ export function AppDialogs({ app }: { app: AppCtx }) {
 
       {question && <QuestionDialog {...question} t={t} />}
 
-      {exportAsk && <ExportAskDialog found={exportAsk.found} t={t} tn={tn} onAnswer={exportAsk.resolve} />}
+      {exportAsk && <AskSomeDialog {...exportAsk} t={t} tn={tn} />}
 
       {displayWarn && (
         <div className="backdrop">
@@ -279,12 +279,11 @@ function QuestionDialog({ title, text, exit, save, buttons, resolve, t }: Questi
   );
 }
 
-// Table export with the search active: the whole table, only the rows found, or Cancel (Esc)
-type ExportAskProps = { found: number; t: T; tn: TN; onAnswer: (onlyFound: boolean | null) => void };
-function ExportAskDialog({ found, t, tn, onAnswer }: ExportAskProps) {
-  const all = LANGS.flatMap((l) => [translate(l, 'exportAsk.all'), translateN(l, 'exportAsk.found', found, found), translate(l, 'job.cancel')]);
+// All, only some (the rows found by the Data search, the marked rows of the Advanced Search), or Cancel (Esc)
+function AskSomeDialog({ title, text, all, some, count, resolve, t, tn }: AskSome & { t: T; tn: TN }) {
+  const sizes = LANGS.flatMap((l) => [translate(l, all), translateN(l, some, count, count), translate(l, 'job.cancel')]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onAnswer(null);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && resolve(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
@@ -293,19 +292,19 @@ function ExportAskDialog({ found, t, tn, onAnswer }: ExportAskProps) {
     <div className="backdrop">
       <div className="about conversion ask" role="dialog" aria-modal="true" aria-labelledby="export-ask-title">
         <div className="dialog-head">
-          <h2 id="export-ask-title">{t('exportAsk.title')}</h2>
-          <DialogX t={t} onClick={() => onAnswer(null)} />
+          <h2 id="export-ask-title">{t(title)}</h2>
+          <DialogX t={t} onClick={() => resolve(null)} />
         </div>
-        <p>{tn('exportAsk.text', found, found)}</p>
+        <p>{tn(text, count, count)}</p>
         <div className="col-actions">
-          <button className="end" autoFocus data-default onClick={() => onAnswer(false)}>
-            <Sized text={t('exportAsk.all')} all={all} />
+          <button className="end" autoFocus data-default onClick={() => resolve(false)}>
+            <Sized text={t(all)} all={sizes} />
           </button>
-          <button onClick={() => onAnswer(true)}>
-            <Sized text={tn('exportAsk.found', found, found)} all={all} />
+          <button onClick={() => resolve(true)}>
+            <Sized text={tn(some, count, count)} all={sizes} />
           </button>
-          <button onClick={() => onAnswer(null)}>
-            <Sized text={t('job.cancel')} all={all} />
+          <button onClick={() => resolve(null)}>
+            <Sized text={t('job.cancel')} all={sizes} />
           </button>
         </div>
       </div>

@@ -75,7 +75,7 @@ func TestTableFilters(t *testing.T) {
 	files := map[string]string{SourceDuckDB: src}
 	if hasAsset(sqliteExtensionAsset) {
 		files[SourceSQLite] = filepath.Join(t.TempDir(), "filter.sqlite")
-		if err := m.ExportDatabase(context.Background(), "sqlite", files[SourceSQLite], func(int, int, string) {}); err != nil {
+		if _, err := m.ExportDatabase(context.Background(), "sqlite", files[SourceSQLite], func(int, int, string) {}); err != nil {
 			t.Fatal(err)
 		}
 	} else {

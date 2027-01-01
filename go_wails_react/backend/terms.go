@@ -43,6 +43,8 @@ type TermsResult struct {
 	Tables   []TableHits `json:"tables"`           // tables with rows found, in table list order (a row found by 2 terms counts once)
 	NotFound []string    `json:"notFound"`         // terms that found nothing in their step, step by step, in pasted order, each once
 	Before   []TermStep  `json:"before,omitempty"` // "In results": the earlier steps this one searched in, in order
+	// ExportTerms: only these rows of each table (what MarkedRows takes) go into the report; none: every row found
+	Marks map[string][]map[string]any `json:"marks,omitempty"`
 }
 
 // stepsOf puts the search of terms after the earlier steps it looks inside (none: a new search)
@@ -144,8 +146,8 @@ var numberTerm = regexp.MustCompile(`^[+-]?[0-9]+([.,][0-9]+)*$`)
 // number, the value of the numeric columns (by the schema) equal to a reading of the term.
 // Contains: the cells of a row as one lowercase text, apart by a control character no term has, containing the term.
 // Several steps ("In results"): each one looks only at the rows the one before it found (found1, found2...); its hits are
-// hits1, hits2..., and the last ones hits
-func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, steps []TermStep) string {
+// hits1, hits2..., and the last ones hits. where: "" or the markedWhere of the only rows to search
+func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, steps []TermStep, where string) string {
 	// base is read more than once: a position (no rowid) is numbered once, so every read sees the same numbers
 	base, rn, all, from := "MATERIALIZED (", "row_number() OVER ()", "*", quoteIdent(table)
 	if rowID {
@@ -161,7 +163,7 @@ func (m *DBManager) termsWith(table string, schema []ColumnSchema, rowID bool, s
 			numbers = append(numbers, numKey("CAST("+quoteIdent(c.Name)+" AS DOUBLE)"))
 		}
 	}
-	with, rows := "WITH base AS "+base+"SELECT "+rn+" AS mdb2sql_rn, "+all+" FROM "+from+")", "base"
+	with, rows := "WITH base AS "+base+"SELECT "+rn+" AS mdb2sql_rn, "+all+" FROM "+from+where+")", "base"
 	for i, step := range steps {
 		n := stepSuffix(i, steps)
 		with += ", " + stepWith(rows, n, step, texts, numbers)
@@ -226,25 +228,30 @@ func stepWith(from, n string, step TermStep, texts, numbers []string) string {
 
 // termsSelect is the SELECT of the rows the steps leave in table: the columns of the table as they are (names, order
 // and types; no Term column, standard 19d), each row once, in the order of the first term (of the last step) that finds
-// it and then of the table
-func (m *DBManager) termsSelect(table string, steps []TermStep) (string, error) {
-	rowID, err := m.hasRowID(table) // also validates the table name
+// it and then of the table. marks: only these rows (markedWhere; none: all of them). keyed: the rowid first, when the
+// table has one (rowID tells)
+func (m *DBManager) termsSelect(table string, steps []TermStep, marks []map[string]any, keyed bool) (it exportItem, rowID bool, err error) {
+	where, args, rowID, err := m.markedWhere(table, marks) // also validates the table name
 	if err != nil {
-		return "", err
+		return it, false, err
 	}
 	if slices.ContainsFunc(steps, func(s TermStep) bool { return len(s.Terms) == 0 }) {
-		return "", fmt.Errorf("no term to search")
+		return it, false, fmt.Errorf("no term to search")
 	}
 	schema, err := m.tableSchema(table)
 	if err != nil {
-		return "", err
+		return it, false, err
 	}
-	cols := make([]string, len(schema))
-	for i, c := range schema {
-		cols[i] = "c." + quoteIdent(c.Name)
+	var cols []string
+	if keyed && rowID {
+		cols = append(cols, "h.rn")
 	}
-	return m.termsWith(table, schema, rowID, steps) + " SELECT " + strings.Join(cols, ", ") +
-		" FROM (SELECT rn, min(ord) AS ord FROM hits GROUP BY rn) h JOIN base c ON c.mdb2sql_rn = h.rn ORDER BY h.ord, h.rn", nil
+	for _, c := range schema {
+		cols = append(cols, "c."+quoteIdent(c.Name))
+	}
+	query := m.termsWith(table, schema, rowID, steps, where) + " SELECT " + strings.Join(cols, ", ") +
+		" FROM (SELECT rn, min(ord) AS ord FROM hits GROUP BY rn) h JOIN base c ON c.mdb2sql_rn = h.rn ORDER BY h.ord, h.rn"
+	return exportItem{name: table, query: query, args: args}, rowID, nil
 }
 
 // SearchTerms looks for the terms of lines (see CleanTerms) in every column of table, or with table "" of every
@@ -295,7 +302,7 @@ func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bo
 		if err != nil {
 			return TermsResult{}, err
 		}
-		rows, err := m.conn.QueryContext(ctx, m.termsWith(tb, schema, rowID, steps)+" "+strings.Join(selects, " UNION ALL "))
+		rows, err := m.conn.QueryContext(ctx, m.termsWith(tb, schema, rowID, steps, "")+" "+strings.Join(selects, " UNION ALL "))
 		if err != nil {
 			return TermsResult{}, fmt.Errorf("%s: %w", tb, err)
 		}
@@ -340,61 +347,56 @@ func (m *DBManager) SearchTerms(ctx context.Context, lines []string, contains bo
 	return res, nil
 }
 
-// TermRows returns the rows the terms find in table (see termsSelect), at most limit (0 = all); before: the earlier steps
-func (m *DBManager) TermRows(ctx context.Context, table string, terms []string, contains bool, limit int, before ...TermStep) (QueryResult, error) {
+// TermRows returns the rows the terms find in table (see termsSelect), at most limit (0 = all), each with its rowid under
+// RowIDKey when the table has one; marks: only these of them; before: the earlier steps
+func (m *DBManager) TermRows(ctx context.Context, table string, terms []string, contains bool, limit int, marks []map[string]any, before ...TermStep) (QueryResult, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
 		return QueryResult{}, noDatabase()
 	}
-	query, err := m.termsSelect(table, stepsOf(before, terms, contains))
+	it, rowID, err := m.termsSelect(table, stepsOf(before, terms, contains), marks, true)
 	if err != nil {
 		return QueryResult{}, err
 	}
-	return queryResult(ctx, m.conn, query, limit)
+	return queryResult(ctx, m.conn, it.query, limit, rowID, it.args...)
 }
 
 // TermsSheets names the sheets of the Advanced Search report (also its tables and CSV files): one per table with rows
-// found, named as the table (standard 19d: no result sheet)
+// found, or with Marks per table with marked rows, named as the table (standard 19d: no result sheet)
 func TermsSheets(res TermsResult) []string {
 	names := []string{}
 	for _, t := range res.Tables {
-		names = append(names, t.Table)
+		if res.Marks == nil || len(res.Marks[t.Table]) > 0 {
+			names = append(names, t.Table)
+		}
 	}
 	return names
 }
 
-// ExportTerms writes the report of a term search (res, as SearchTerms returned it): one sheet per table with rows
-// found, the rows as termsSelect gives them (the columns of the table, each row once; standard 19d). SQLite and
-// DuckDB: the same, as tables with those names. CSV: out is a folder, one file per sheet.
-func (m *DBManager) ExportTerms(ctx context.Context, res TermsResult, contains bool, format, out string, progress Progress, wide ...string) error {
+// ExportTerms writes the report of a term search (res, as SearchTerms returned it): one sheet per table of TermsSheets,
+// the rows as termsSelect gives them (the columns of the table, each row once; standard 19d). SQLite and DuckDB: the
+// same, as tables with those names. CSV: out is a folder, one file per sheet.
+func (m *DBManager) ExportTerms(ctx context.Context, res TermsResult, contains bool, format, out string, progress Progress, wide ...string) (Written, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return noDatabase()
+		return Written{}, noDatabase()
 	}
-	if len(res.Tables) == 0 {
-		return errors.New(i18n.T("terms.nothingToExport"))
+	tables := TermsSheets(res)
+	if len(tables) == 0 {
+		return Written{}, errors.New(i18n.T("terms.nothingToExport"))
 	}
-	sheets := TermsSheets(res)
-	if format == "sqlite" || format == "duckdb" {
-		sheets = uniqueFold(sheets) // two table names may differ only in case
-	}
-	var items []exportItem
-	for i, t := range res.Tables {
-		query, err := m.termsSelect(t.Table, stepsOf(res.Before, res.Terms, contains))
+	items := make([]exportItem, len(tables))
+	for i, table := range tables {
+		it, _, err := m.termsSelect(table, stepsOf(res.Before, res.Terms, contains), res.Marks[table], false)
 		if err != nil {
-			return err
+			return Written{}, err
 		}
-		items = append(items, exportItem{name: sheets[i], query: query})
+		items[i] = it
 	}
-	switch format {
-	case "csv":
+	if format == "csv" {
 		return m.writeCSVFolder(ctx, out, items, progress)
-	case "xlsx":
-		return m.writeAtomically(out, func(tmp string) error { return m.writeXLSX(ctx, tmp, items, progress, 0) })
-	case "sqlite", "duckdb":
-		return m.writeAtomically(out, func(tmp string) error { return copyDatabase(ctx, m.conn, format, tmp, items, progress, wide) })
 	}
-	return fmt.Errorf("unknown export format %q", format)
+	return m.writeTables(ctx, items, format, out, progress, wide)
 }
