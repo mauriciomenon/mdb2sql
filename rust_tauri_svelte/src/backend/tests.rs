@@ -859,6 +859,10 @@ mod tests {
         assert_eq!(lines.next().unwrap(), "\u{FEFF}id,name,ts,d,t,n,u,ok,x");
         assert_eq!(lines.next().unwrap(), "1,\"a, \"\"b\"\"\",2026-07-14 10:00:00,2024-02-29,23:59:58.5,12.30,7,true,0.1");
         assert_eq!(lines.next().unwrap(), "2,,,,,,,,");
+        // uma coluna so com NULL: "", e nao a linha em branco, que quem le um CSV pula
+        let sql = Source::Sql("SELECT unnest(['a', NULL, 'b']) AS x".into());
+        assert_eq!(export::export_source(&conn, &sql, "csv", &csv, &mut ok_progress()).unwrap().count, 3);
+        assert_eq!(std::fs::read_to_string(&csv).unwrap(), "\u{FEFF}x\r\na\r\n\"\"\r\nb\r\n");
 
         // padrao item 17: "so as N linhas encontradas" = as linhas da grade com a pesquisa e os filtros (mesma regra da
         // contagem); CSV e Excel
@@ -944,6 +948,7 @@ mod tests {
                 (json!({ "scope": "sql", "sql": "FROM query ORDER BY k DESC -- all" }), 2, one("query", json!([{"k":"q","x":2},{"k":"p","x":1}]))),
                 (json!({ "scope": "sql", "sql": "PIVOT query ON k USING max(x)" }), 1, one("query", json!([{ "p": 1, "q": 2 }]))),
                 (json!({ "scope": "sql", "sql": "SELECT 1 AS x; SELECT ';' AS a, 2 AS n; -- fim; a" }), 1, one("query", json!([{ "a": ";", "n": 2 }]))),
+                (json!({ "scope": "sql", "sql": "SELECT 1 AS a -- um; dois\n UNION ALL\nSELECT 2 ORDER BY 1" }), 2, one("query", json!([{ "a": 1 }, { "a": 2 }]))),
             ];
             for (request, count, tables) in cases {
                 assert_eq!(export(request.clone()).unwrap_or_else(|e| panic!("{format} {request}: {e}")), Summary { count, ..Default::default() }, "{format} {request}");

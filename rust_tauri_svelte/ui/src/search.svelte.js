@@ -128,14 +128,14 @@ export function attachSearch(s) {
     if (!s.canRunTerms) return;
     const step = { text: s.termsText, terms: s.termList.terms, ignore: s.ignore, match: s.match };
     if (s.termsTarget === 'results') return runSteps([...s.termsSteps, step], s.termsOnly, true);
-    dropMarks();
-    return runSteps([step], s.termsScope === 'table' ? s.selectedTable : null);
+    return runSteps([step], s.termsScope === 'table' ? s.selectedTable : null, false, false);
   }
 
   // NIVEL BASICO: Pesquisa as etapas: o backend pesquisa no motor, em todas as colunas das tabelas do escopo, com progresso
   // e Cancelar. Mostra o resumo, as tabelas com acerto (a primeira ja escolhida) e os termos nao encontrados. Cancelada ou
-  // com erro, o resultado e as etapas de antes ficam. typed: a caixa virou a ultima etapa e fica vazia
-  async function runSteps(steps, table, typed = false) {
+  // com erro, o resultado, as marcas e as etapas de antes ficam. typed: a caixa virou a ultima etapa e fica vazia; keep: as
+  // marcas das linhas que continuam achadas ficam (a Nova pesquisa comeca sem nenhuma)
+  async function runSteps(steps, table, typed = false, keep = true) {
     const run = ++termsSearch;
     s.busy = true;
     s.termsWork = { done: 0, total: 0, item: '' };
@@ -150,7 +150,7 @@ export function attachSearch(s) {
     try {
       const asked = steps.map(({ terms, ignore, match }) => ({ terms, ignore, whole: match === 'whole' }));
       const before = asked.length > 1 ? asked.slice(0, -1) : undefined;
-      const marks = s.termsMarks.size ? Object.fromEntries(s.termsMarks) : undefined;
+      const marks = keep && s.termsMarks.size ? Object.fromEntries(s.termsMarks) : undefined;
       const hits = await invoke('search_terms', { before, ...asked.at(-1), table, marks });
       const kept = marks ? await invoke('terms_marks') : {}; // as das linhas que continuam no resultado
       if (run !== termsSearch) return;
@@ -168,8 +168,6 @@ export function attachSearch(s) {
       // o Cancelar da janela de progresso: aviso "Pesquisa cancelada", nao erro (decisao 9)
       if (run === termsSearch) {
         String(err) === '[[err.searchCancelled]]' ? s.showWarning('err.searchCancelled') : s.showError(err, 'status.error');
-        // o resultado de antes fica, e a Nova pesquisa ja apagou as marcas: a grade so das marcadas volta inteira
-        if (s.termsPage?.only && !s.termsOnlyMarked) s.openTermsTable(s.termsTable);
       }
     } finally {
       if (run === termsSearch) s.termsWork = null;

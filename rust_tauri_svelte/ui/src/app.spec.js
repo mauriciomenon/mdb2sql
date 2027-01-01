@@ -2986,10 +2986,9 @@ test('Advanced Search marks: In results keeps the ones still found, New search s
   await searchTerms('c'); // mais uma etapa, cancelada: ficam o resultado e as marcas
   expect([checked(), onlyMarked().checked]).toEqual([[true], true]);
   await fireEvent.click(part('New search', 'radio'));
-  await searchTerms('d'); // Nova pesquisa cancelada: o resultado fica, sem as marcas
-  await waitFor(() => expect([checked(), foundLine(), onlyMarked()]).toEqual([[false, false], 'ALPHA: showing 2 of 3 rows', null]));
+  await searchTerms('d'); // Nova pesquisa cancelada: o resultado fica, com as marcas
+  await waitFor(() => expect([checked(), foundLine(), onlyMarked().checked]).toEqual([[true], 'ALPHA: showing 1 of 1 row, 1 marked', true]));
   backend.search_terms = found;
-  await fireEvent.click(markBoxes()[0]);
   await searchTerms('e');
   expect([last('search_terms').marks, count('terms_marks')]).toEqual([undefined, 1]);
   await waitFor(() => expect(checked()).toEqual([false, false]));

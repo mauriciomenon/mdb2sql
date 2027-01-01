@@ -483,10 +483,11 @@ impl Probe {
     }
 
     // NIVEL BASICO: O texto do ultimo comando de `sql` (o que a grade mostra), sem o ";" e os comentarios depois dele, para
-    // caber numa subconsulta. O DuckDB diz qual ";" acaba um comando: o texto cortado no meio de um deles nao tem comando
+    // caber numa subconsulta. O DuckDB diz qual ";" acaba um comando: um ")" no lugar dele e erro, e dentro de um texto, de
+    // um nome entre aspas ou de um comentario nao e
     fn last_statement<'a>(&self, sql: &'a str) -> &'a str {
         let count = |text: &str| {
-            let Ok(text) = std::ffi::CString::new(text) else { return 0 };
+            let Ok(text) = std::ffi::CString::new(text) else { return 0 }; // 0: erro ou so comentario
             let mut extracted: ffi::duckdb_extracted_statements = std::ptr::null_mut();
             unsafe {
                 let count = ffi::duckdb_extract_statements(self.con, text.as_ptr(), &mut extracted);
@@ -494,18 +495,17 @@ impl Probe {
                 count
             }
         };
-        let (all, mut start, mut end) = (count(sql), 0, sql.len());
+        let mut end = sql.len();
         for (at, _) in sql.rmatch_indices(';') {
-            match (count(&sql[..at]), count(&sql[at + 1..end])) {
-                (before, 0) if before == all => end = at,
-                (before, 1) if before + 1 == all => {
-                    start = at + 1;
-                    break;
-                }
-                _ => {}
+            if count(&format!("{}){}", &sql[..at], &sql[at + 1..])) > 0 {
+                continue;
             }
+            if count(&sql[at + 1..end]) > 0 {
+                return &sql[at + 1..end];
+            }
+            end = at;
         }
-        &sql[start..end]
+        &sql[..end]
     }
 
     // NIVEL BASICO: O que `read` tira de cada comando de `sql`, preparado e nunca rodado. Err = o texto do DuckDB (erro de

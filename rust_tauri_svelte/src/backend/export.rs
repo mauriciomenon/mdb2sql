@@ -283,7 +283,8 @@ fn write_csv(
             .map(|c| row.get_ref(c).map(|v| csv_field(&json_text(&value_to_json(v)))))
             .collect::<Result<_, _>>()
             .map_err(|e| e.to_string())?;
-        write!(out, "{}\r\n", fields.join(",")).map_err(io)?;
+        // uma coluna so e vazia: "", porque quem le um CSV pula a linha em branco
+        write!(out, "{}\r\n", if fields == [""] { "\"\"".to_string() } else { fields.join(",") }).map_err(io)?;
         count += 1;
         if count.is_multiple_of(ROWS_PER_TICK) {
             tick()?;
