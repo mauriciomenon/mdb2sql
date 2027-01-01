@@ -42,8 +42,9 @@ Fixes:
 - C++: a converted Access file left in the temporary folder by a crash is removed the next time an Access file opens.
 - Rust: in the Data tab, marking a row that moved to the top also showed a mark in the row that took its place.
 - Rust: an SQL result with repeated column names showed the values of the last one in all of them; now they are a, a_2, a_3.
-- Go: a SQLite file with a table WITHOUT ROWID (every FTS5 index has two) did not open that table, and the Advanced Search in
-  all tables failed.
+- Python, Go and Zig: in a SQLite file, a table WITHOUT ROWID (every FTS5 index has two) did not open. In Go the Advanced
+  Search in all tables failed too.
+- Zig: a SQL result with repeated column names shows them as a, a_2, a_3, as the other versions.
 - Go: Cancel in the last moments of an export did not stop it. Now the old file stays.
 - Go: built with Go 1.26.12, which has the security fixes of the 1.26 line.
 - CSV of one column: an empty value is written as "" (Go, Rust, Zig and C++; Python already did it). Many programs skip a blank

@@ -119,10 +119,17 @@ func TestRunQueryOneAtATime(t *testing.T) {
 	})
 	stopped(app.CancelJob)
 	// the marked rows read again after a step of the Advanced Search stop too
-	time.AfterFunc(300*time.Millisecond, app.CancelJob)
+	ctx, endCancels := context.WithCancel(context.Background())
+	go func() {
+		for ctx.Err() == nil { // repeated: the first one may come before the job starts
+			time.Sleep(100 * time.Millisecond)
+			app.CancelJob()
+		}
+	}()
 	if _, err := app.StepRows(nil, "v", []string{"1"}, false, 0, nil); err == nil || !strings.Contains(err.Error(), "cancelled") {
 		t.Errorf("rows of a step: %v, want cancelled", err)
 	}
+	endCancels()
 	// a job that ends after an export started leaves that export its Cancel
 	_, endCopy := app.startJob(false)
 	export, endExport := app.startJob(true)

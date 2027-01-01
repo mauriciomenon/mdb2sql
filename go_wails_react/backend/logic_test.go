@@ -462,6 +462,9 @@ func TestSQLiteWithoutRowIDAndBigRowID(t *testing.T) {
 	if rows, err := m.QueryTable("k", 10, ""); err != nil || len(rows) != 2 {
 		t.Errorf("grid %v (%v)", rows, err)
 	}
+	if n, err := m.GetRowCount("k", ""); err != nil || n != 2 {
+		t.Errorf("count %d (%v)", n, err)
+	}
 	if res, err := m.SearchTerms(ctx, []string{"7"}, false, "", Ignore{}, noProgress); err != nil || fmt.Sprint(res.Tables) != "[{big 2} {k 1}]" {
 		t.Errorf("search %v (%v)", res.Tables, err)
 	}

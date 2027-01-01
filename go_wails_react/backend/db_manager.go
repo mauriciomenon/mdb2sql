@@ -259,11 +259,11 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, []string, map[string]
 	}
 	var names []string
 	exprs, casts, flags, checks := map[string][]string{}, map[string][]string{}, map[string][]string{}, map[string][]string{}
-	rowID, keyName, needed := map[string]bool{}, map[string]bool{}, len(broken) > 0
+	rowID, keyName, first, needed := map[string]bool{}, map[string]bool{}, map[string]string{}, len(broken) > 0
 	for _, c := range cols {
 		table, col, declared, hasRowID := c.table, c.col, c.declared, c.hasRowID
 		if exprs[table] == nil {
-			names = append(names, table)
+			names, first[table] = append(names, table), quoteIdent(col)
 		}
 		cast, flag, check := columnCast(col, declared)
 		exprs[table], casts[table], rowID[table] = append(exprs[table], quoteIdent(col)), append(casts[table], cast), hasRowID
@@ -317,6 +317,9 @@ func sqliteViews(db *sql.DB) ([]string, map[string]string, []string, map[string]
 		sel, from := strings.Join(exprs[name], ", "), " FROM src."+quoteIdent(name)
 		if rowID[name] && !keyName[name] {
 			keyed[name] = "SELECT rowid AS mdb2sql_id, " + sel + from
+		}
+		if !rowID[name] { // always true, but the engine then counts the rows by a column: it asked for the rowid and failed
+			from += " WHERE (" + first[name] + " IS NULL) IS NOT NULL"
 		}
 		views[i] = "CREATE VIEW " + quoteIdent(name) + " AS SELECT " + sel + from
 	}
