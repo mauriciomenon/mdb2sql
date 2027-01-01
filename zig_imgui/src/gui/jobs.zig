@@ -97,12 +97,11 @@ pub fn start(app: *App, kind: worker.Kind) void {
         },
         .terms => {
             // uma pesquisa nova (state.searchTerms) ou a de novo das etapas que ficaram (state.changeSteps)
+            // o resultado e as marcas anteriores ficam na tela ate a pesquisa dar certo (o Cancelar os mantem): saem no
+            // resultado (apply), com a nova pesquisa; no resultado, ficam as das linhas que continuarem achadas
             const new = app.steps.searching == .new;
-            app.clearTerms();
-            // nova: as marcas saem agora; no resultado, ficam as das linhas que continuarem achadas
-            if (new) app.resetTermMarks();
             r.term_marks = if (new) null else &app.term_marks;
-            r.only_marked = app.terms_only_marked;
+            r.only_marked = !new and app.terms_only_marked;
             r.terms_steps = app.steps.wanted();
             // as outras etapas procuram na tabela da primeira (ou em todas), qualquer que seja o escopo agora
             r.terms_only = if (!new) app.steps.only else if (app.terms_scope == .table) app.selected else null;
@@ -284,12 +283,16 @@ pub fn apply(app: *App, result: worker.Out) void {
         },
         .terms => {
             app.slot.req.terms_steps = &.{};
+            const was_new = app.steps.searching == .new;
             if (app.steps.settle(app.gpa, out.err == null, app.slot.req.terms_only)) {
                 app.terms_text[0] = 0; // a lista da caixa virou a linha de uma etapa
                 app.boxChanged();
             }
             app.terms_seconds = ig.igGetTime() - app.busy_since;
             if (out.err == null) {
+                // a pesquisa deu certo: o resultado anterior sai (nova pesquisa, tambem as marcas dele)
+                if (was_new) app.resetTermMarks();
+                app.clearTerms();
                 if (out.term_marks) |kept| {
                     app.term_marks.deinit(app.gpa);
                     app.term_marks = kept;
