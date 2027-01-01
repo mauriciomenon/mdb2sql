@@ -119,6 +119,28 @@ def _check(cancel: threading.Event | None) -> None:
         raise Cancelled()
 
 
+@contextmanager
+def _stoppable(cursor, cancel: threading.Event | None) -> Iterator[None]:
+    """O Cancelar para tambem a consulta que esta rodando no cursor, e nao so entre um bloco de linhas e outro."""
+    done = threading.Event()
+
+    def watch() -> None:
+        while cancel is not None and not done.wait(0.1):
+            if cancel.is_set():
+                cursor.interrupt()  # !T: Repeated: one that lands before the engine starts the query is lost
+
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        yield
+    except duckdb.InterruptException:
+        _check(cancel)
+        raise
+    finally:
+        done.set()
+        watcher.join()
+
+
 def _each_sheet(sheets: Sequence[Sheet], progress: Progress, cancel: threading.Event | None) -> Iterator[Sheet]:
     """Cada aba (nome, consulta, parametros) depois de conferir o cancelamento e avisar o progresso (1.5.3: um lugar
     para as 4 exportacoes de varias abas)."""
@@ -298,11 +320,12 @@ def _sheets_to_db(
     with manager.cursor() as cursor:
         cursor.execute(f"ATTACH {sql_string(str(out))} AS export_db (READ_WRITE)")
         try:
-            for name, query, params in _each_sheet(sheets, progress, cancel):
-                table, source = f"export_db.{quote(name)}", _relation(cursor, query, params)
-                columns = ", ".join(quote(column) for column in unique_names(source.columns))
-                source.query("mdb2sql_q", f"CREATE TABLE {table} AS SELECT * FROM mdb2sql_q AS q({columns})")
-                rows += cursor.execute(f"SELECT count(*) FROM {table}").fetchall()[0][0]
+            with _stoppable(cursor, cancel):
+                for name, query, params in _each_sheet(sheets, progress, cancel):
+                    table, source = f"export_db.{quote(name)}", _relation(cursor, query, params)
+                    columns = ", ".join(quote(column) for column in unique_names(source.columns))
+                    source.query("mdb2sql_q", f"CREATE TABLE {table} AS SELECT * FROM mdb2sql_q AS q({columns})")
+                    rows += cursor.execute(f"SELECT count(*) FROM {table}").fetchall()[0][0]
         finally:
             # o ATTACH vale para todos os cursores do banco: soltar o arquivo mesmo em erro/cancelamento
             cursor.execute("DETACH export_db")
@@ -405,7 +428,7 @@ def _sheets_to_sqlite(
     try:
         lite.execute("PRAGMA journal_mode = OFF")
         lite.execute("PRAGMA synchronous = OFF")
-        with manager.cursor() as cursor:
+        with manager.cursor() as cursor, _stoppable(cursor, cancel):
             for name, query, params in _each_sheet(sheets, progress, cancel):
                 beyond = _beyond_int64(cursor, query, params)
                 if wide is None and (found or any(beyond.values())):  # so junta as colunas das outras, para uma pergunta so
@@ -513,7 +536,7 @@ def _sheets_to_xlsx(
     used: set[str] = {"history"}  # nome reservado pelo Excel
     cut = 0
     try:
-        with manager.cursor() as cursor:
+        with manager.cursor() as cursor, _stoppable(cursor, cancel):
             for name, query, params in _each_sheet(sheets, progress, cancel):
                 cursor.execute(query, list(params))
                 cut += _write_sheets(book, name, [c[0] for c in cursor.description], _chunks(cursor), used, cancel)
@@ -545,7 +568,7 @@ def export_result(
         with _staged(out, cancel) as temp:
             return Written(_sheets_to_db(manager, [(title, query, params)], temp, progress, cancel, wide))
     written = cut = 0
-    with _staged(out, cancel) as temp, manager.cursor() as cursor:
+    with _staged(out, cancel) as temp, manager.cursor() as cursor, _stoppable(cursor, cancel):
         cursor.execute(query, list(params))
         if cursor.description is None:
             raise ValueError(tr("error.no_rows"))

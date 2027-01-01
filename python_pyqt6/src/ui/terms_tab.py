@@ -655,6 +655,7 @@ class TermsTab:
             return
         if len(self.terms_steps) == 1:
             self._set_terms_target("new")
+            self.match_actions["contains" if self.terms_steps[0]["contains"] else "whole"].setChecked(True)
             self.terms_edit.setPlainText(self.terms_steps[0]["text"])
             self._sync_steps_bar()
             return

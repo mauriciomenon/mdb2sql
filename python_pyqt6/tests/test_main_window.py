@@ -1767,7 +1767,7 @@ def test_save_and_export_actions_write_files_next_to_source(qtbot, window: MainW
         action.trigger()
         ends.append(done())
     assert ends == ["Exported 3 rows"] * 8 + ["Exported 2 tables"] * 3
-    assert "converted" not in QSettings().allKeys()  # so uma copia: nada lembrado como o Salvar de um Access
+    assert "converted_files" not in QSettings().allKeys()  # so uma copia: nada lembrado como o Salvar de um Access
 
     # pasta sugerida = pasta do banco aberto; resultado SQL = query.csv (nas 4); o banco: o nome do arquivo, sem ser ele
     assert [a[1].parent for a in asked] == [people_db.parent] * 11
@@ -1778,6 +1778,23 @@ def test_save_and_export_actions_write_files_next_to_source(qtbot, window: MainW
     assert QSettings().value("last_dir") == str(people_db.parent)
     # cada exportacao fecha e apaga o seu dialogo "Export": nenhum fica acumulado na janela
     qtbot.waitUntil(lambda: not window.findChildren(QProgressDialog), timeout=5000)
+
+
+def test_a_text_cut_in_excel_is_a_warning(qtbot, tmp_path: Path, monkeypatch) -> None:
+    import duckdb
+
+    db_file = tmp_path / "long.duckdb"
+    with duckdb.connect(str(db_file)) as conn:
+        conn.execute("CREATE TABLE t AS SELECT repeat('a', 40000) AS txt")
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.open_database(db_file)
+    qtbot.waitUntil(lambda: win.loaded_table is not None and win._busy == 0, timeout=30000)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_a: (str(tmp_path / "t.xlsx"), ""))
+    win.export_table_actions[1].trigger()
+    qtbot.waitUntil(lambda: win._job is None and win.status_label.text().startswith("Exported"), timeout=30000)
+    assert win.status_label.text().endswith("t.xlsx (1 text cut at 32,767 characters, the limit of an Excel cell)")
+    assert win.status_label.property("alert") == "warning"
 
 
 def test_schema_all_tables_csv_and_search_result_exports(qtbot, window: MainWindow, people_db: Path, monkeypatch) -> None:

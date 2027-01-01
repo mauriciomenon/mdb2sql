@@ -208,9 +208,8 @@ export function attachSearch(s) {
     if (!s.canBackTerms) return;
     const left = s.termsSteps.slice(0, -1);
     const { match, text } = left.length === 1 ? left[0] : s.termsSteps.at(-1);
-    s.termsText = text;
+    Object.assign(s, { termsText: text, match }); // como a etapa foi pesquisada
     if (!left.length) return setTermsTarget('new');
-    s.match = match;
     return rerun(left, left.length === 1 ? 'new' : 'results');
   }
 
