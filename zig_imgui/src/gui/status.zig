@@ -47,6 +47,9 @@ pub fn logEventShort(level: Level, full: []const u8, short: []const u8, from_sql
     alert.add(level, short, from_sql);
 }
 
+// O que acabou de ir para a area de transferencia: o aviso sai na barra de baixo e no Log no fim do quadro (App.draw)
+pub var copied: ?dbm.screen.Copied = null;
+
 pub fn markLogRead() void {
     alert.markRead();
 }
@@ -131,7 +134,7 @@ pub fn drawLogPanel(app: *App, h: f32) void {
     const right = buttonWidth(copy_l) + buttonWidth(clear_l) + ig.igGetStyle().*.ItemSpacing.x;
     ig.igSameLine(0, -1);
     ig.igSetCursorPosX(ig.igGetCursorPosX() + @max(0, ig.igGetContentRegionAvail().x - right));
-    if (button(copy_l)) setClipboard(session_log.slice());
+    if (button(copy_l)) copyLog();
     ig.igSameLine(0, -1);
     if (button(clear_l)) session_log.clear();
     // somente leitura: o ImGui seleciona e copia (Ctrl+C) sem mudar o texto
@@ -144,6 +147,11 @@ pub fn drawLogPanel(app: *App, h: f32) void {
     app.log_seen = len;
     // a mesma fonte e o mesmo tamanho de toda a tela (item 18 e)
     _ = ig.igInputTextMultiline("##logtext", @ptrCast(buf), len, .{ .x = -1, .y = -1 }, ig.ImGuiInputTextFlags_ReadOnly, null, null);
+}
+
+pub fn copyLog() void {
+    setClipboard(session_log.slice());
+    copied = .log;
 }
 
 // Dono 10/12: o texto da barra de status apagado, como o do Go (erro e aviso continuam com as cores deles)
@@ -227,7 +235,10 @@ pub fn drawStatus(app: *App) void {
         defer ig.igPopStyleColor(1);
         widgets.pushMenuItems(false, widgets.copy_menu);
         defer ig.igPopStyleVar(2);
-        if (widgets.menuItem(tr("copy"), null, false, !empty)) setClipboard(shown);
+        if (widgets.menuItem(tr("copy"), null, false, !empty)) {
+            setClipboard(shown);
+            copied = .status;
+        }
         if (widgets.menuItem(tr("log_show"), null, false, !open)) app.setLogOpen(true);
     }
     ig.igPopStyleColor(1);

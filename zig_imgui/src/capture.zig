@@ -53,7 +53,12 @@ pub fn parse(args: []const []const u8) error{Usage}!?Options {
 // (whole|contains), pesquisa, escolhe a tabela RANGER_SOSTAT e grava o resultado em capture_terms.txt (sem a
 // variavel: pulado); terms_show mostra a aba Termos (outro idioma); save_dialog abre a caixa de salvar nativa (so com
 // MDB2SQL_CAPTURE_DIALOG=1: ela bloqueia ate um script de fora fotografar e fechar).
-pub const Action = enum { display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, schema_tab, sql_tab, sql_templates, sql_template, sql_error, key_ctrl_enter, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, terms_keep, terms_save, save_dialog, dialogs, wide_save, open_wait, open_ask };
+// 1.5.11 (passos y_): terms_target escolhe No resultado (a lista vira a linha de uma etapa); terms_more pesquisa `arg`
+// ("<modo>:<termos>") no resultado; terms_mark marca a 1a linha achada; terms_only liga "So as marcadas" da grade;
+// terms_menu abre o menu da celula dela; terms_ask pede Copiar Dados (`arg` copy) ou Salvar (report) com marcadas: a
+// pergunta; terms_back e o Voltar; export_whole abre Exportar... com o submenu Banco inteiro, pelo teclado; copied mostra
+// o aviso de uma copia na barra de baixo (sem copiar: a area de transferencia e a do usuario).
+pub const Action = enum { copied, terms_target, terms_more, terms_mark, terms_only, terms_menu, terms_ask, terms_back, export_whole, display_warning, log_error, log_error_open, exit_esc, show, filter, columns, close_columns, other_table, about, log, settings_menu, lang_en, lang_pt_br, lang_es, prompt, prompt_delete, click_cell, global_late, global_clear, global, open_hit, reopen, export_ask, header_menu, cell_menu, file_menu, export_menu, schema_tab, sql_tab, sql_templates, sql_template, sql_error, key_ctrl_enter, key_ctrl_f, key_f5, reopen_saved, sql_write, favorites, table, search_mark, search_only, only_marked, unmark_all, page_next, edit_menu, view_menu, terms, terms_show, terms_empty, prefs_terms, prefs_settings, terms_keep, terms_save, save_dialog, dialogs, wide_save, open_wait, open_ask };
 pub const Step = struct { name: []const u8, action: Action, w: u32, h: u32, arg: []const u8 = "" };
 pub const default_size = [2]u32{ 1280, 800 }; // tamanho das capturas (o programa abre em 1264x761 por dentro)
 pub const max_size = [2]u32{ 1920, 1129 }; // area de trabalho de 1920x1200 menos a barra de tarefas e o titulo
@@ -131,6 +136,23 @@ pub const plan = [_]Step{
     .{ .name = "u_terms_empty_narrow_pt_br", .action = .terms_empty, .w = narrow_size[0], .h = narrow_size[1] },
     .{ .name = "u_terms_pt_br", .action = .terms, .w = default_size[0], .h = default_size[1], .arg = "whole" },
     .{ .name = "u_terms_contains_pt_br", .action = .terms, .w = default_size[0], .h = default_size[1], .arg = "contains" },
+    // 1.5.11: pesquisa em etapas e linhas marcadas das achadas, tambem na janela estreita
+    .{ .name = "y_steps_0_pt_br", .action = .terms, .w = default_size[0], .h = default_size[1], .arg = "contains" },
+    .{ .name = "y_steps_1_pt_br", .action = .terms_target, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "y_steps_1_narrow_pt_br", .action = .terms_show, .w = narrow_size[0], .h = narrow_size[1] },
+    .{ .name = "y_steps_2_pt_br", .action = .terms_more, .w = default_size[0], .h = default_size[1], .arg = "contains:VIBRACION\nCONTROL\nNADA DISSO" },
+    .{ .name = "y_steps_3_pt_br", .action = .terms_more, .w = default_size[0], .h = default_size[1], .arg = "whole:U02\nU9A" },
+    .{ .name = "y_steps_3_narrow_pt_br", .action = .terms_show, .w = narrow_size[0], .h = narrow_size[1] },
+    .{ .name = "y_mark_pt_br", .action = .terms_mark, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "y_mark_menu_pt_br", .action = .terms_menu, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "y_mark_only_pt_br", .action = .terms_only, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "y_mark_only_narrow_pt_br", .action = .terms_show, .w = narrow_size[0], .h = narrow_size[1] },
+    .{ .name = "y_ask_copy_pt_br", .action = .terms_ask, .w = default_size[0], .h = default_size[1], .arg = "copy" },
+    .{ .name = "y_ask_export_pt_br", .action = .terms_ask, .w = narrow_size[0], .h = narrow_size[1], .arg = "report" },
+    .{ .name = "y_back_pt_br", .action = .terms_back, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "y_copied_pt_br", .action = .copied, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "y_export_whole_pt_br", .action = .export_whole, .w = default_size[0], .h = default_size[1] },
+    .{ .name = "y_export_whole_narrow_pt_br", .action = .export_whole, .w = narrow_size[0], .h = narrow_size[1] },
     // secao 22: as Preferencias desta pesquisa (na aba) e Configuracoes > Preferencias... (aberta na aba Dados: Geral)
     .{ .name = "u_prefs_terms_pt_br", .action = .prefs_terms, .w = default_size[0], .h = default_size[1] },
     .{ .name = "u_prefs_settings_pt_br", .action = .prefs_settings, .w = default_size[0], .h = default_size[1] },

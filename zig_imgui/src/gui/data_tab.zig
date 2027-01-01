@@ -143,14 +143,13 @@ pub fn drawData(app: *App) void {
     else if (on_page == 0)
         i18n.fmt(&cb, "rows_showing", .{ name, on_page, listed })
     else if (narrowed)
-        i18n.fmtCount(&cb, "rows_page_found", listed, .{ name, first_row, last_row, listed })
-    else
-        i18n.fmtCount(&cb, "rows_page", listed, .{ name, first_row, last_row, listed });
+        (if (listed == 1) i18n.fmt(&cb, "row_only_found", .{name}) else i18n.fmt(&cb, "rows_page_found", .{ name, first_row, last_row, listed }))
+    else if (listed == 1) i18n.fmt(&cb, "row_only", .{name}) else i18n.fmt(&cb, "rows_page", .{ name, first_row, last_row, listed });
     var mb: [64]u8 = undefined;
     var clb: [780]u8 = undefined;
     const count_line = if (n_marked > 0 and loading == null) std.fmt.bufPrint(&clb, "{s}{s}", .{ rows_line, i18n.fmtCount(&mb, "marked_count", n_marked, .{n_marked}) }) catch rows_line else rows_line;
     const only_l = tr("only_marked");
-    const box_w = if (n_marked > 0) widgets.px(13) + st.*.ItemInnerSpacing.x + textWidth(only_l) + 2 * gap else 0;
+    const box_w = if (n_marked > 0) widgets.checkWidth(only_l) + 2 * gap else 0;
     const prev_l = "\u{25C0}##page_prev";
     const next_l = "\u{25B6}##page_next";
     const arrow_w = px(style.arrow_w); // as duas setas com a largura das outras 3, a `tight` uma da outra
@@ -166,7 +165,7 @@ pub fn drawData(app: *App) void {
     // quebra corta a ultima, em vez de pedir outra pagina a cada quebra, ida e volta)
     app.fitSeen(&app.fit_data, grid.fitRows(ig.igGetContentRegionAvail().y - one_line_h), ig.igGetTime());
     // a coluna das caixas de marcar so com a identidade das linhas (a grade carregada com ela)
-    const marking: ?Marking = if (app.data) |g| (if (g.keys.len == g.rows.len) Marking{ .top = app.marked_top, .count = n_marked } else null) else null;
+    const marking: ?Marking = if (app.data) |g| (if (g.keys.len == g.rows.len) Marking{ .marks = &app.marks, .table = index } else null) else null;
     if (app.data) |*g| if (drawGrid("##data", g, .{ .col = app.sort_col, .desc = app.sort_desc }, &app.data_sel, null, .filter, &app.prefs, name, count_h, marking, if (app.shown_only) 1 else app.shown_offset + 1)) |s| {
         app.sort_col = s.col;
         app.sort_desc = s.desc;

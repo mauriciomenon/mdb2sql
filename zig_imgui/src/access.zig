@@ -58,8 +58,18 @@ pub fn pickTempDir(io: Io, buf: []u8, dirs: []const []const u8, source_path: []c
     return beside;
 }
 
+// so o usuario le a pasta do convertido: em /tmp, com a permissao padrao, qualquer usuario da maquina lia o banco. No
+// Windows a pasta temporaria ja e do usuario
+const private_dir: Io.File.Permissions = if (is_windows) .default_dir else .fromMode(0o700);
+
 fn canCreateIn(io: Io, dir: []const u8) !void {
-    try Io.Dir.cwd().createDirPath(io, dir);
+    const status = try Io.Dir.cwd().createDirPathStatus(io, dir, private_dir);
+    if (!is_windows and status == .existed) {
+        // de uma versao anterior (0755); a de outro usuario da erro aqui, e vale a pasta seguinte
+        var d = try Io.Dir.cwd().openDir(io, dir, .{ .iterate = true });
+        defer d.close(io);
+        try d.setPermissions(io, private_dir);
+    }
     var nb: [4200]u8 = undefined;
     const probe = std.fmt.bufPrint(&nb, "{s}{s}{d}-probe.tmp", .{ dir, std.fs.path.sep_str, pid() }) catch return error.NameTooLong;
     const file = try Io.Dir.cwd().createFile(io, probe, .{});
@@ -933,6 +943,25 @@ test "temporary folder: the first where a file can be created, last the subfolde
     try t.expect(std.meta.isError(pickTempDir(t.io, &buf, &.{bad}, nowhere)));
 }
 
+test "temporary folder of the converted file: only its user reads it on Linux, also one an older version left open to all" {
+    if (is_windows) return error.SkipZigTest;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [256]u8 = undefined;
+    const dir = try std.fmt.bufPrint(&b, ".zig-cache/tmp/{s}/" ++ temp_subdir, .{tmp.sub_path});
+    var buf: [512]u8 = undefined;
+    for ([_]bool{ false, true }) |old| {
+        if (old) {
+            var d = try tmp.dir.openDir(t.io, temp_subdir, .{ .iterate = true });
+            defer d.close(t.io);
+            try d.setPermissions(t.io, .fromMode(0o755));
+        }
+        try t.expectEqualStrings(dir, try pickTempDir(t.io, &buf, &.{dir}, "DB.accdb"));
+        const st = try tmp.dir.statFile(t.io, temp_subdir, .{});
+        try t.expectEqual(0o700, st.permissions.toMode() & 0o777);
+    }
+}
+
 fn cellOf(db: *Db, sql: [:0]const u8) ![]u8 {
     var g = try db.run(sql, &.{});
     defer g.deinit();
@@ -1114,7 +1143,7 @@ fn reportOfTerms(db: *Db) !void {
     try t.expectEqual(res.terms.len, res.found);
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
-    const items = try terms.reportItems(arena.allocator(), db.table_names, &res);
+    const items = try terms.reportItems(arena.allocator(), db.table_names, &res, null);
     const out = ".zig-cache/tmp/sample - Pesquisa Avançada.xlsx";
     defer deleteQuiet(t.io, out);
     try t.expect(items.len > 0);

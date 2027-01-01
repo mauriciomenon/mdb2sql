@@ -15,7 +15,7 @@ const session_log = &status.session_log;
 const px = widgets.px;
 const idLabel = widgets.idLabel;
 const zstr = widgets.zstr;
-const setClipboard = widgets.setClipboard;
+
 const menuItem = widgets.menuItem; // os itens e submenus no desenho do Tauri (dono 10/12)
 const menuChoice = widgets.menuChoice;
 const beginMenu = widgets.beginMenu;
@@ -96,7 +96,7 @@ pub fn drawMenu(app: *App) void {
         if (menuItem(tr("copy_value"), "Ctrl+C", false, cell)) copySelection(cur.?.g, cur.?.sel, false, false, 0);
         if (menuItem(tr("copy_row"), null, false, cell)) copySelection(cur.?.g, cur.?.sel, true, false, cur.?.skip);
         if (menuItem(tr("copy_row_header"), null, false, cell)) copySelection(cur.?.g, cur.?.sel, true, true, cur.?.skip);
-        if (menuItem(tr("menu_copy_log"), null, false, session_log.text.items.len > 0)) setClipboard(session_log.slice());
+        if (menuItem(tr("menu_copy_log"), null, false, session_log.text.items.len > 0)) status.copyLog();
         widgets.menuSeparator();
         if (menuItem(tr("menu_search"), "Ctrl+F", false, has_db)) {
             app.want_tab = .data;
@@ -241,11 +241,7 @@ pub fn drawMenu(app: *App) void {
             app.want_tab = .data;
             app.focus_search = true;
         }
-        if (ig.igIsKeyPressed_Bool(ig.ImGuiKey_F5, false)) app.want_refresh = true;
-        // Espaco na aba Dados (fora de uma caixa de texto): marca ou desmarca a linha da celula selecionada
-        if (app.tab == .data and !ig.igIsAnyItemActive() and ig.igIsKeyPressed_Bool(ig.ImGuiKey_Space, false)) if (app.data_sel.row) |r| {
-            app.want_mark = r;
-        };
+        if (ig.igIsKeyPressed_Bool(ig.ImGuiKey_F5, false)) app.want_refresh = true; // o Espaco (marcar) e da grade
     }
 }
 

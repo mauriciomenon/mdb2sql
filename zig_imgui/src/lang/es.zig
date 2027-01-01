@@ -27,9 +27,9 @@ pub const rows_showing_found = "{s}: mostrando {d} de {d} filas encontradas";
 pub const empty_no_rows = "Esta tabla no tiene filas.";
 pub const empty_no_match = "Ninguna fila coincide.";
 pub const rows_page = "{s}: filas {d} a {d} de {d}";
-pub const rows_page_one = "{s}: fila {d} a {d} de {d}";
+pub const row_only = "{s}: fila 1 de 1";
 pub const rows_page_found = "{s}: filas {d} a {d} de {d} encontradas";
-pub const rows_page_found_one = "{s}: fila {d} a {d} de {d} encontrada";
+pub const row_only_found = "{s}: fila 1 de 1 encontrada";
 pub const page_prev = "Anterior";
 pub const page_next = "Siguiente";
 pub const hidden_cols = "{d} columnas ocultas";
@@ -70,6 +70,15 @@ pub const filter_by_value = "Filtrar por este valor";
 pub const copy_value = "Copiar valor";
 pub const copy_row = "Copiar fila";
 pub const copy_row_header = "Copiar fila con encabezado";
+pub const copied_value = "Valor copiado";
+pub const copied_row = "Fila copiada";
+pub const copied_row_header = "Fila con encabezado copiada";
+pub const copied_hits = "{d} filas copiadas";
+pub const copied_hits_one = "{d} fila copiada";
+pub const copied_terms = "{d} términos copiados";
+pub const copied_terms_one = "{d} término copiado";
+pub const copied_log = "Log copiado";
+pub const copied_status = "Texto de la barra de estado copiado";
 pub const fit_column = "Ajustar columna";
 pub const fit_all_columns = "Ajustar todas las columnas";
 pub const hide_column = "Ocultar esta columna";
@@ -112,6 +121,19 @@ pub const terms_how_ignored = "Las líneas en blanco y las líneas solo con \"-\
 pub const terms_how_numbers = "Exacto con número: el término vale como número en las columnas numéricas (1.234,5 y 1,234.5 = 1234,5); en las columnas de texto, compara el texto.";
 pub const terms_how_where = "Todas las columnas de todas las tablas (o solo de la tabla actual, en Preferencias...).";
 pub const terms_in_mode = " ({s})";
+pub const terms_new_search = "Nueva búsqueda";
+pub const terms_in_results = "En el resultado";
+pub const terms_more = "(+{d} términos)";
+pub const terms_more_one = "(+{d} término)";
+pub const terms_step_tip = "Etapa {d} ({s}) — clic para editar";
+pub const terms_step_remove = "Quitar etapa {d}";
+pub const terms_ask_export = "¿Exportar todas las filas encontradas o solo las {d} marcadas?";
+pub const terms_ask_export_one = "¿Exportar todas las filas encontradas o solo la {d} marcada?";
+pub const terms_ask_copy = "¿Copiar todas las filas encontradas de esta tabla o solo las {d} marcadas?";
+pub const terms_ask_copy_one = "¿Copiar todas las filas encontradas de esta tabla o solo la {d} marcada?";
+pub const terms_all_found = "Todas las encontradas";
+pub const terms_marked_rows = "Solo las {d} marcadas";
+pub const terms_marked_rows_one = "Solo la {d} marcada";
 pub const menu_term_match = "Comparación de términos";
 pub const terms_run = "Buscar términos";
 pub const terms_search = "Buscar";
@@ -178,6 +200,7 @@ pub const export_dbschema = "Schema de la base de datos";
 pub const export_all_csv = "Todas las tablas a CSV (un archivo por tabla)...";
 pub const export_result = "Resultado del SQL";
 pub const export_global = "Resultado de la búsqueda en todas las tablas (Excel)...";
+pub const export_whole_db = "Base de datos entera";
 pub const menu_edit = "Editar";
 pub const menu_copy_log = "Copiar todo el log";
 pub const menu_search = "Buscar";
@@ -262,8 +285,8 @@ pub const source_via = "Abierto con {s}";
 pub const source_via_converted = "Abierto con {s}, convertido a SQLite";
 pub const source_tip = "Lector usado para abrir el archivo";
 pub const status_closed = "Cerrado: {s}";
-pub const status_exported = "Exportadas {d} {s} a {s}{s}{s}";
-pub const status_exported_one = "Exportada {d} {s} a {s}{s}{s}";
+pub const status_exported = "{d} {s} exportadas a {s}{s}{s}";
+pub const status_exported_one = "{d} {s} exportada a {s}{s}{s}";
 pub const export_cut_cells = " | {d} celdas cortadas a 32.767 caracteres";
 pub const export_cut_cols = " | {d} columnas después de la 16.384 quedaron fuera";
 pub const sql_more_rows = "{d}+ filas"; // 1.5.3: "100+ linhas, 3 colunas" no limite, nas 4
@@ -335,7 +358,8 @@ pub const usage =
     \\  las opciones fijan el estado inicial: tabla seleccionada, SQL a ejecutar, búsqueda de la pestaña Datos,
     \\  celda seleccionada con su menú de copia abierto, colores e idioma (solo en esta ejecución),
     \\  Acerca de abierto, un menú abierto (File, Edit, View, Settings, Help, Export)
-    \\  --export db_sqlite|db_xlsx|db_duckdb|table_csv|table_xlsx|result_csv|result_xlsx
+    \\  --export db_sqlite|db_xlsx|db_duckdb|table_csv|table_xlsx|table_sqlite|table_duckdb
+    \\           result_csv|result_xlsx|result_sqlite|result_duckdb
     \\  abre el diálogo de guardar de esa exportación al cargar el archivo
     \\
 ;

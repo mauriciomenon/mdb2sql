@@ -56,7 +56,8 @@ files). Nothing else is needed to open Access files.
 
 Opening an `.accdb`/`.mdb` converts every table once into a temporary SQLite file in the subfolder `mdb2sql-zig` of
 the user's temporary folder (Windows `%TEMP%`), else of the system one (`%SystemRoot%\Temp`, Linux `/tmp`), last next
-to the source file (the first where a file can be created), and the program reads that file (the status line says `Opened via mdbtools, converted to SQLite`). Each table
+to the source file (the first where a file can be created; on Linux only the user who opened the file can read that
+subfolder), and the program reads that file (the status line says `Opened via mdbtools, converted to SQLite`). Each table
 is created by SQLite itself with the Access type of every column in its schema: `Byte`, `Integer`, `Long Integer` and
 `Numeric (p, 0)` up to 18 digits INTEGER, `Currency` DECIMAL(19,4), `Numeric (p, s)` DECIMAL(p,s), `Single` REAL,
 `Double` DOUBLE, `DateTime` TIMESTAMP (ISO text `2026-07-14 10:30:00`), Yes/No BOOLEAN (0/1), OLE/binary BLOB, text
@@ -146,7 +147,7 @@ as `Loading <table>` in the line under the grid.
   letters such as á, ç, ñ; Enter closes), `<n> of <m> visible`, **Show all**,
   **Hide all** (with text in the find box they act only on the columns listed) and **Close** (the default, with the
   keyboard focus; 420 to 900 px at the screen scale).
-  Right-click a column header, in every grid (Data, Schema, SQL, Advanced Search; the same menu in the 4 versions):
+  Right-click a column header, in every grid (Data, Schema, SQL, Advanced Search; the same menu in the 5 versions):
   **Size column to fit**, **Size all columns to fit**, **Hide this column**, **Columns**, **Show all columns**
   (disabled with no hidden column) and the list of columns with a check mark (a click shows or hides it). The last
   visible column cannot be hidden. Each grid keeps its hidden columns and widths until it shows another table or
@@ -161,8 +162,9 @@ as `Loading <table>` in the line under the grid.
   them. The line under the grid adds `, <n> marked` and, only with marks, the box **Only marked** on the right (also
   **View > Only marked rows**). **Export > Marked rows** and the cell menu (**Export marked rows**, **Unmark all
   rows**) write the marked rows of the table: every column, table order, `<table>_marcadas`. Row identity: the
-  engine's rowid (DuckDB tables; SQLite tables, so also the converted Access file); a view, or a table with a column
-  of its own called `rowid`, has none and uses the text of the whole row, so identical rows are marked together.
+  engine's rowid (DuckDB tables; SQLite tables, so also the converted Access file); a view, a SQLite table
+  `WITHOUT ROWID` or a table with a column of its own called `rowid` has none and uses the text of the whole row, so
+  identical rows are marked together.
 - **Schema** tab: column, type, nullable (Yes / No in the screen language, also in its export).
 - **SQL** tab: read-only. Statements are classified by DuckDB's statement type, not by text: queries (`SELECT`,
   `WITH`, `VALUES`, `SHOW`, `DESCRIBE`, `SUMMARIZE`, reading `PRAGMA`s) and `EXPLAIN` (inside a rolled back
@@ -176,7 +178,8 @@ as `Loading <table>` in the line under the grid.
   line with spaces is one term; Enter searches, Ctrl+Enter adds a line), which shows while empty the rule of each mode
   and 3 examples (`term   finds: X, Y   does not find: Z, W`; the third only when it fits whole in the height of the
   box), side by side, the chosen mode at the left; under it
-  `<n> input lines` at the left and **Clear** (the terms and the result) and **Search** at the right; the
+  `<n> input lines` at the left and **New search** | **In results**, **Clear** (the terms, the steps and the result),
+  **Back** and **Search** at the right (in a narrow window the three buttons go to the line below); the
   result (the summary, with Current table ending in `(only in <table>)` and always in the mode it was searched in,
   `(Exact)` or `(Contains)`, the tables and the grid, then `showing X of Y rows`); **Preferences...** at the left and **Export...** (Excel, CSV, SQLite, DuckDB, as Export > Advanced Search
   report), **Copy Data** (the rows found in the chosen table) and **Save** (the report in Excel) at the right, the
@@ -202,13 +205,28 @@ as `Loading <table>` in the line under the grid.
   name `<database> - Advanced Search.xlsx` in the screen language): one sheet (table, CSV file) per table with rows
   found, named after the table, with only its columns and types; no summary sheet and no term column. SQLite and
   DuckDB hold the same tables, CSV is a folder with one file per sheet.
+- **Advanced Search in steps**: with **In results** the next search looks only in the rows already found, each step with
+  its own Exact or Contains (the summary shows them in order, `(Exact → Contains)`) and in the table, or all tables, of
+  the first step. The steps searched are lines at the top of the terms box (`1. first, second (+2 terms) · Exact`; the tip
+  lists the terms): a click on a line puts it back in the box to edit, its × removes it, and **Back** undoes the last one;
+  the steps left are searched again. **Not found** lists the terms without rows of every step. The grid, Copy Data, Save
+  and the report have the rows of the last step. A canceled new search keeps the steps there were. F5, another file and
+  Close clear them (the list of the first step goes back to an empty box).
+- **Marked rows of the Advanced Search**: the grid of the rows found has the same boxes, Space and menu items as the Data
+  tab, with marks of its own, per table. **Only marked**, at the right of the line under the grid, asks the database only
+  for them, also the ones past the Rows limit; a row just unmarked stays until the next query. With marks, Copy Data asks
+  `Copy all rows found in this table or only the <n> marked?` and Save, Export... and the report ask `Export all rows
+  found or only the <n> marked?`: **All found** (the default), **Only the <n> marked** or **Cancel**. Another step, Back,
+  editing and removing a step keep the marks of the rows still found; a new search, Clear, F5, another file and Close
+  clear them.
 - **Search rule**: the text is split into words; a row matches when one cell holds every word, in any order,
   ignoring case and accents (`Estación central` finds `ESTACION CENTRAL`; `estacao` does not: there is no
   fuzzy matching).
 - A NULL cell is shown empty; with **Settings > Show NULL** on it shows `NULL` (display only: copy gives an empty
   value, search and export do not change).
 - Every grid: click a cell, **Ctrl+C** copies it, right-click: (Data tab) **Filter by this value** / **Clear
-  filters**, then **Copy value**, **Copy row** (TAB separated) and **Copy row with header**.
+  filters**, then **Copy value**, **Copy row** (TAB separated) and **Copy row with header**. The status bar and the Log say
+  what was copied (`Copied row`, `Copied 12 rows`, `Copied 3 terms`, `Copied the log`).
 - Long work runs in the background; opening a file, an export and the Advanced Search have **Cancel**.
 
 ### Menus
@@ -218,14 +236,19 @@ as `Loading <table>` in the line under the grid.
   as...** (Ctrl+Shift+S), **Export**, **Close** (Ctrl+W), **Exit** (Ctrl+Q).
 - **Export** (also the **Export...** button; the save box or folder picker is titled as the item), a fixed list where
   what does not apply is disabled: **Current table** >
-  CSV / Excel (the Data table; with a search or value filter it asks first `Export the whole table or only the <n>
+  CSV / Excel / SQLite / DuckDB (the Data table; with a search or value filter it asks first `Export the whole table or only the <n>
   rows found?`: **Whole table** (the default, also Enter), **Only the <n> rows found** or **Cancel** (also Esc and the
-  X), at the right; in a narrow window Cancel goes to the line below, nothing is cut), **Marked rows** > CSV / Excel, **Current table schema** > CSV / Excel, **Database schema** > CSV / Excel
+  X), at the right; in a narrow window Cancel goes to the line below, nothing is cut), **Marked rows** > CSV / Excel /
+  SQLite / DuckDB, **Current table schema** > CSV / Excel, **Database schema** > CSV / Excel
   (table, column, type, nullable; `<database>_schema`), **All tables to CSV (one file per table)...** (a native folder
   picker; when some files already exist, one question of the program, titled Export: `<n> files already exist in this
-  folder. Replace them?` with **Yes** and **No**, the default; Esc and the X are No), **SQL result** > CSV / Excel, **All-tables search
+  folder. Replace them?` with **Yes** and **No**, the default; Esc and the X are No), **SQL result** > CSV / Excel /
+  SQLite / DuckDB (repeated column names become unique, as the grid shows them), **All-tables search
   result (Excel)...** (one sheet per table with rows: the rows the search finds, every column; `<database>_busca`),
-  **Advanced Search report** > Excel / CSV / SQLite / DuckDB.
+  **Advanced Search report** > Excel / CSV / SQLite / DuckDB, and, after a line, **Whole database** > Excel / SQLite /
+  DuckDB: a copy of every table, which does not count as Save (a converted Access file is still asked about on exit). The
+  SQLite or DuckDB file of a table, of its marked rows or of the SQL result is new and holds only that table (`query` for
+  the SQL result). The status bar ends with `Exported <n> tables to <path>` or `Exported <n> rows to <path>`.
 - **Edit**: **Copy value** (Ctrl+C), **Copy row**, **Copy row with header** (the grid of the current
   tab), **Copy the whole log**; **Search** (Ctrl+F), **Filter by this value**, **Clear filters**; **Mark or unmark
   row** (Space), **Unmark all rows**.
@@ -246,7 +269,7 @@ as `Loading <table>` in the line under the grid.
   always: the hidden columns of the grid on screen and how the open file was read (`Opened via Access ODBC, converted
   to SQLite`, `Opened via mdbtools, ...`, `Opened via SQLite`, `Opened via DuckDB`). Opening a file says
   `Loaded: <file> (<n> tables)`.
-- Shortcuts (the same in the 4 versions): Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+W close, Ctrl+Q exit,
+- Shortcuts (the same in the 5 versions): Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+W close, Ctrl+Q exit,
   F5 open the file again, Ctrl+F Data search, Ctrl+Enter run the SQL (in the SQL box; in the terms box Enter searches and
   Ctrl+Enter adds a line), Ctrl+C copy the cell, Space mark the row, Ctrl+D favorite the open table.
 - Dialog buttons: in a dialog every button has the same width and height (29 px), the longest of their texts in the
@@ -262,7 +285,7 @@ as `Loading <table>` in the line under the grid.
   tabs General (the same
   settings as this menu, plus the default Rows, 100 when nothing is saved, and "Default folder to open databases" with Choose...: File > Open starts there, Downloads
   when empty) and Advanced Search (the defaults of the search). All are saved and apply at once, without restarting.
-- **Help > About mdb2sql** (the same lines in the 4 versions, with the app icon at the left on Windows):
+- **Help > About mdb2sql** (the same lines in the 5 versions, with the app icon at the left on Windows):
   `MDB2SQL (Zig)`, `Version 1.5.11 - commit <full hash>` (`dev` outside the official build), the runtime
   (Zig, Dear ImGui, GLFW, OpenGL), `Tools: SQLite, DuckDB, mdbtools` with their versions, `ODBC driver support, if
   installed.`, the author, `License: GPLv2` and the GitHub / GitLab links.

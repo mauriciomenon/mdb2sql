@@ -10,20 +10,28 @@ const Allocator = std.mem.Allocator;
 
 pub const Kind = enum { open, counts, select, reload, sql, export_, search_all, terms, terms_page, terms_copy };
 const terms = dbm.terms;
+const Marks = dbm.marks.Marks;
 
 // Busca em todas as tabelas: tabela (indice em db.table_names) e linhas encontradas
 pub const Hit = struct { table: usize, rows: u64 };
 
+// Cada exportacao: o que vai e o formato, `<o que>_<formato>` (what e format leem o nome)
 pub const ExportKind = enum {
-    db_duckdb,
+    db_duckdb, // o banco inteiro (Exportar > Banco inteiro e Arquivo > Salvar)
     db_sqlite,
     db_xlsx,
     table_csv,
     table_xlsx,
+    table_sqlite, // SQLite e DuckDB de uma tabela, das marcadas e do SQL: um banco novo com uma tabela so (1.5.11)
+    table_duckdb,
     result_csv,
     result_xlsx,
+    result_sqlite,
+    result_duckdb,
     marked_csv, // linhas marcadas da tabela atual (item 31)
     marked_xlsx,
+    marked_sqlite,
+    marked_duckdb,
     terms_xlsx, // relatorio da pesquisa de termos (item 32); CSV: uma pasta, um arquivo por aba
     terms_csv,
     terms_sqlite,
@@ -35,30 +43,79 @@ pub const ExportKind = enum {
     all_csv, // todas as tabelas, um CSV por tabela numa pasta
     global_xlsx, // resultado da busca em todas as tabelas: uma aba por tabela com acerto
 
-    pub fn ext(k: ExportKind) []const u8 {
+    pub const What = enum { db, table, result, marked, terms, schema, dbschema, all, global };
+    pub const Format = exporter.FileFormat;
+
+    pub fn what(k: ExportKind) What {
         return switch (k) {
-            .db_duckdb, .terms_duckdb => ".duckdb",
-            .db_sqlite, .terms_sqlite => ".sqlite",
-            .db_xlsx, .table_xlsx, .result_xlsx, .marked_xlsx, .terms_xlsx, .schema_xlsx, .dbschema_xlsx, .global_xlsx => ".xlsx",
-            .table_csv, .result_csv, .marked_csv, .terms_csv, .schema_csv, .dbschema_csv, .all_csv => ".csv",
+            inline else => |tag| comptime part(What, tag, 0),
         };
     }
 
-    // O trabalho conta tabelas (banco para banco) ou linhas (o resto)
+    pub fn format(k: ExportKind) Format {
+        return switch (k) {
+            inline else => |tag| comptime part(Format, tag, 1),
+        };
+    }
+
+    fn part(comptime T: type, comptime k: ExportKind, comptime i: usize) T {
+        @setEvalBranchQuota(10_000);
+        const name = @tagName(k);
+        const cut = std.mem.indexOfScalar(u8, name, '_').?;
+        return std.meta.stringToEnum(T, if (i == 0) name[0..cut] else name[cut + 1 ..]).?;
+    }
+
+    // A exportacao de `w` em `f` (os submenus de formatos da lista Exportar)
+    pub fn of(w: What, f: Format) ExportKind {
+        for (std.enums.values(ExportKind)) |k| if (k.what() == w and k.format() == f) return k;
+        unreachable; // cada submenu so mostra os formatos que existem
+    }
+
+    pub fn ext(k: ExportKind) []const u8 {
+        return switch (k.format()) {
+            .duckdb => ".duckdb",
+            .sqlite => ".sqlite",
+            .xlsx => ".xlsx",
+            .csv => ".csv",
+        };
+    }
+
+    // O andamento conta tabelas (varias num banco novo) ou linhas (o resto)
     pub fn countsTables(k: ExportKind) bool {
-        return k == .db_duckdb or k == .db_sqlite or k == .terms_sqlite or k == .terms_duckdb;
+        return k.saysTables() and (k.format() == .sqlite or k.format() == .duckdb);
+    }
+
+    // A frase do fim diz quantas tabelas (o que tem varias) ou quantas linhas, como as outras versoes
+    pub fn saysTables(k: ExportKind) bool {
+        return switch (k.what()) {
+            .db, .all, .global, .terms => true,
+            .table, .result, .marked, .schema, .dbschema => false,
+        };
     }
 
     // Destino e uma pasta (um CSV por tabela ou por aba)
     pub fn toFolder(k: ExportKind) bool {
-        return k == .terms_csv or k == .all_csv;
+        return k.format() == .csv and (k.what() == .terms or k.what() == .all);
     }
 };
+
+test "export kinds: what goes and the format come from the name; the extension, the folder and what the last sentence counts" {
+    try std.testing.expect(ExportKind.what(.table_sqlite) == .table and ExportKind.format(.table_sqlite) == .sqlite);
+    try std.testing.expect(ExportKind.what(.dbschema_csv) == .dbschema and ExportKind.ext(.dbschema_csv).len == 4);
+    for ([_]ExportKind.What{ .table, .marked, .result }) |w| for (std.enums.values(ExportKind.Format)) |f| {
+        const k = ExportKind.of(w, f);
+        try std.testing.expect(k.what() == w and k.format() == f);
+        try std.testing.expect(!k.saysTables() and !k.countsTables() and !k.toFolder());
+    };
+    for ([_]ExportKind.Format{ .xlsx, .sqlite, .duckdb }) |f| try std.testing.expect(ExportKind.of(.db, f).saysTables());
+    try std.testing.expect(ExportKind.countsTables(.db_sqlite) and !ExportKind.countsTables(.db_xlsx));
+    for (std.enums.values(ExportKind)) |k| try std.testing.expectEqual(k == .terms_csv or k == .all_csv, k.toFolder());
+}
 
 // !T: Exporting the table of the Data tab while a search or a value filter narrows it asks first: the whole table or
 // only the rows found (the 4 stacks). The schema, the SQL result and the database are exported as they are.
 pub fn asksExportScope(kind: ExportKind, on_data_tab: bool, narrowed: bool) bool {
-    return (kind == .table_csv or kind == .table_xlsx) and on_data_tab and narrowed;
+    return kind.what() == .table and on_data_tab and narrowed;
 }
 
 test "export question only for the Data tab table with a search or filter" {
@@ -80,8 +137,10 @@ pub const Req = struct {
     search: [256:0]u8 = @splat(0), // open (F5), select (vazio = sem busca), reload, export, search_all
     filters: []const query.Criterion = &.{}, // reload/export: filtros coluna = valor exato (a UI so muda a lista sem trabalho rodando)
     key: ?query.RowKey = null, // reload/export: identidade de linha da tabela (a do Out.key do select)
-    marks: []const []const u8 = &.{}, // select/reload/export: linhas marcadas da tabela (a UI so muda sem trabalho rodando)
-    only_marked: bool = false, // reload: so as linhas marcadas
+    // select/reload/export: linhas marcadas da tabela; terms_page/terms_copy: so estas linhas achadas (vazio: todas). A UI so
+    // as muda sem trabalho rodando
+    marks: []const []const u8 = &.{},
+    only_marked: bool = false, // reload, terms: so as linhas marcadas
     sort_col: ?usize = null,
     sort_desc: bool = false,
     limit: u32 = query.default_limit, // open, select, reload, sql, terms: linhas carregadas (Linhas, ou as que cabem na grade) = tamanho da pagina
@@ -93,10 +152,11 @@ pub const Req = struct {
     dest_len: usize = 0,
     total_hint: u64 = 0, // export de tabela/resultado: linhas esperadas (progresso)
     // Pesquisa de termos (item 32)
-    terms_text: []const u8 = "", // terms: a caixa (copia do gpa feita pela UI, solta por ela depois)
-    term_match: terms.Match = .whole,
+    terms_steps: []const terms.Step = &.{}, // terms: as etapas (da UI, que so as muda sem pesquisa rodando)
     terms_only: ?usize = null, // terms: so esta tabela (Tabela atual); null = todas
-    terms_ignore: terms.Ignore = .{}, // terms: as linhas que nao viram termo (Preferencias, secao 22)
+    // linhas marcadas das achadas (da UI, como `marks`), por tabela. terms: as que continuam achadas ficam marcadas (null:
+    // pesquisa nova); relatorio: so elas (null: todas as achadas)
+    term_marks: ?*const Marks = null,
     terms_res: ?*const terms.Result = null, // terms_page, terms_copy, relatorio: o resultado mostrado (da UI)
     terms_hit: usize = 0, // terms_page, terms_copy: indice em terms_res.tables
     hits: []const Hit = &.{}, // export global_xlsx: as tabelas da busca em todas as tabelas (copia do gpa da UI)
@@ -130,6 +190,7 @@ pub const Out = struct {
     reattached: bool = false, // open que falhou depois de soltar o anterior: ele foi anexado de novo (sem a Pesquisa Avancada)
     hits: []Hit = &.{}, // search_all: tabelas com linhas encontradas
     terms: ?terms.Result = null, // terms: o resultado (a grade da 1a tabela vem em `data`)
+    term_marks: ?Marks = null, // terms: as marcas que continuam no resultado
     copied: ?[]u8 = null, // terms_copy: o texto para a area de transferencia (gpa)
 
     pub fn deinit(out: *Out, gpa: Allocator) void {
@@ -139,6 +200,7 @@ pub const Out = struct {
         if (out.data) |*g| g.deinit();
         if (out.result) |*g| g.deinit();
         if (out.terms) |*r| r.deinit();
+        if (out.term_marks) |*m| m.deinit(gpa);
         if (out.copied) |c| gpa.free(c);
         out.* = .{ .kind = out.kind, .converted = out.converted };
     }
@@ -243,24 +305,32 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
             try loadRows(db, spec, req.only_marked, out);
         },
         .sql => out.result = try db.runReadOnly(std.mem.sliceTo(&req.sql, 0), req.limit), // a aba SQL so le, ate Linhas
-        .export_ => out.exported = try exportJob(db, gpa, env, req, progress),
+        .export_ => {
+            const rows = try exportJob(db, gpa, env, req, progress);
+            out.exported = if (req.export_kind.saysTables()) progress.tables else rows;
+        },
         .search_all => out.hits = try searchAll(db, gpa, std.mem.sliceTo(&req.search, 0), progress),
         .terms => {
-            var res = try terms.search(db, gpa, req.terms_text, req.term_match, req.terms_only, req.terms_ignore, progress);
+            var res = try terms.searchSteps(db, gpa, req.terms_steps, req.terms_only, progress);
             errdefer res.deinit();
+            if (req.term_marks) |m| out.term_marks = try terms.survivingMarks(db, gpa, &res, m, progress);
             // a grade da primeira tabela com acerto ja vem junto
-            if (res.tables.len > 0) out.data = try terms.page(db, gpa, &res, res.tables[0], req.limit);
+            if (res.tables.len > 0) {
+                const first = res.tables[0];
+                const marked = if (out.term_marks) |*m| m.of(first.table) else &.{};
+                out.data = try terms.page(db, gpa, &res, first, .{ .limit = req.limit, .marks = if (req.only_marked) marked else &.{} });
+            }
             out.terms = res;
         },
         .terms_page => {
             const res = req.terms_res orelse return error.TableNotFound;
             if (req.terms_hit >= res.tables.len) return error.TableNotFound;
-            out.data = try terms.page(db, gpa, res, res.tables[req.terms_hit], req.limit);
+            out.data = try terms.page(db, gpa, res, res.tables[req.terms_hit], .{ .limit = req.limit, .marks = req.marks });
         },
         .terms_copy => {
             const res = req.terms_res orelse return error.TableNotFound;
             if (req.terms_hit >= res.tables.len) return error.TableNotFound;
-            out.copied = try terms.copyText(db, gpa, res, res.tables[req.terms_hit], progress);
+            out.copied = try terms.copyText(db, gpa, res, res.tables[req.terms_hit], req.marks, progress);
         },
     }
 }
@@ -343,36 +413,39 @@ fn tableSpec(db: *dbm.Db, req: *const Req) !query.Spec {
 
 fn exportJob(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *exporter.Progress) !u64 {
     const dest = req.destPath();
+    const format = req.export_kind.format();
     progress.wide_choice = req.wide_choice;
-    switch (req.export_kind) {
-        .db_duckdb, .db_sqlite => {
-            try exporter.database(db, env.io, if (req.export_kind == .db_duckdb) .duckdb else .sqlite, dest, progress);
+    switch (req.export_kind.what()) {
+        .db => {
+            if (format == .xlsx) {
+                try exporter.workbookAll(db, env.io, dest, progress, @import("xlsx.zig").max_data_rows);
+                return progress.done.load(.monotonic);
+            }
+            try exporter.database(db, env.io, if (format == .duckdb) .duckdb else .sqlite, dest, progress);
             return db.table_names.len;
         },
-        .db_xlsx => {
-            try exporter.workbookAll(db, env.io, dest, progress, @import("xlsx.zig").max_data_rows);
-            return progress.done.load(.monotonic);
-        },
-        .table_csv, .table_xlsx, .marked_csv, .marked_xlsx => {
+        .table, .marked => {
             var spec = try tableSpec(db, req);
             spec.limit = 0; // todas as linhas
             // a tabela: a busca e os filtros da tela, sem olhar as marcas; as marcadas: todas, na ordem da tabela
-            const marked = req.export_kind == .marked_csv or req.export_kind == .marked_xlsx;
-            if (marked) spec.marked = .only else spec.marks = &.{};
+            if (req.export_kind.what() == .marked) spec.marked = .only else spec.marks = &.{};
             const built = try query.buildSelect(gpa, db.keyedSpec(spec));
             defer built.deinit(gpa);
-            const format: exporter.FileFormat = if (req.export_kind == .table_csv or req.export_kind == .marked_csv) .csv else .xlsx;
             return exporter.selection(db, env.io, format, .{ .sql = built.sql, .params = built.params, .sheet = spec.table }, dest, progress, req.total_hint);
         },
         // os esquemas chegam aqui como resultado (a UI monta o SQL)
-        .result_csv, .result_xlsx, .schema_csv, .schema_xlsx, .dbschema_csv, .dbschema_xlsx => {
-            const csv_file = req.export_kind == .result_csv or req.export_kind == .schema_csv or req.export_kind == .dbschema_csv;
+        .result, .schema, .dbschema => {
             const sql = std.mem.sliceTo(&req.sql, 0);
+            if (format == .sqlite or format == .duckdb) {
+                const one = try asTable(db, gpa, sql);
+                defer gpa.free(one);
+                return exporter.selection(db, env.io, format, .{ .sql = one, .sheet = "query", .typed = false }, dest, progress, 0);
+            }
             const tx = try db.beginIfMulti(sql);
             defer if (tx) db.exec("ROLLBACK") catch {};
-            return exporter.selection(db, env.io, if (csv_file) .csv else .xlsx, .{ .sql = sql, .sheet = "Query" }, dest, progress, req.total_hint);
+            return exporter.selection(db, env.io, format, .{ .sql = sql, .sheet = "query" }, dest, progress, req.total_hint);
         },
-        .all_csv => {
+        .all => {
             // <pasta>/<tabela>.csv, todas as linhas e colunas
             var arena: std.heap.ArenaAllocator = .init(gpa);
             defer arena.deinit();
@@ -384,7 +457,7 @@ fn exportJob(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *
             }
             return exporter.bundle(db, env.io, .csv_dir, items, dest, progress, req.total_hint);
         },
-        .global_xlsx => {
+        .global => {
             // uma aba por tabela com acerto: as linhas que a busca acha (a regra da aba Dados), todas as colunas
             var arena: std.heap.ArenaAllocator = .init(gpa);
             defer arena.deinit();
@@ -402,21 +475,42 @@ fn exportJob(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *
             }
             return exporter.bundle(db, env.io, .xlsx, items, dest, progress, req.total_hint);
         },
-        .terms_xlsx, .terms_csv, .terms_sqlite, .terms_duckdb => {
+        .terms => {
             // uma aba por tabela com acerto, so com as colunas dela (a mesma lista nos 4 formatos; item 19 d)
             const res = req.terms_res orelse return error.TableNotFound;
             var arena: std.heap.ArenaAllocator = .init(gpa);
             defer arena.deinit();
-            const items = try terms.reportItems(arena.allocator(), db.table_names, res);
-            const format: exporter.BundleFormat = switch (req.export_kind) {
-                .terms_xlsx => .xlsx,
-                .terms_csv => .csv_dir,
-                .terms_sqlite => .sqlite,
-                else => .duckdb,
+            const items = try terms.reportItems(arena.allocator(), db.table_names, res, req.term_marks);
+            const files: exporter.BundleFormat = switch (format) {
+                .xlsx => .xlsx,
+                .csv => .csv_dir,
+                .sqlite => .sqlite,
+                .duckdb => .duckdb,
             };
-            return exporter.bundle(db, env.io, format, items, dest, progress, req.total_hint);
+            return exporter.bundle(db, env.io, files, items, dest, progress, req.total_hint);
         },
     }
+}
+
+// !T: The SQL of the SQL tab as the source of one table: its last command (the tab only runs commands that read, so the
+// ones before it change nothing) inside a FROM, with the column names the grid shows (query.uniqueNames).
+// shortcut: a command that cannot be read from (EXPLAIN, PRAGMA) gives the engine's error, write its rows to a temporary table if someone needs them
+fn asTable(db: *dbm.Db, gpa: Allocator, sql: []const u8) dbm.Error![:0]u8 {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var it: query.Statements = .{ .rest = sql };
+    var last = sql;
+    while (it.next()) |one| last = one;
+    const names = (try db.describe(a, try a.dupeSentinel(u8, last, 0))).names;
+    var out: std.ArrayList(u8) = .empty;
+    try out.print(a, "SELECT * FROM (\n{s}\n) AS mdb2sql_q", .{last});
+    for (try query.uniqueNames(a, names), 0..) |name, i| {
+        try out.appendSlice(a, if (i == 0) "(" else ", ");
+        try query.writeIdent(&out, a, name);
+    }
+    if (names.len > 0) try out.append(a, ')');
+    return gpa.dupeSentinel(u8, out.items, 0);
 }
 
 // Schema + as primeiras `limit` linhas, sem ordenacao; com a busca pedida (vazia = nenhuma) e as linhas marcadas da
@@ -1146,6 +1240,96 @@ fn expectMarks(db: *dbm.Db, table: []const u8) !void {
     try t.expectEqual(3, only.total);
 }
 
+// A unica tabela de um arquivo exportado: o nome, as colunas e quantas linhas
+fn expectOneTable(path: []const u8, name: []const u8, columns: []const []const u8, rows: u64) !void {
+    var db = dbm.testDb();
+    defer db.close();
+    try db.openReadOnly(path);
+    try t.expectEqual(1, db.table_names.len);
+    try t.expectEqualStrings(name, db.table_names[0]);
+    var g = try db.page(.{ .table = name, .tables = db.table_names, .columns = columns, .limit = 100 });
+    defer g.deinit();
+    try t.expectEqual(columns.len, g.columns.len);
+    for (columns, g.columns) |want, got| try t.expectEqualStrings(want, got);
+    try t.expectEqual(rows, g.rows.len);
+}
+
+test "export in SQLite and DuckDB: the table, its marked rows and the SQL result as the only table of a new file; the whole database in the 3 formats" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [3][256]u8 = undefined;
+    const duck = dbm.tmpPath(&b[0], &tmp, "one.duckdb");
+    const lite = dbm.tmpPath(&b[1], &tmp, "one.sqlite");
+    try dbm.makeSample(duck);
+    var db = dbm.testDb();
+    defer db.close();
+    try db.open(duck, false);
+    try db.exec("CREATE TABLE query (z INTEGER)"); // o resultado do SQL nao tem as colunas da tabela deste nome
+    try db.open(":memory:", false);
+    try db.openReadOnly(duck);
+    var p: exporter.Progress = .{};
+    try exporter.database(&db, t.io, .sqlite, lite, &p);
+    const sql = "SELECT 9 AS z; SELECT 1 AS a, 2 AS a, 3 AS A -- o ultimo comando";
+    for ([_][:0]const u8{ duck, lite }) |path| {
+        try db.openReadOnly(path);
+        const people = out_table(&db, "people");
+        var sel: Out = .{ .kind = .select };
+        defer sel.deinit(t.allocator);
+        try loadTable(&db, people, "", 10, &.{}, &sel);
+        // os nomes do resultado sao os que a grade mostra
+        var shown = try db.runReadOnly(sql, 10);
+        defer shown.deinit();
+        var names: [3][]const u8 = undefined;
+        for (&names, shown.columns) |*n, c| n.* = c;
+        try t.expectEqualStrings("a", names[0]);
+        try t.expect(!std.ascii.eqlIgnoreCase(names[1], "a") and !std.ascii.eqlIgnoreCase(names[2], names[1]) and !std.ascii.eqlIgnoreCase(names[2], "a"));
+        try t.expect(std.mem.eql(u8, names[1], "a_2") and std.mem.eql(u8, names[2], "A_3")); // como nas outras 4
+        var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
+        for ([_]ExportKind.Format{ .sqlite, .duckdb }) |format| for ([_]ExportKind.What{ .table, .marked, .result }, [_]u64{ 2, 1, 1 }) |what, rows| {
+            slot.req = .{ .kind = .export_, .export_kind = .of(what, format), .table = people, .columns = sel.columns, .key = sel.key, .marks = sel.data.?.keys[3..4] };
+            if (what == .table) setZ(&slot.req.search, "acao"); // com a busca da tela: Ação e acao
+            setZ(&slot.req.sql, sql);
+            slot.req.setDest(dbm.tmpPath(&b[2], &tmp, if (format == .sqlite) "out.sqlite" else "out.duckdb"));
+            try slot.start();
+            var out = slot.wait().?;
+            defer out.deinit(t.allocator);
+            errdefer std.debug.print("{t} from {s}: {s}\n", .{ slot.req.export_kind, path, db.lastError() });
+            try t.expect(out.err == null);
+            try t.expectEqual(rows, out.exported);
+            if (what == .result) try expectOneTable(slot.req.destPath(), "query", &names, 1) else try expectOneTable(slot.req.destPath(), "people", &.{ "id", "name", "score" }, rows);
+        };
+        // CSV e Excel: os nomes como vieram no SQL, como nas outras 4; a aba do Excel se chama query
+        for ([_]ExportKind{ .result_csv, .result_xlsx }, [_][]const u8{ "out.csv", "out.xlsx" }) |kind, name| {
+            slot.req = .{ .kind = .export_, .export_kind = kind };
+            setZ(&slot.req.sql, "SELECT 1 AS a, 2 AS a, 3 AS A");
+            slot.req.setDest(dbm.tmpPath(&b[2], &tmp, name));
+            try slot.start();
+            var out = slot.wait().?;
+            defer out.deinit(t.allocator);
+            try t.expect(out.err == null);
+            if (kind == .result_csv) {
+                var cbuf: [64]u8 = undefined;
+                try t.expectEqualStrings("\xEF\xBB\xBFa,a,A\r\n1,2,3\r\n", try std.Io.Dir.cwd().readFile(t.io, slot.req.destPath(), &cbuf));
+            } else for ([_][]const u8{ "xl/workbook.xml", "xl/worksheets/sheet1.xml" }, [_][]const u8{ "<sheet name=\"query\"", ">a</t></is></c><c r=\"C1\"" }) |part, want| {
+                const xml = try @import("xlsx.zig").readPart(t.allocator, t.io, slot.req.destPath(), part);
+                defer t.allocator.free(xml);
+                try t.expect(std.mem.indexOf(u8, xml, want) != null);
+            }
+        }
+        // Banco inteiro: a frase conta as tabelas nos 3 formatos
+        for ([_]ExportKind{ .db_xlsx, .db_sqlite, .db_duckdb }, [_][]const u8{ "all.xlsx", "all.sqlite", "all.duckdb" }) |kind, name| {
+            slot.req = .{ .kind = .export_, .export_kind = kind };
+            slot.req.setDest(dbm.tmpPath(&b[2], &tmp, name));
+            try slot.start();
+            var out = slot.wait().?;
+            defer out.deinit(t.allocator);
+            try t.expect(out.err == null);
+            try t.expectEqual(4, out.exported);
+            try std.Io.Dir.cwd().access(t.io, slot.req.destPath(), .{});
+        }
+    }
+}
+
 test "marked rows (item 31): always on top in table order during other searches, only the marked, export; DuckDB, SQLite and a view" {
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -1250,9 +1434,7 @@ test "1.5.1: a SQLite table read with its declared types keeps the rowid: grid, 
     try t.expectEqualStrings("\xEF\xBB\xBFid,price\r\n1,1.50\r\n1,1.50\r\n2,2.50\r\n", try std.Io.Dir.cwd().readFile(t.io, req.destPath(), &cbuf));
     // a pesquisa do termo 1.5 (valor inteiro): as 2 linhas iguais sao 2 linhas, e as achadas so tem as colunas da tabela
     var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
-    slot.req = .{ .kind = .terms, .terms_text = "1.5", .limit = 100 };
-    try slot.start();
-    var out = slot.wait().?;
+    var out = try searchJob(&slot, "1.5");
     try t.expect(out.err == null);
     var res = out.terms.?;
     out.terms = null;
@@ -1269,6 +1451,36 @@ test "1.5.1: a SQLite table read with its declared types keeps the rowid: grid, 
     out = slot.wait().?;
     try t.expectEqualStrings("id\tprice\r\n1\t1.50\r\n1\t1.50", out.copied.?);
     out.deinit(t.allocator);
+
+    // tabelas WITHOUT ROWID num arquivo sem view e sem coluna DECIMAL (o indice FTS5 cria duas): o motor aceita o rowid delas e
+    // so falha ao ler as linhas; cada tabela abre, com a identidade de cada linha, e a pesquisa passa por todas
+    const fts = dbm.tmpPath(&b[2], &tmp, "fts.sqlite");
+    try dbm.sqliteFile(&db, fts, &.{ "CREATE TABLE notas (txt TEXT)", "INSERT INTO notas VALUES (''bomba 1''), (''x'')", "CREATE VIRTUAL TABLE busca USING fts5(txt)", "INSERT INTO busca SELECT txt FROM notas" }, &.{});
+    try db.openReadOnly(fts);
+    try t.expectEqual(7, db.table_names.len);
+    for (db.table_names, 0..) |name, i| {
+        errdefer std.debug.print("{s}: {s}\n", .{ name, db.lastError() });
+        var one: Out = .{ .kind = .select };
+        defer one.deinit(t.allocator);
+        try loadTable(&db, i, "", 100, &.{}, &one);
+        try t.expectEqual(one.total, one.data.?.keys.len);
+        try t.expectEqual(if (std.mem.endsWith(u8, name, "_idx") or std.mem.endsWith(u8, name, "_config")) query.RowKey.hash else .rowid, one.key.?);
+    }
+    out = try searchJob(&slot, "bomba 1\nversion");
+    defer out.deinit(t.allocator);
+    try t.expect(out.err == null);
+    // a linha 1 de notas, busca e busca_content; version, da busca_config (WITHOUT ROWID)
+    try t.expectEqual(4, out.terms.?.tables.len);
+    try t.expectEqual(4, out.terms.?.rows);
+}
+
+// O trabalho .terms de uma etapa so (Exato, todas as tabelas), ate o fim
+fn searchJob(slot: *Slot, text: []const u8) !Out {
+    const step = try terms.Step.init(t.allocator, text, .whole, .{});
+    defer step.deinit(t.allocator);
+    slot.req = .{ .kind = .terms, .terms_steps = &.{step}, .limit = 100 };
+    try slot.start();
+    return slot.wait().?;
 }
 
 test "term search jobs (item 32): result with the first table's grid, another table's page, copy and report" {
@@ -1281,9 +1493,7 @@ test "term search jobs (item 32): result with the first table's grid, another ta
     defer db.close();
     try db.openReadOnly(path);
     var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
-    slot.req = .{ .kind = .terms, .terms_text = "nada\n149\nZé\nacao", .limit = 100 };
-    try slot.start();
-    var out = slot.wait().?;
+    var out = try searchJob(&slot, "nada\n149\nZé\nacao");
     try t.expect(out.err == null);
     var res = out.terms.?; // a UI fica com o resultado
     out.terms = null;
@@ -1309,6 +1519,26 @@ test "term search jobs (item 32): result with the first table's grid, another ta
     try slot.start();
     out = slot.wait().?;
     try t.expectEqualStrings("id\tname\tscore\r\n4\tZé\t20.0\r\n1\tAção\t10.5\r\n3\tacao\t3.0", out.copied.?);
+    out.deinit(t.allocator);
+
+    // mais uma etapa com uma linha marcada e so as marcadas: a marca que continua volta com o resultado, e a 1a grade e dela
+    var marks: Marks = try .init(t.allocator, db.table_names.len);
+    defer marks.deinit(t.allocator);
+    try marks.add(t.allocator, res.tables[1].table, "0"); // people, id 1 (Ação)
+    try marks.add(t.allocator, res.tables[1].table, "3"); // id 4 (Zé): sai na 2a etapa
+    const step = try terms.Step.init(t.allocator, "nada\n149\nZé\nacao", .whole, .{});
+    defer step.deinit(t.allocator);
+    const more = try terms.Step.init(t.allocator, "ação", .contains, .{});
+    defer more.deinit(t.allocator);
+    slot.req = .{ .kind = .terms, .terms_steps = &.{ step, more }, .term_marks = &marks, .only_marked = true, .limit = 100 };
+    try slot.start();
+    out = slot.wait().?;
+    try t.expect(out.err == null);
+    try t.expectEqual(2, out.terms.?.rows); // Ação e acao
+    try t.expectEqual(1, out.term_marks.?.total());
+    try t.expectEqualStrings("0", out.term_marks.?.of(res.tables[1].table)[0]);
+    try t.expectEqual(1, out.data.?.rows.len);
+    try t.expectEqualStrings("Ação", out.data.?.rows[0][1].?);
     out.deinit(t.allocator);
 
     // relatorio em CSV: uma pasta, um arquivo por aba
@@ -1339,9 +1569,8 @@ test "integers past 64 bits: Save and the Advanced Search report to SQLite stop 
     try db.exec("CREATE TABLE w AS SELECT 'x' AS name, 18446744073709551615::UBIGINT AS u");
     try db.open(":memory:", false);
     try db.openReadOnly(path);
-    var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io }, .req = .{ .kind = .terms, .terms_text = "x" } };
-    try slot.start();
-    var out = slot.wait().?;
+    var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io } };
+    var out = try searchJob(&slot, "x");
     var res = out.terms.?;
     out.terms = null;
     defer res.deinit();

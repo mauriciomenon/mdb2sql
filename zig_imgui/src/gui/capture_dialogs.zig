@@ -88,7 +88,7 @@ const page_h: f32 = 761;
 
 var prefs_size: [2]ig.ImVec2 = @splat(.{ .x = 0, .y = 0 }); // Configuracoes > Preferencias: Geral e Pesquisa Avancada
 
-const State = enum { lang, about, how, prefs_general, prefs_terms, prefs_search, columns, export_scope, replace, wide, exit_unsaved, exit_export, display, progress, save_progress, cancel_open };
+const State = enum { lang, about, how, prefs_general, prefs_terms, prefs_search, columns, export_scope, terms_copy, terms_export, replace, wide, exit_unsaved, exit_export, display, progress, save_progress, cancel_open };
 const langs = [_]i18n.Lang{ .en, .pt_br, .es };
 const states = std.enums.values(State);
 
@@ -111,6 +111,19 @@ pub fn step(c: *Capture, app: *App) void {
         if (f >= 3) return next(c);
         c.dlg_frame += 1;
         return;
+    }
+    // as perguntas das marcadas da Pesquisa Avancada: um resultado com uma linha marcada antes delas
+    if ((st == .terms_copy or st == .terms_export) and f == 0) {
+        if (!Capture.ready(app)) return;
+        if (app.terms_res == null) return if (c.terms_file.len == 0) next(c) else searchList(c, app);
+        if (app.terms_grid == null) {
+            c.note(app.gpa, std.fmt.bufPrint(&nb, "{t} ({t}): no row found to mark", .{ st, i18n.lang }) catch "no row found to mark");
+            return next(c);
+        }
+        if (app.term_marks.total() == 0) {
+            app.want_term_mark = 0;
+            return;
+        }
     }
     // progresso: so com a pesquisa (ou o Salvar) rodando ha meio segundo (a janela abre aos 0,15 s)
     if ((st == .progress or st == .save_progress) and f == 3 and !(app.slot.busyWith(if (st == .progress) .terms else .export_) and ig.igGetTime() - app.busy_since > 0.5)) {
@@ -180,6 +193,7 @@ pub fn step(c: *Capture, app: *App) void {
             app.how_open = false;
             app.prefs_open = null;
             app.ask_export = null;
+            app.ask_terms = null;
             app.ask_replace = null;
             app.ask_wide = null;
             app.exit_ask = null;
@@ -195,6 +209,14 @@ pub fn step(c: *Capture, app: *App) void {
 fn next(c: *Capture) void {
     c.dlg += 1;
     c.dlg_frame = 0;
+}
+
+// A lista de MDB2SQL_CAPTURE_TERMS pesquisada de novo
+fn searchList(c: *Capture, app: *App) void {
+    const text = std.Io.Dir.cwd().readFile(app.io, c.terms_file, app.terms_text[0 .. app.terms_text.len - 1]) catch return;
+    app.terms_text[text.len] = 0;
+    app.boxChanged();
+    app.want_terms = true;
 }
 
 fn open(c: *Capture, app: *App, st: State) void {
@@ -216,7 +238,9 @@ fn open(c: *Capture, app: *App, st: State) void {
             app.ask_export = .table_csv;
         },
         // a pergunta de substituir da exportacao para pasta (o Esc e o Nao: nada e gravado)
-        .replace => app.ask_replace = .{ .kind = .all_csv, .count = 287 },
+        .replace => app.ask_replace = .{ .kind = .all_csv, .count = 287, .scope = null },
+        .terms_copy => app.ask_terms = .copy,
+        .terms_export => app.ask_terms = .{ .report = .terms_xlsx },
         // os inteiros que nao cabem no SQLite: os valores mais longos em 7 colunas ("e mais 2 colunas"); o Esc e o Cancelar
         .wide => {
             var w: dbm.exporter.Wide = .{};
@@ -236,12 +260,7 @@ fn open(c: *Capture, app: *App, st: State) void {
             app.display_shown = false;
             app.display_dismiss = false;
         },
-        .progress => {
-            const text = std.Io.Dir.cwd().readFile(app.io, c.terms_file, app.terms_text[0 .. app.terms_text.len - 1]) catch return;
-            app.terms_text[text.len] = 0;
-            app.countTerms();
-            app.want_terms = true;
-        },
+        .progress => searchList(c, app),
         // Arquivo > Salvar em Excel: a janela "Salvar" com "Salvando em ..." (o Esc cancela)
         .save_progress => {
             const p = std.fs.path.join(app.gpa, &.{ c.out_dir, "x_dialogs_save.xlsx" }) catch return;

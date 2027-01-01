@@ -420,7 +420,7 @@ test "A46: label line Exact | Contains with help and ?; rules in the empty box; 
     try expectOrder("fn drawRules(", &.{ "ig.ImGuiCol_FrameBg, 1), st.*.FrameRounding, 0);", "ig.ImDrawList_AddRect(dl, min, max, ig.igGetColorU32_Col(ig.ImGuiCol_Border, 1), st.*.FrameRounding, st.*.FrameBorderSize, 0);", "if (app.terms_text[0] != 0) return;" });
     try std.testing.expectEqual(6, @import("terms.zig").examples.len); // 2 por modo; 3 desde 17/12 (U9A, U9)
     // o resumo termina com o modo da pesquisa que deu o resultado
-    try expectOrder("pub fn drawTermsResult(", &.{ "\"terms_only_in\"", "\"terms_in_mode\", .{dbm.screen.matchName(res.match)}" });
+    try expectOrder("pub fn drawTermsResult(", &.{ "\"terms_only_in\"", "\"terms_in_mode\", .{dbm.screen.matchNames(&modes, res.steps)}" });
     // o ? abre o dialogo (desenhado com os outros, a geometria no x_dialogs); Fechar, Enter e Esc fecham
     try expectOrder("app.drawAbout();", &.{"app.drawHow();"});
     try expectOrder("pub fn drawHow(", &.{ "if (app.want_how) {", "widgets.beginDialog(title, &app.how_open,", "geo.geoEnd(\"how\")", "tr(\"match_tip\")", "dbm.terms.examples", "tr(\"terms_how_lines\")", "tr(\"terms_how_where\")", "sizedButton(tr(\"close\"), bw, false) or dialogKeyClose()", "geo.geoButton(\"close\")", "focusOnAppear();" });
@@ -909,7 +909,9 @@ test "Z F28 F31 F10 F22 F57 F64: headers on the left, joined pair with one borde
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "pub const header_px: f32 = 28;") != null); // 1.5.4: num nome so (fitRows)
     try std.testing.expectEqual(2, std.mem.count(u8, ui_src, "widgets.headerHeight()")); // grade (o Schema tambem, dono 14/12) e lista de tabelas
     try std.testing.expectEqual(1, std.mem.count(u8, ui_src, "px(5 + 6)"));
-    try std.testing.expectEqual(3, std.mem.count(u8, ui_src, ", 0, null, 1);")); // Schema, SQL, Pesquisa Avancada: bottom 0
+    // Schema e SQL: bottom 0; a da Pesquisa Avancada tambem, com a coluna das marcas desde a 1.5.11
+    try std.testing.expectEqual(2, std.mem.count(u8, ui_src, ", 0, null, 1);"));
+    try std.testing.expectEqual(1, std.mem.count(u8, ui_src, ", 0, .{ .marks = &app.term_marks, .table = hit.table }, 1);"));
     try expectOrder("pub fn drawGrid(", &.{ "const below = @max(bottom, ig.igGetStyle().*.ItemSpacing.y);", "const height = -(below + strip);" });
 }
 

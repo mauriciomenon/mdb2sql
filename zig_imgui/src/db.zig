@@ -16,6 +16,8 @@ pub const gridtools = @import("gridtools.zig");
 pub const xlsx = @import("xlsx.zig");
 pub const exporter = @import("exporter.zig");
 pub const terms = @import("terms.zig");
+pub const steps = @import("steps.zig");
+pub const marks = @import("marks.zig");
 pub const access = @import("access.zig");
 pub const settings = @import("settings.zig");
 pub const i18n = @import("i18n.zig");
@@ -176,7 +178,7 @@ pub const Grid = struct {
     }
 
     // A 1a coluna (a identidade da linha, Spec.with_key) sai da grade e vira `keys`
-    fn splitKeys(self: *Grid) Allocator.Error!void {
+    pub fn splitKeys(self: *Grid) Allocator.Error!void {
         if (self.columns.len == 0) return;
         const a = self.arena.allocator();
         const keys = try a.alloc([]const u8, self.rows.len);
@@ -249,7 +251,7 @@ pub const max_rows = 10_000;
 
 pub const QueryOpts = struct {
     wrap: bool = true, // SELECT CAST(COLUMNS(*) AS VARCHAR) FROM (...): todo tipo chega como texto
-    types: bool = false, // le tambem os tipos originais das colunas (Rows.types)
+    types: bool = false, // le tambem os tipos e os nomes das colunas como o SQL os escreveu (Rows.types, Rows.name)
 };
 
 // Resultado em fluxo (streaming): um bloco de linhas por vez, memoria limitada mesmo com milhoes de linhas.
@@ -260,7 +262,9 @@ pub const Rows = struct {
     pending: c.duckdb_pending_result,
     res: c.duckdb_result,
     n_cols: usize,
+    arena: std.heap.ArenaAllocator, // de types e names
     types: []const c.duckdb_type = &.{}, // so com QueryOpts.types (tipos antes do CAST para texto)
+    names: []const [:0]const u8 = &.{},
     chunk: c.duckdb_data_chunk = null,
     size: usize = 0, // linhas do bloco atual
 
@@ -270,11 +274,12 @@ pub const Rows = struct {
         c.duckdb_destroy_result(&r.res);
         c.duckdb_destroy_pending(&r.pending);
         c.duckdb_destroy_prepare(&r.stmt);
-        r.db.gpa.free(r.types);
+        r.arena.deinit();
     }
 
+    // Com QueryOpts.types, o nome como o SQL o escreveu; sem, o do motor, que no SELECT de fora renomeia o repetido (a_1)
     pub fn name(r: *Rows, col: usize) []const u8 {
-        return std.mem.span(c.duckdb_column_name(&r.res, col));
+        return if (r.names.len == r.n_cols) r.names[col] else std.mem.span(c.duckdb_column_name(&r.res, col));
     }
 
     // Proximo bloco; false no fim. Erro durante a execucao (ex.: interrupcao) vira error.DuckDb.
@@ -532,7 +537,9 @@ pub const Db = struct {
     // paths that use the row identity. A column keeps its declared type only when every stored value fits (decided in
     // SQLite, one query per table or view with such a column); one that does not fit is read as without this feature.
     // The views are made when a column keeps its type or the file has a SQLite view (DuckDB does not list its columns,
-    // as Go and Python). False: neither, the tables are read directly, as before.
+    // as Go and Python) or a table WITHOUT ROWID (each FTS5 index has two: DuckDB takes its rowid and only fails when the rows
+    // are read; a view refuses it, and rowKey sees that; its COUNT(*) reads the rowid too, so that view has a condition on a
+    // column, always true). False: none of them, the tables are read directly, as before.
     fn typedViews(self: *Db) Error!bool {
         // uma view sobre tabela apagada derruba a consulta inteira (412): acha as que nao se leem e le o resto sem elas
         var cols = self.sqliteColumns() catch |e| blk: {
@@ -552,7 +559,7 @@ pub const Db = struct {
             const table = cols.rows[i][0] orelse "";
             const first = i;
             while (i < cols.rows.len and std.mem.eql(u8, cols.rows[i][0] orelse "", table)) i += 1;
-            needed = needed or std.mem.eql(u8, cols.rows[first][4] orelse "", "view");
+            needed = needed or !hasRowid(cols.rows[first]);
             if (try self.dropUnfit(&sql, table, cols.rows[first..i], cands[first..i])) needed = true;
         }
         if (!needed) return false;
@@ -586,9 +593,14 @@ pub const Db = struct {
             const own_id = for (cols.rows[first..i]) |r| {
                 if (std.ascii.eqlIgnoreCase(r[1] orelse "", query.keyed_id)) break true;
             } else false;
-            if (!own_id and std.mem.eql(u8, cols.rows[first][3] orelse "", "1")) {
+            if (!own_id and hasRowid(cols.rows[first])) {
                 const ka = self.keyed_arena.allocator();
                 try self.keyed.put(ka, try ka.dupe(u8, table), try std.fmt.allocPrint(ka, "SELECT rowid AS " ++ query.keyed_id ++ ", {s}", .{sql.items[body..]}));
+            }
+            if (!hasRowid(cols.rows[first])) {
+                try sql.appendSlice(self.gpa, " WHERE (");
+                try query.writeIdent(&sql, self.gpa, cols.rows[first][1] orelse "");
+                try sql.appendSlice(self.gpa, " IS NULL) IS NOT NULL");
             }
             try sql.append(self.gpa, 0);
             try self.exec(sql.items[0 .. sql.items.len - 1 :0]);
@@ -598,12 +610,17 @@ pub const Db = struct {
         return true;
     }
 
+    // Uma linha de sqliteColumns: a tabela tem rowid (a view e a WITHOUT ROWID nao)
+    fn hasRowid(r: []const ?[]const u8) bool {
+        return std.mem.eql(u8, r[3] orelse "", "1");
+    }
+
     // A consulta das colunas de cada tabela e view do SQLite anexado, sem as views de `broken`
     fn sqliteColumns(self: *Db) Error!Grid {
         var inner: std.ArrayList(u8) = .empty;
         defer inner.deinit(self.gpa);
         try inner.appendSlice(self.gpa, "SELECT m.name t, p.name c, p.type d, m.type = 'table' AND upper(m.sql) NOT LIKE " ++
-            "'%WITHOUT ROWID%' r, m.type k FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view') " ++
+            "'%WITHOUT ROWID%' r FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view') " ++
             "AND m.name NOT LIKE 'sqlite~_%' ESCAPE '~'");
         var it = self.broken.keyIterator();
         while (it.next()) |name| {
@@ -784,8 +801,9 @@ pub const Db = struct {
                 return error.DuckDb;
             }
         }
-        const types = if (opts.types) try self.columnTypes(sql, stmt, wrapped_ok) else &.{};
-        errdefer self.gpa.free(types);
+        var arena: std.heap.ArenaAllocator = .init(self.gpa);
+        errdefer arena.deinit();
+        const cols: Described = if (!opts.types) .{} else if (wrapped_ok) try self.describe(arena.allocator(), sql) else try describeStmt(arena.allocator(), stmt);
 
         var pending: c.duckdb_pending_result = null;
         errdefer c.duckdb_destroy_pending(&pending);
@@ -800,22 +818,34 @@ pub const Db = struct {
             c.duckdb_destroy_result(&res);
             return error.DuckDb;
         }
-        return .{ .db = self, .stmt = stmt, .pending = pending, .res = res, .n_cols = @intCast(c.duckdb_column_count(&res)), .types = types };
+        return .{ .db = self, .stmt = stmt, .pending = pending, .res = res, .n_cols = @intCast(c.duckdb_column_count(&res)), .arena = arena, .types = cols.types, .names = cols.names };
     }
 
-    // Tipos das colunas antes do CAST para texto (prepara o SQL original so para ler os tipos)
-    fn columnTypes(self: *Db, sql: [:0]const u8, stmt: c.duckdb_prepared_statement, wrapped: bool) Error![]c.duckdb_type {
-        var raw: c.duckdb_prepared_statement = null;
-        defer if (wrapped) c.duckdb_destroy_prepare(&raw);
-        if (wrapped and c.duckdb_prepare(self.conn, sql, &raw) != c.DuckDBSuccess) {
-            self.setError(c.duckdb_prepare_error(raw));
+    // As colunas de um comando como ele as escreveu, antes do SELECT de fora (que passa tudo a texto e renomeia os repetidos)
+    pub const Described = struct { types: []const c.duckdb_type = &.{}, names: []const [:0]const u8 = &.{} };
+
+    // So prepara. Tudo em `a` (um arena)
+    pub fn describe(self: *Db, a: Allocator, sql: [:0]const u8) Error!Described {
+        var stmt: c.duckdb_prepared_statement = null;
+        defer c.duckdb_destroy_prepare(&stmt);
+        if (c.duckdb_prepare(self.conn, sql, &stmt) != c.DuckDBSuccess) {
+            self.setError(c.duckdb_prepare_error(stmt));
             return error.DuckDb;
         }
-        const src = if (wrapped) raw else stmt;
-        const n: usize = @intCast(c.duckdb_prepared_statement_column_count(src));
-        const types = try self.gpa.alloc(c.duckdb_type, n);
-        for (types, 0..) |*ty, i| ty.* = c.duckdb_prepared_statement_column_type(src, i);
-        return types;
+        return describeStmt(a, stmt);
+    }
+
+    fn describeStmt(a: Allocator, stmt: c.duckdb_prepared_statement) Allocator.Error!Described {
+        const n: usize = @intCast(c.duckdb_prepared_statement_column_count(stmt));
+        const types = try a.alloc(c.duckdb_type, n);
+        const names = try a.alloc([:0]const u8, n);
+        for (types, names, 0..) |*ty, *name, i| {
+            ty.* = c.duckdb_prepared_statement_column_type(stmt, i);
+            const text = c.duckdb_prepared_statement_column_name(stmt, i);
+            defer c.duckdb_free(@ptrCast(@constCast(text)));
+            name.* = try a.dupeSentinel(u8, if (text != null) std.mem.span(text) else "", 0);
+        }
+        return .{ .types = types, .names = names };
     }
 
     // Tipo do comando, como o DuckDB o classifica ao preparar (SQL errado: error.DuckDb com a mensagem dele)
@@ -936,6 +966,7 @@ pub const Db = struct {
         const a = grid.arena.allocator();
         const columns = try a.alloc([:0]const u8, rows.n_cols);
         for (columns, 0..) |*col, i| col.* = try a.dupeSentinel(u8, rows.name(i), 0);
+        grid.columns = try query.uniqueNames(a, columns);
         const floats = try a.alloc(bool, rows.n_cols);
         for (floats, 0..) |*f, i| f.* = i < rows.types.len and (rows.types[i] == c.DUCKDB_TYPE_DOUBLE or rows.types[i] == c.DUCKDB_TYPE_FLOAT);
         grid.float_cols = floats;
@@ -958,13 +989,16 @@ pub const Db = struct {
                 break;
             }
         }
-        grid.columns = columns;
         grid.rows = list.items;
         return grid;
     }
 
     pub fn exec(self: *Db, sql: [:0]const u8) Error!void {
-        var rows = try self.stream(sql, &.{}, .{ .wrap = false });
+        return self.execWith(sql, &.{});
+    }
+
+    pub fn execWith(self: *Db, sql: [:0]const u8, params: []const []const u8) Error!void {
+        var rows = try self.stream(sql, params, .{ .wrap = false });
         defer rows.deinit();
         while (try rows.next()) {}
     }
@@ -1259,6 +1293,8 @@ test {
     _ = xlsx;
     _ = exporter;
     _ = terms;
+    _ = steps;
+    _ = marks;
     _ = access;
     _ = settings;
     _ = i18n;

@@ -10,6 +10,7 @@ const tr = i18n.tr;
 const ExportKind = dbm.worker.ExportKind;
 const capture_on = @import("build_options").capture;
 const widgets = @import("widgets.zig");
+const status = @import("status.zig");
 const px = widgets.px;
 const geo = @import("capture_dialogs.zig"); // --capture: a geometria (x_dialogs)
 const textSlice = widgets.textSlice;
@@ -23,7 +24,8 @@ const dialogKeyClose = widgets.dialogKeyClose;
 const focusOnAppear = widgets.focusOnAppear;
 const dialogButtonWidth = widgets.dialogButtonWidth;
 const zstr = widgets.zstr;
-const termsReportMenu = @import("exporting.zig").termsReportMenu;
+const exporting = @import("exporting.zig");
+const termsReportMenu = exporting.termsReportMenu;
 
 extern fn shim_clipper_range(clipper: *const ig.ImGuiListClipper, start: *c_int, end: *c_int) void;
 extern fn shim_table_scrolls_x(id: ig.ImGuiID) bool;
@@ -69,7 +71,7 @@ pub const GridSel = struct {
     empty_text: [:0]const u8 = "", // aba Dados: a frase da grade sem linhas
     want_filter: bool = false, // menu da celula: filtrar pelo valor da celula selecionada
     want_clear: bool = false, // menu da celula: limpar filtros
-    want_mark: ?usize = null, // caixa da linha ou menu da celula: marcar ou desmarcar a linha
+    want_mark: ?usize = null, // caixa da linha, Espaco ou menu da celula: marcar ou desmarcar a linha
     want_unmark_all: bool = false, // menu da celula: desmarcar todas
     want_export: ?ExportKind = null, // menu da celula: exportar as linhas marcadas (Dados) ou o relatorio (Termos)
     want_copy_hits: bool = false, // menu da grade de Termos: copiar as linhas achadas da tabela
@@ -121,8 +123,8 @@ pub fn fitRows(area: f32) u32 {
 // Termo, copiar as linhas achadas, relatorio). O menu do cabecalho e o mesmo em toda grade (dono 14/12)
 const GridMode = enum { plain, hide, filter, terms };
 
-// Coluna das caixas de marcar da aba Dados: as `top` primeiras linhas sao as marcadas; `count` marcadas na tabela
-pub const Marking = struct { top: usize, count: usize };
+// Coluna das caixas de marcar (aba Dados e Pesquisa Avancada): as marcadas de `table`, pela identidade da linha (Grid.keys)
+pub const Marking = struct { marks: *const dbm.marks.Marks, table: usize };
 
 // Espaco vazio de altura `h` logo abaixo do item anterior, sem somar outro espacamento entre itens
 fn gap(h: f32) void {
@@ -160,6 +162,7 @@ pub fn copySelection(g: *const dbm.Grid, sel: *const GridSel, whole_row: bool, h
     (if (whole_row) dbm.gridtools.writeRow(w, g.columns[skip..], g.rows[r][skip..], header) else w.writeAll(g.rows[r][sel.col] orelse "")) catch return;
     w.writeByte(0) catch return;
     ig.igSetClipboardText(out.written().ptr);
+    status.copied = if (!whole_row) .value else if (header) .row_header else .row;
 }
 
 // Desenha um Grid; com `sort` os cabecalhos ordenam e a nova ordenacao pedida e devolvida.
@@ -168,7 +171,7 @@ pub fn copySelection(g: *const dbm.Grid, sel: *const GridSel, whole_row: bool, h
 // O clique direito no cabecalho abre o menu do cabecalho em toda grade, como nas outras 3 (dono 14/12, "menu inteiro
 // em toda grade"): ajustar a largura, ocultar e mostrar colunas. NULL aparece como "NULL" ou como celula vazia (Configuracoes > Exibir NULL). `bottom`: altura livre embaixo
 // da grade (a linha da contagem na aba Dados). `owner`: tabela ou resultado,
-// no titulo do dialogo Colunas. `mark` (aba Dados): a 1a coluna e a das caixas de marcar a linha.
+// no titulo do dialogo Colunas. `mark`: a 1a coluna e a das caixas de marcar a linha (Espaco na celula faz o mesmo).
 pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSel, rows: ?[]const usize, mode: GridMode, prefs: *settings.Settings, owner: []const u8, bottom: f32, mark: ?Marking, first: usize) ?Sort {
     // colunas do ImGui = a do numero da linha (`first`: o da 1a linha) + a das caixas + as do banco
     const off = @as(usize, 1) + @intFromBool(mark != null); // usize antes da soma: `1 + u1` estoura (1 bit)
@@ -180,6 +183,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     // dono 17/12: a grade da Pesquisa Avancada fica dentro da moldura dos encontrados (terms_tab.foundFrame): sem a de fora
     const framed = mode != .terms;
     if (!framed) flags &= ~ig.ImGuiTableFlags_BordersOuter;
+    if (!framed) flags |= ig.ImGuiTableFlags_PadOuterX; // sem a borda de fora o ImGui tira o respiro das pontas: o numero da linha colava na linha
     // dono 10/12: a regra da linha inteira (C7 de 05/12) saiu: a grade ocupa a altura toda ate `bottom` (a ultima linha
     // pode ficar cortada) e nada sobra embaixo. Dono 09/12: o lugar da barra horizontal fica sempre reservado (sem
     // barra, a faixa dela fica vazia em `under`)
@@ -290,7 +294,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
             }
             if (mark) |m| if (ig.igTableNextColumn()) {
                 // area de clique da altura do texto (a linha nao cresce), caixa pequena no meio
-                var on = r < m.top;
+                var on = m.marks.has(m.table, g.keys[r]);
                 ig.igPushID_Int(@intCast(r));
                 if (widgets.smallCheckbox("##m", &on)) sel.want_mark = r;
                 ig.igPopID();
@@ -335,6 +339,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
     // a grade da Pesquisa Avançada so tem as colunas da tabela (item 19 d): nada a pular ao copiar
     const skip: usize = 0;
     if (ig.igIsWindowFocused(0) and ig.igIsKeyChordPressed_Nil(ig.ImGuiMod_Ctrl | ig.ImGuiKey_C)) copySelection(g, sel, false, false, 0);
+    if (mark != null and sel.row != null and ig.igIsWindowFocused(0) and ig.igIsKeyPressed_Bool(ig.ImGuiKey_Space, false)) sel.want_mark = sel.row;
     if (open_menu) _ = ig.igOpenPopup_Str("##copy", 0);
     // menu da celula do Go: filtros por valor (aba Dados), depois copiar valor, linha e linha com o cabecalho
     widgets.pushMenuBox(); // os menus de clique direito com a caixa e os itens de 29 px dos da barra, como o Rust
@@ -355,22 +360,21 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
         if (widgets.menuItem(tr("copy_value"), "Ctrl+C", false, true)) copySelection(g, sel, false, false, 0);
         if (widgets.menuItem(tr("copy_row"), null, false, true)) copySelection(g, sel, true, false, skip);
         if (widgets.menuItem(tr("copy_row_header"), null, false, true)) copySelection(g, sel, true, true, skip);
-        // aba Termos: todas as linhas achadas da tabela (sem a coluna Termo) e o relatorio
-        if (mode == .terms) {
-            widgets.menuSeparator();
-            if (widgets.menuItem(tr("copy_hits"), null, false, true)) sel.want_copy_hits = true;
-            if (termsReportMenu(true)) |k| sel.want_export = k;
-        }
-        // aba Dados: marcar a linha, exportar as marcadas, desmarcar todas (item 31)
+        // Pesquisa Avancada: todas as linhas achadas da tabela, as marcas e, no fim, o relatorio (a ordem do Python)
+        if (mode == .terms and widgets.menuItem(tr("copy_hits"), null, false, true)) sel.want_copy_hits = true;
+        // marcar a linha, exportar as marcadas (aba Dados), desmarcar todas (item 31)
         if (mark) |m| {
+            const any = m.marks.of(m.table).len > 0;
             widgets.menuSeparator();
             if (widgets.menuItem(tr("menu_mark"), tr("key_space"), false, sel.row != null)) sel.want_mark = sel.row;
-            if (widgets.beginMenu(tr("ctx_export_marked"), m.count > 0)) {
-                defer widgets.endMenu();
-                if (widgets.menuItem(tr("fmt_csv"), null, false, true)) sel.want_export = .marked_csv;
-                if (widgets.menuItem(tr("fmt_xlsx"), null, false, true)) sel.want_export = .marked_xlsx;
-            }
-            if (widgets.menuItem(tr("menu_unmark_all"), null, false, m.count > 0)) sel.want_unmark_all = true;
+            if (mode == .filter) if (exporting.formatMenu(tr("ctx_export_marked"), .marked, &exporting.all_formats, any)) |k| {
+                sel.want_export = k;
+            };
+            if (widgets.menuItem(tr("menu_unmark_all"), null, false, any)) sel.want_unmark_all = true;
+        }
+        if (mode == .terms) {
+            widgets.menuSeparator();
+            if (termsReportMenu(true)) |k| sel.want_export = k;
         }
     }
     ig.igPopStyleColor(1);

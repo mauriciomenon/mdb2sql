@@ -96,20 +96,34 @@ pub fn start(app: *App, kind: worker.Kind) void {
             app.want_wide = null;
         },
         .terms => {
+            // uma pesquisa nova (state.searchTerms) ou a de novo das etapas que ficaram (state.changeSteps)
+            const new = app.steps.searching == .new;
             app.clearTerms();
-            // copia: a caixa continua editavel durante a pesquisa (solta em apply)
-            r.terms_text = app.gpa.dupe(u8, std.mem.sliceTo(app.terms_text, 0)) catch return app.status.set(true, "err_generic", .{i18n.errText(error.OutOfMemory)});
-            r.term_match = app.terms_match;
-            r.terms_only = if (app.terms_scope == .table) app.selected else null;
-            r.terms_ignore = app.terms_ignore;
+            // nova: as marcas saem agora; no resultado, ficam as das linhas que continuarem achadas
+            if (new) app.resetTermMarks();
+            r.term_marks = if (new) null else &app.term_marks;
+            r.only_marked = app.terms_only_marked;
+            r.terms_steps = app.steps.wanted();
+            // as outras etapas procuram na tabela da primeira (ou em todas), qualquer que seja o escopo agora
+            r.terms_only = if (!new) app.steps.only else if (app.terms_scope == .table) app.selected else null;
         },
         .terms_page, .terms_copy => {
-            r.terms_res = if (app.terms_res) |*res| res else return;
+            const res = if (app.terms_res) |*res| res else return;
+            r.terms_res = res;
             r.terms_hit = if (kind == .terms_page) (app.want_terms_page orelse return) else app.terms_hit;
+            if (r.terms_hit >= res.tables.len) return;
+            const marks = app.term_marks.of(res.tables[r.terms_hit].table);
+            if (kind == .terms_page and marks.len == 0) app.terms_only_marked = false; // nesta tabela nao ha marcadas
+            const only = if (kind == .terms_page) app.terms_only_marked else app.copy_scope == .marked;
+            app.copy_scope = null;
+            r.marks = if (only) marks else &.{};
         },
     }
     app.busy_since = ig.igGetTime();
-    app.slot.start() catch |e| app.status.set(true, "err_worker", .{i18n.errText(e)});
+    app.slot.start() catch |e| {
+        if (kind == .terms) _ = app.steps.settle(app.gpa, false, null);
+        app.status.set(true, "err_worker", .{i18n.errText(e)});
+    };
 }
 
 // Resultado de um trabalho, ja na thread da UI
@@ -138,6 +152,7 @@ pub fn apply(app: *App, result: worker.Out) void {
                 app.clearTable();
                 app.clearResult();
                 app.clearGlobal();
+                app.dropSteps();
                 app.clearTerms();
                 app.list_pick = null; // a lista de Todas as tabelas era do arquivo de antes: a seta de voltar sai (pedido 100)
                 // arquivo novo comeca sem o filtro da lista de tabelas e sem a busca da aba Data, no escopo de Settings
@@ -266,15 +281,25 @@ pub fn apply(app: *App, result: worker.Out) void {
             }
         },
         .terms => {
-            app.gpa.free(app.slot.req.terms_text);
-            app.slot.req.terms_text = "";
+            app.slot.req.terms_steps = &.{};
+            if (app.steps.settle(app.gpa, out.err == null, app.slot.req.terms_only)) {
+                app.terms_text[0] = 0; // a lista da caixa virou a linha de uma etapa
+                app.boxChanged();
+            }
             app.terms_seconds = ig.igGetTime() - app.busy_since;
             if (out.err == null) {
+                if (out.term_marks) |kept| {
+                    app.term_marks.deinit(app.gpa);
+                    app.term_marks = kept;
+                    out.term_marks = null;
+                }
                 app.terms_res = out.terms;
                 app.terms_grid = out.data;
                 app.terms_rows = app.slot.req.limit;
                 out.terms = null;
                 out.data = null;
+                app.terms_only_marked = app.terms_only_marked and app.term_marks.of(app.termsTable()).len > 0;
+                app.terms_shown_only = app.terms_only_marked;
                 // Linhas trocado com a pesquisa rodando: a grade vem de novo com as linhas de agora (revisao 15/12; 1.5.4:
                 // em Ajustar a janela, as que cabem nela) (sem tabela achada nao ha grade: o pedido daria "tabela nao
                 // encontrada")
@@ -285,6 +310,7 @@ pub fn apply(app: *App, result: worker.Out) void {
             if (app.terms_grid) |*g| g.deinit();
             app.terms_grid = out.data;
             app.terms_rows = app.slot.req.limit;
+            app.terms_shown_only = app.slot.req.marks.len > 0;
             out.data = null;
             // a mesma tabela de novo (outro Linhas): ficam as ocultas e as larguras, como nas outras 3 (auditoria 15/12);
             // A, B e A de novo antes de B chegar (ou com B que falhou) comeca de novo, como nas outras 3 (revisao 16/12)
@@ -294,23 +320,21 @@ pub fn apply(app: *App, result: worker.Out) void {
         } else if (app.want_terms_page == null) {
             app.terms_left = false; // a que falhou nao deixa a grade da tela comecar de novo no proximo Linhas
         },
-        .terms_copy => if (out.copied) |text| setClipboard(text),
+        .terms_copy => if (out.copied) |text| {
+            setClipboard(text);
+            status.copied = .{ .hits = app.slot.progress.done.load(.monotonic) };
+        },
         .export_ => if (out.err == null) {
             const r = &app.slot.req;
             // Salvar em DuckDB, Excel (ou SQLite de um banco que nao e Access): o arquivo aberto conta como salvo
-            if (app.saving) app.saved(r.destPath(), switch (r.export_kind) {
-                .db_sqlite => .sqlite,
-                .db_duckdb => .duckdb,
-                else => .xlsx,
+            if (app.saving) app.saved(r.destPath(), switch (r.export_kind.format()) {
+                .sqlite => .sqlite,
+                .duckdb => .duckdb,
+                .xlsx, .csv => .xlsx,
             });
             // .xlsx: o que o Excel nao comporta aparece na mesma linha, em destaque (nada some calado)
             const p = &app.slot.progress;
-            var cells_buf: [96]u8 = undefined;
-            var cols_buf: [96]u8 = undefined;
-            const cells_s = if (p.cut_cells > 0) i18n.fmt(&cells_buf, "export_cut_cells", .{p.cut_cells}) else "";
-            const cols_s = if (p.cut_cols > 0) i18n.fmt(&cols_buf, "export_cut_cols", .{p.cut_cols}) else "";
-            const unit = if (r.export_kind.countsTables()) i18n.trCount("unit_tables", out.exported) else i18n.trCount("unit_rows", out.exported);
-            app.status.setText(cells_s.len + cols_s.len > 0, i18n.fmtCount(&app.status.buf, "status_exported", out.exported, .{ out.exported, unit, std.fs.path.basename(r.destPath()), cells_s, cols_s }));
+            app.status.setText(p.cut_cells + p.cut_cols > 0, dbm.screen.exportedText(&app.status.buf, r.export_kind, out.exported, r.destPath(), p.cut_cells, p.cut_cols));
         } else if (out.err.? == error.WideIntegers) {
             app.ask_wide = app.slot.progress.wide;
             return; // ainda nao acabou: `saving` e `exit_save` esperam a resposta (drawWide)

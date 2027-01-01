@@ -27,9 +27,9 @@ pub const rows_showing_found = "{s}: showing {d} of {d} rows found";
 pub const empty_no_rows = "This table has no rows.";
 pub const empty_no_match = "No row matches.";
 pub const rows_page = "{s}: rows {d} to {d} of {d}";
-pub const rows_page_one = "{s}: row {d} to {d} of {d}";
+pub const row_only = "{s}: row 1 of 1";
 pub const rows_page_found = "{s}: rows {d} to {d} of {d} found";
-pub const rows_page_found_one = "{s}: row {d} to {d} of {d} found";
+pub const row_only_found = "{s}: row 1 of 1 found";
 pub const page_prev = "Previous";
 pub const page_next = "Next";
 pub const hidden_cols = "{d} hidden columns";
@@ -70,6 +70,15 @@ pub const filter_by_value = "Filter by this value";
 pub const copy_value = "Copy value";
 pub const copy_row = "Copy row";
 pub const copy_row_header = "Copy row with header";
+pub const copied_value = "Copied value";
+pub const copied_row = "Copied row";
+pub const copied_row_header = "Copied row with header";
+pub const copied_hits = "Copied {d} rows";
+pub const copied_hits_one = "Copied {d} row";
+pub const copied_terms = "Copied {d} terms";
+pub const copied_terms_one = "Copied {d} term";
+pub const copied_log = "Copied the log";
+pub const copied_status = "Copied the status text";
 pub const fit_column = "Size column to fit";
 pub const fit_all_columns = "Size all columns to fit";
 pub const hide_column = "Hide this column";
@@ -112,6 +121,19 @@ pub const terms_how_ignored = "Blank lines and lines with only \"-\" are left ou
 pub const terms_how_numbers = "Exact with a number: the term counts as a number in numeric columns (1.234,5 and 1,234.5 = 1234.5); text columns compare the text.";
 pub const terms_how_where = "Every column of every table (or only of the current table, in Preferences...).";
 pub const terms_in_mode = " ({s})";
+pub const terms_new_search = "New search";
+pub const terms_in_results = "In results";
+pub const terms_more = "(+{d} terms)";
+pub const terms_more_one = "(+{d} term)";
+pub const terms_step_tip = "Step {d} ({s}) — click to edit";
+pub const terms_step_remove = "Remove step {d}";
+pub const terms_ask_export = "Export all rows found or only the {d} marked?";
+pub const terms_ask_export_one = "Export all rows found or only the {d} marked?";
+pub const terms_ask_copy = "Copy all rows found in this table or only the {d} marked?";
+pub const terms_ask_copy_one = "Copy all rows found in this table or only the {d} marked?";
+pub const terms_all_found = "All found";
+pub const terms_marked_rows = "Only the {d} marked";
+pub const terms_marked_rows_one = "Only the {d} marked";
 pub const menu_term_match = "Term matching";
 pub const terms_run = "Search terms";
 pub const terms_search = "Search";
@@ -178,6 +200,7 @@ pub const export_dbschema = "Database schema";
 pub const export_all_csv = "All tables to CSV (one file per table)...";
 pub const export_result = "SQL result";
 pub const export_global = "All-tables search result (Excel)...";
+pub const export_whole_db = "Whole database";
 pub const menu_edit = "Edit";
 pub const menu_copy_log = "Copy the whole log";
 pub const menu_search = "Search";
@@ -335,7 +358,8 @@ pub const usage =
     \\  the flags set the start state: selected table, SQL to run, search text of the Data tab,
     \\  grid cell selected with its copy menu open, colors and language (this run only),
     \\  About open, a menu open (File, Edit, View, Settings, Help, Export)
-    \\  --export db_sqlite|db_xlsx|db_duckdb|table_csv|table_xlsx|result_csv|result_xlsx
+    \\  --export db_sqlite|db_xlsx|db_duckdb|table_csv|table_xlsx|table_sqlite|table_duckdb
+    \\           result_csv|result_xlsx|result_sqlite|result_duckdb
     \\  opens the save dialog of that export when the file is loaded
     \\
 ;

@@ -244,16 +244,13 @@ pub fn drawProgress(app: *App) void {
     };
     const running = kind != .none and app.slot.busy() and app.exit_ask == null and !app.slot.progress.cancel.load(.monotonic);
     if (running and ig.igGetTime() - app.busy_since > 0.15 and !ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
-    const was_open = ig.igIsPopupOpen_Str(title, 0);
     var open = true;
-    if (!widgets.beginDialog(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize)) {
-        if (dbm.screen.closedByX(was_open, open)) app.slot.cancel(); // o X (janela fechada nao cancela nada)
+    if (!beginModal(title, &open)) {
+        if (!open) app.slot.cancel(); // o X (janela fechada nao cancela nada)
         return;
     }
-    defer widgets.endDialog();
-    if (capture_on) geo.geoBegin();
     // a foto e "<passo>_<este nome>_<idioma>": o Salvar com outro nome, senao sobrescreve a da pesquisa (PR 35)
-    defer if (capture_on) geo.geoEnd(if (kind == .terms) "progress" else "save_progress");
+    defer endModal(if (kind == .terms) "progress" else "save_progress");
     if (!running) return ig.igCloseCurrentPopup();
     const done = app.slot.progress.done.load(.monotonic);
     const total = app.slot.progress.total.load(.monotonic);
@@ -316,15 +313,12 @@ pub fn drawCancelOpen(app: *App) void {
         return;
     }
     if (!ig.igIsPopupOpen_Str(title, 0)) _ = ig.igOpenPopup_Str(title, 0);
-    const was_open = ig.igIsPopupOpen_Str(title, 0);
     var open = true;
-    if (!widgets.beginDialog(title, &open, ig.ImGuiWindowFlags_AlwaysAutoResize)) {
-        if (dbm.screen.closedByX(was_open, open)) app.ask_cancel_open = false; // o X = Nao
+    if (!beginModal(title, &open)) {
+        if (!open) app.ask_cancel_open = false; // o X = Nao
         return;
     }
-    defer widgets.endDialog();
-    if (capture_on) geo.geoBegin();
-    defer if (capture_on) geo.geoEnd("cancel_open");
+    defer endModal("cancel_open");
     var qb: [700]u8 = undefined;
     ig.igPushTextWrapPos(ig.igGetFontSize() * 30);
     textSlice(i18n.fmt(&qb, "cancel_open_ask", .{std.fs.path.basename(zstr(&app.slot.req.path))}));
@@ -335,6 +329,21 @@ pub fn drawCancelOpen(app: *App) void {
     if (step.asking) return;
     app.ask_cancel_open = false;
     ig.igCloseCurrentPopup();
+}
+
+// Uma caixa do tamanho do conteudo: sem a caixa na tela, `open` so fica false quando o X a fechou (dbm.screen.closedByX)
+pub fn beginModal(title: [:0]const u8, open: *bool) bool {
+    const was_open = ig.igIsPopupOpen_Str(title, 0);
+    const shown = widgets.beginDialog(title, open, ig.ImGuiWindowFlags_AlwaysAutoResize);
+    if (!shown) open.* = !dbm.screen.closedByX(was_open, open.*);
+    if (capture_on and shown) geo.geoBegin();
+    return shown;
+}
+
+// O fim dela; `name`: o nome na geometria do --capture
+pub fn endModal(name: []const u8) void {
+    defer widgets.endDialog();
+    if (capture_on) geo.geoEnd(name);
 }
 
 // O texto do trabalho com janela: "Pesquisando termos: tabela 3 de 287 (orders)", "Exportando para X.csv",
