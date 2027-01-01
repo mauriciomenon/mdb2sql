@@ -32,6 +32,8 @@ Changes:
   order of the table).
 - Python, Go, Rust and Zig now have what only C++ had: the Clear button of the Log, the time of each query of the SQL tab in the
   Log, the primary key in the Schema tab, and the "Unmark all" button beside "Only marked" in the Advanced Search.
+- Log: in Python, Copy all and Clear have a frame and the same width; in Go, the text box is white and the panel has the color
+  of the window (light theme). Both as in the other versions.
 - Rust: the end of an export to Excel no longer says in how many sheets.
 - Go: the end of an export says how many rows or tables were written.
 - C++: the Advanced Search shows the rows in the order of the pasted terms and as many as Rows says, Copy Data takes every row
