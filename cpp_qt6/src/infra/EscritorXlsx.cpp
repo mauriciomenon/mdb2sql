@@ -749,9 +749,7 @@ namespace mdb2sql {
         finalizado_ = true;
         aberto_ = false;
         if (erroOut && celulasCortadas_ > 0) {
-            *erroOut = t("notice.xlsx_cut")
-                           .arg(celulasCortadas_)
-                           .arg(kMaxUnidadesCelulaXlsx);
+            *erroOut = tq("notice.xlsx_cut", celulasCortadas_).arg(formatarNumeroMilhar(kMaxUnidadesCelulaXlsx));
         }
         return true;
     }

@@ -2,6 +2,7 @@
 
 #include "dominio/Formatacao.h"
 #include "dominio/Idioma.h"
+#include "modelos/OrdemResultado.h"
 #include "ui/Colunas.h"
 #include "ui/DicaTermos.h"
 #include "ui/DicaTexto.h"
@@ -47,124 +48,6 @@ namespace mdb2sql {
 
         constexpr int kPapelNomeTabela = Qt::UserRole;
 
-        QString nomeModo(const OpcoesTermos& opcoes) {
-            return opcoes.contem ? t("terms.contains") : t("terms.whole");
-        }
-
-        struct DecimalNormalizado {
-            bool negativo = false;
-            QString inteiro;
-            QString fracao;
-        };
-
-        bool decomporDecimalExato(const QString& texto, DecimalNormalizado& out) {
-            const QString s = texto.trimmed();
-            if (s.isEmpty()) {
-                return false;
-            }
-            qsizetype i = 0;
-            bool neg = false;
-            if (s.at(i) == QLatin1Char('-') || s.at(i) == QLatin1Char('+')) {
-                neg = (s.at(i) == QLatin1Char('-'));
-                ++i;
-            }
-            if (i >= s.size()) {
-                return false;
-            }
-            QString intPart;
-            QString fracPart;
-            bool viuPonto = false;
-            for (; i < s.size(); ++i) {
-                const QChar ch = s.at(i);
-                if (ch >= QLatin1Char('0') && ch <= QLatin1Char('9')) {
-                    (viuPonto ? fracPart : intPart).append(ch);
-                } else if (ch == QLatin1Char('.') && !viuPonto) {
-                    viuPonto = true;
-                } else {
-                    return false;
-                }
-            }
-            if (intPart.isEmpty() && fracPart.isEmpty()) {
-                return false;
-            }
-            qsizetype firstNz = 0;
-            while (firstNz < intPart.size() && intPart.at(firstNz) == QLatin1Char('0')) {
-                ++firstNz;
-            }
-            intPart = intPart.mid(firstNz);
-            while (!fracPart.isEmpty() && fracPart.endsWith(QLatin1Char('0'))) {
-                fracPart.chop(1);
-            }
-            const bool zero = intPart.isEmpty() && fracPart.isEmpty();
-            out.negativo = !zero && neg;
-            out.inteiro = intPart.isEmpty() ? QStringLiteral("0") : intPart;
-            out.fracao = fracPart;
-            return true;
-        }
-
-        int compararDecimalExato(const DecimalNormalizado& a, const DecimalNormalizado& b) {
-            if (a.negativo != b.negativo) {
-                return a.negativo ? -1 : 1;
-            }
-            int mag = 0;
-            if (a.inteiro.size() != b.inteiro.size()) {
-                mag = (a.inteiro.size() < b.inteiro.size()) ? -1 : 1;
-            } else if (a.inteiro != b.inteiro) {
-                mag = (a.inteiro < b.inteiro) ? -1 : 1;
-            } else if (a.fracao != b.fracao) {
-                mag = (a.fracao < b.fracao) ? -1 : 1;
-            }
-            return a.negativo ? -mag : mag;
-        }
-
-        class ProxyOrdenacaoResultado final : public QSortFilterProxyModel {
-        public:
-            explicit ProxyOrdenacaoResultado(QObject* pai = nullptr) : QSortFilterProxyModel(pai) {}
-
-            void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override {
-                if (const auto* modelo = qobject_cast<const ModeloPaginaTabela*>(sourceModel());
-                    modelo && modelo->colunaMarcaHabilitada() && column == 0) {
-                    return;
-                }
-                QSortFilterProxyModel::sort(column, order);
-            }
-
-        protected:
-            [[nodiscard]] bool lessThan(const QModelIndex& esq,
-                                        const QModelIndex& dir) const override {
-                const QVariant va = sourceModel()->data(esq, ModeloPaginaTabela::ValorBrutoRole);
-                const QVariant vb = sourceModel()->data(dir, ModeloPaginaTabela::ValorBrutoRole);
-                const bool aNulo = !va.isValid() || va.isNull();
-                const bool bNulo = !vb.isValid() || vb.isNull();
-                if (aNulo || bNulo) {
-                    // Keep NULL values last in both ascending and descending sort (matches Data tab SQL).
-                    return (sortOrder() == Qt::AscendingOrder) ? (!aNulo && bNulo)
-                                                               : (aNulo && !bNulo);
-                }
-                if (const auto* modelo = qobject_cast<const ModeloPaginaTabela*>(sourceModel())) {
-                    const int colDados =
-                        modelo->colunaMarcaHabilitada() ? (esq.column() - 1) : esq.column();
-                    const auto& nums = modelo->pagina().ehNumerica;
-                    const bool colNum =
-                        colDados >= 0 && colDados < static_cast<int>(nums.size()) &&
-                        nums.at(colDados);
-                    if (colNum) {
-                        DecimalNormalizado da;
-                        DecimalNormalizado db;
-                        const bool aNum = decomporDecimalExato(va.toString(), da);
-                        const bool bNum = decomporDecimalExato(vb.toString(), db);
-                        if (aNum != bNum) {
-                            return aNum; // Strict weak order: all numeric values before non-numeric text
-                        }
-                        if (aNum) {
-                            return compararDecimalExato(da, db) < 0;
-                        }
-                    }
-                }
-                return QSortFilterProxyModel::lessThan(esq, dir);
-            }
-        };
-
         // The three boxes share the height in equal parts until the user drags a divider.
         class DivisorCaixas final : public QSplitter {
         public:
@@ -209,334 +92,6 @@ namespace mdb2sql {
         };
 
     } // namespace
-
-    // -------------------------------------------------------------------------
-    // BarraEtapasTermos
-    // -------------------------------------------------------------------------
-
-    BarraEtapasTermos::BarraEtapasTermos(QWidget* pai) : QWidget(pai) {
-        setObjectName(QStringLiteral("barraEtapasTermos"));
-        comNome(this, "terms.steps");
-        setFocusPolicy(Qt::StrongFocus);
-        setMouseTracking(true);
-        setCursor(Qt::PointingHandCursor);
-        hide();
-    }
-
-    void BarraEtapasTermos::definirEtapas(const QList<EtapaPesquisaTermos>& etapas) {
-        etapas_ = etapas;
-        const int maxScroll = std::max(
-            0, static_cast<int>(etapas_.size()) * tema::alturaFaixaEtapa - std::max(0, height() - 1));
-        rolagemY_ = std::min(rolagemY_, maxScroll);
-        if (etapas_.isEmpty()) {
-            linhaHover_ = -1;
-            linhaFoco_ = -1;
-            hoverRemover_ = false;
-        } else if (linhaFoco_ >= static_cast<int>(etapas_.size())) {
-            linhaFoco_ = static_cast<int>(etapas_.size()) - 1;
-        }
-        setAccessibleDescription(
-            etapas_.isEmpty()
-                ? QString()
-                : t("terms.steps_active")
-                      .arg(etapas_.size()));
-        update();
-    }
-
-    int BarraEtapasTermos::quantidadeEtapas() const {
-        return static_cast<int>(etapas_.size());
-    }
-
-    int BarraEtapasTermos::alturaDesejada() const {
-        if (etapas_.isEmpty()) {
-            return 0;
-        }
-        const int visiveis =
-            std::min(static_cast<int>(etapas_.size()), tema::maxFaixasEtapaVisiveis);
-        return visiveis * tema::alturaFaixaEtapa + 1;
-    }
-
-    QRect BarraEtapasTermos::retanguloRemover(int linha) const {
-        const int topo = linha * tema::alturaFaixaEtapa - rolagemY_ +
-                         (tema::alturaFaixaEtapa - tema::tamanhoBotaoRemoverEtapa) / 2;
-        return QRect(width() - tema::margemInternaFaixaX - tema::tamanhoBotaoRemoverEtapa, topo,
-                     tema::tamanhoBotaoRemoverEtapa, tema::tamanhoBotaoRemoverEtapa);
-    }
-
-    QPoint BarraEtapasTermos::pontoCorpoEtapa(int linha) const {
-        const int y = linha * tema::alturaFaixaEtapa - rolagemY_ + tema::alturaFaixaEtapa / 2;
-        return QPoint(tema::margemInternaFaixaX + 12, y);
-    }
-
-    QString BarraEtapasTermos::rotuloCurtoEtapa(int indice, const EtapaPesquisaTermos& etapa) {
-        const ListaTermosParseada lista = parsearListaTermos(etapa.texto, etapa.opcoes);
-        const QStringList cabeca = lista.termosOriginais.mid(0, 2);
-        const qsizetype sobra = lista.termosOriginais.size() - cabeca.size();
-        const QString sufixo =
-            sobra > 0 ? QStringLiteral(" (+%1)").arg(sobra) : QString();
-        return QStringLiteral("%1. %2: %3%4")
-            .arg(indice + 1)
-            .arg(nomeModo(etapa.opcoes), cabeca.join(QStringLiteral(", ")), sufixo);
-    }
-
-    QString BarraEtapasTermos::dicaCompletaEtapa(int indice, const EtapaPesquisaTermos& etapa) {
-        const ListaTermosParseada lista = parsearListaTermos(etapa.texto, etapa.opcoes);
-        return t("terms.step")
-            .arg(indice + 1)
-            .arg(nomeModo(etapa.opcoes), lista.termosOriginais.join(QStringLiteral(", ")));
-    }
-
-    QPair<int, bool> BarraEtapasTermos::localizarAlvo(const QPoint& pos) const {
-        if (pos.x() < 0 || pos.x() >= width() || pos.y() < 0 || pos.y() >= height() - 1) {
-            return {-1, false};
-        }
-        const int linha = (pos.y() + rolagemY_) / tema::alturaFaixaEtapa;
-        if (linha < 0 || linha >= static_cast<int>(etapas_.size())) {
-            return {-1, false};
-        }
-        return {linha, retanguloRemover(linha).contains(pos)};
-    }
-
-    void BarraEtapasTermos::paintEvent(QPaintEvent* /*evento*/) {
-        if (etapas_.isEmpty()) {
-            return;
-        }
-        const QPalette pal = palette();
-        QPainter painter(this);
-        painter.fillRect(rect(), pal.color(QPalette::AlternateBase));
-        painter.setClipRect(0, 0, width(), std::max(0, height() - 1));
-
-        const QFontMetrics fm = fontMetrics();
-        for (int i = 0; i < static_cast<int>(etapas_.size()); ++i) {
-            const int topo = i * tema::alturaFaixaEtapa - rolagemY_;
-            if (topo + tema::alturaFaixaEtapa <= 0 || topo >= height() - 1) {
-                continue;
-            }
-            const QRect faixa(0, topo, width(), tema::alturaFaixaEtapa);
-            const bool destacada = (i == linhaHover_) || (hasFocus() && i == linhaFoco_);
-            if (destacada) {
-                QColor realce = pal.color(QPalette::Highlight);
-                realce.setAlpha(hasFocus() && i == linhaFoco_ ? 56 : 38);
-                painter.fillRect(faixa, realce);
-            }
-            const QRect rectX = retanguloRemover(i);
-            const int disp = std::max(24, rectX.left() - tema::margemInternaFaixaX - 6);
-            const QString rotulo =
-                fm.elidedText(rotuloCurtoEtapa(i, etapas_.at(i)), Qt::ElideRight, disp);
-
-            painter.setPen(pal.color(destacada ? QPalette::Text : QPalette::PlaceholderText));
-            painter.drawText(QRect(tema::margemInternaFaixaX, topo, disp, tema::alturaFaixaEtapa),
-                             Qt::AlignLeft | Qt::AlignVCenter, rotulo);
-
-            if (i == linhaHover_ && hoverRemover_) {
-                painter.save();
-                painter.setRenderHint(QPainter::Antialiasing);
-                painter.setPen(Qt::NoPen);
-                QColor fundoX = pal.color(QPalette::Mid);
-                fundoX.setAlpha(140);
-                painter.setBrush(fundoX);
-                painter.drawRoundedRect(rectX, 3.0, 3.0);
-                painter.restore();
-            }
-            painter.setPen(pal.color((i == linhaHover_ && hoverRemover_)
-                                         ? QPalette::Text
-                                         : QPalette::PlaceholderText));
-            painter.drawText(rectX, Qt::AlignCenter, QStringLiteral("\u00D7"));
-        }
-
-        painter.setClipping(false);
-        painter.fillRect(0, height() - 1, width(), 1, pal.color(QPalette::Mid));
-    }
-
-    void BarraEtapasTermos::mouseMoveEvent(QMouseEvent* evento) {
-        const auto [linha, emRemover] = localizarAlvo(evento->pos());
-        if (linha != linhaHover_ || emRemover != hoverRemover_) {
-            linhaHover_ = linha;
-            hoverRemover_ = emRemover;
-            if (linha >= 0) {
-                const QString dica = emRemover
-                                         ? t("terms.step_remove").arg(linha + 1)
-                                         : textoDeDica(dicaCompletaEtapa(linha, etapas_.at(linha)));
-                setToolTip(dica);
-                QToolTip::showText(evento->globalPosition().toPoint(), dica, this);
-            } else {
-                setToolTip({});
-                QToolTip::hideText();
-            }
-            update();
-        }
-        QWidget::mouseMoveEvent(evento);
-    }
-
-    void BarraEtapasTermos::leaveEvent(QEvent* evento) {
-        if (linhaHover_ != -1 || hoverRemover_) {
-            linhaHover_ = -1;
-            hoverRemover_ = false;
-            update();
-        }
-        QWidget::leaveEvent(evento);
-    }
-
-    void BarraEtapasTermos::wheelEvent(QWheelEvent* evento) {
-        const int maxScroll = std::max(
-            0, static_cast<int>(etapas_.size()) * tema::alturaFaixaEtapa - std::max(0, height() - 1));
-        if (maxScroll <= 0) {
-            evento->ignore();
-            return;
-        }
-        const int passo = (evento->angleDelta().y() > 0 ? -1 : 1) * tema::alturaFaixaEtapa;
-        rolagemY_ = std::clamp(rolagemY_ + passo, 0, maxScroll);
-        update();
-        evento->accept();
-    }
-
-    void BarraEtapasTermos::mousePressEvent(QMouseEvent* evento) {
-        if (evento->button() == Qt::LeftButton) {
-            const auto [linha, emRemover] = localizarAlvo(evento->pos());
-            if (linha >= 0) {
-                if (emRemover) {
-                    emit removerEtapaSolicitado(linha);
-                } else {
-                    emit editarEtapaSolicitado(linha);
-                }
-                evento->accept();
-                return;
-            }
-        }
-        QWidget::mousePressEvent(evento);
-    }
-
-    void BarraEtapasTermos::garantirLinhaVisivel(int linha) {
-        if (linha < 0 || linha >= static_cast<int>(etapas_.size())) {
-            return;
-        }
-        const int topo = linha * tema::alturaFaixaEtapa;
-        const int fundo = topo + tema::alturaFaixaEtapa;
-        const int areaH = std::max(1, height() - 1);
-        if (topo < rolagemY_) {
-            rolagemY_ = topo;
-        } else if (fundo > rolagemY_ + areaH) {
-            rolagemY_ = fundo - areaH;
-        }
-    }
-
-    void BarraEtapasTermos::keyPressEvent(QKeyEvent* evento) {
-        if (etapas_.isEmpty()) {
-            QWidget::keyPressEvent(evento);
-            return;
-        }
-        const int n = static_cast<int>(etapas_.size());
-        if (linhaFoco_ < 0 || linhaFoco_ >= n) {
-            linhaFoco_ = 0;
-        }
-        switch (evento->key()) {
-            case Qt::Key_Up:
-                linhaFoco_ = std::max(0, linhaFoco_ - 1);
-                garantirLinhaVisivel(linhaFoco_);
-                setAccessibleDescription(dicaCompletaEtapa(linhaFoco_, etapas_.at(linhaFoco_)));
-                update();
-                evento->accept();
-                return;
-            case Qt::Key_Down:
-                linhaFoco_ = std::min(n - 1, linhaFoco_ + 1);
-                garantirLinhaVisivel(linhaFoco_);
-                setAccessibleDescription(dicaCompletaEtapa(linhaFoco_, etapas_.at(linhaFoco_)));
-                update();
-                evento->accept();
-                return;
-            case Qt::Key_Return:
-            case Qt::Key_Enter:
-            case Qt::Key_Space:
-                emit editarEtapaSolicitado(linhaFoco_);
-                evento->accept();
-                return;
-            case Qt::Key_Delete:
-            case Qt::Key_Backspace:
-                emit removerEtapaSolicitado(linhaFoco_);
-                evento->accept();
-                return;
-            default:
-                QWidget::keyPressEvent(evento);
-                return;
-        }
-    }
-
-    void BarraEtapasTermos::focusInEvent(QFocusEvent* evento) {
-        if (!etapas_.isEmpty()) {
-            if (linhaFoco_ < 0 || linhaFoco_ >= static_cast<int>(etapas_.size())) {
-                linhaFoco_ = 0;
-            }
-            setAccessibleDescription(dicaCompletaEtapa(linhaFoco_, etapas_.at(linhaFoco_)));
-        }
-        update();
-        QWidget::focusInEvent(evento);
-    }
-
-    void BarraEtapasTermos::focusOutEvent(QFocusEvent* evento) {
-        update();
-        QWidget::focusOutEvent(evento);
-    }
-
-    // -------------------------------------------------------------------------
-    // EditorTermosComEtapas
-    // -------------------------------------------------------------------------
-
-    EditorTermosComEtapas::EditorTermosComEtapas(QWidget* pai) : QPlainTextEdit(pai) {
-        barra_ = new BarraEtapasTermos(this);
-    }
-
-    void EditorTermosComEtapas::definirEtapas(const QList<EtapaPesquisaTermos>& etapas) {
-        barra_->definirEtapas(etapas);
-        atualizarGeometriaBarra();
-    }
-
-    BarraEtapasTermos* EditorTermosComEtapas::barraEtapas() const {
-        return barra_;
-    }
-
-    void EditorTermosComEtapas::resizeEvent(QResizeEvent* evento) {
-        QPlainTextEdit::resizeEvent(evento);
-        atualizarGeometriaBarra();
-    }
-
-    void EditorTermosComEtapas::keyPressEvent(QKeyEvent* evento) {
-        if (evento->key() == Qt::Key_Return || evento->key() == Qt::Key_Enter) {
-            const Qt::KeyboardModifiers mods = evento->modifiers();
-            if (mods == Qt::NoModifier) {
-                emit pesquisaEnterSolicitada();
-                evento->accept();
-                return;
-            }
-            if (mods == Qt::ControlModifier || mods == Qt::ShiftModifier) {
-                textCursor().insertText(QStringLiteral("\n"));
-                evento->accept();
-                return;
-            }
-        }
-        QPlainTextEdit::keyPressEvent(evento);
-    }
-
-    void EditorTermosComEtapas::atualizarGeometriaBarra() {
-        if (atualizandoMargem_) {
-            return;
-        }
-        atualizandoMargem_ = true;
-        const int altura = barra_->alturaDesejada();
-        setViewportMargins(0, altura, 0, 0);
-        if (altura > 0) {
-            const QRect cr = contentsRect();
-            barra_->setGeometry(cr.left(), cr.top(), cr.width(), altura);
-            barra_->show();
-            barra_->raise();
-        } else {
-            barra_->hide();
-        }
-        atualizandoMargem_ = false;
-    }
-
-    // -------------------------------------------------------------------------
-    // PainelPesquisaAvancada
-    // -------------------------------------------------------------------------
 
     PainelPesquisaAvancada::PainelPesquisaAvancada(QWidget* pai) : QWidget(pai) {
         auto* raizExterna = new QVBoxLayout(this);
@@ -714,7 +269,7 @@ namespace mdb2sql {
 
         modeloResultado_ = new ModeloPaginaTabela(this);
         modeloResultado_->definirColunaMarcaHabilitada(true);
-        proxyResultado_ = new ProxyOrdenacaoResultado(this);
+        proxyResultado_ = new OrdemResultado(this);
         proxyResultado_->setSourceModel(modeloResultado_);
         proxyResultado_->setSortRole(ModeloPaginaTabela::ValorBrutoRole);
 
@@ -772,8 +327,9 @@ namespace mdb2sql {
         botaoCopiarNaoEncontrados_ = botaoDaBarra("display.copy", QStringLiteral("botaoCopiarNaoEncontrados"));
         comNome(botaoCopiarNaoEncontrados_, "terms.not_found_copy");
         botaoCopiarNaoEncontrados_->setProperty("destaque", true);
-        connect(botaoCopiarNaoEncontrados_, &QPushButton::clicked, this,
-                [this] { QApplication::clipboard()->setText(caixaNaoEncontrados_->toPlainText()); });
+        connect(botaoCopiarNaoEncontrados_, &QPushButton::clicked, this, [this] {
+            copiarTexto(caixaNaoEncontrados_->toPlainText(), tq("copied.terms", ultimoResultado_.naoEncontrados.size()));
+        });
         connect(caixaNaoEncontrados_, &QPlainTextEdit::textChanged, this, [this] {
             botaoCopiarNaoEncontrados_->setEnabled(!caixaNaoEncontrados_->toPlainText().isEmpty());
         });
@@ -835,10 +391,8 @@ namespace mdb2sql {
                 &PainelPesquisaAvancada::aoTabelaResultadoSelecionada);
         connect(modeloResultado_, &ModeloPaginaTabela::marcasAlteradas, this,
                 &PainelPesquisaAvancada::aoMarcasModeloAlteradas);
-        connect(checkSoMarcadas_, &QCheckBox::toggled, this, [this] {
-            const auto* atual = tabelaResultadoAtual();
-            reconstruirListaTabelas(atual ? atual->tabela : QString());
-        });
+        connect(checkSoMarcadas_, &QCheckBox::toggled, this,
+                [this] { aoTabelaResultadoSelecionada(listaTabelasHit_->currentRow()); });
         connect(botaoDesmarcarTodas_, &QPushButton::clicked, this,
                 &PainelPesquisaAvancada::desmarcarTodas);
         connect(botaoCopiarDados_, &QPushButton::clicked, this,
@@ -947,7 +501,7 @@ namespace mdb2sql {
     }
 
     void PainelPesquisaAvancada::atualizarControlesDeMarcas() {
-        const bool temMarcas = temLinhasMarcadas();
+        const bool temMarcas = temMarcasNaTela();
         if (!temMarcas && checkSoMarcadas_->isChecked()) {
             checkSoMarcadas_->setChecked(false);
         }
@@ -1241,10 +795,8 @@ namespace mdb2sql {
         const qsizetype buscados = resultado.termosBuscados.size();
         const qsizetype achados = buscados - resultado.naoEncontrados.size();
         qint64 linhas = 0;
-        bool cortado = false;
         for (const ResultadoTabelaTermos& hit : resultado.tabelas) {
             linhas += hit.linhasEncontradas;
-            cortado = cortado || hit.truncado;
         }
         QString texto = t("terms.summary")
                             .arg(tn("terms.found", buscados).arg(formatarNumeroMilhar(achados), formatarNumeroMilhar(buscados)),
@@ -1256,11 +808,7 @@ namespace mdb2sql {
         for (const EtapaPesquisaTermos& etapa : etapasAtivas_) {
             modos.append(t(etapa.opcoes.contem ? "terms.contains" : "terms.whole"));
         }
-        texto = t("terms.summary_mode").arg(texto, modos.join(QStringLiteral(" \u2192 ")));
-        if (cortado) {
-            texto += QLatin1Char(' ') + t("terms.limit").arg(formatarNumeroMilhar(kLimiteLinhasTermosPadrao));
-        }
-        return texto;
+        return t("terms.summary_mode").arg(texto, modos.join(QStringLiteral(" \u2192 ")));
     }
 
     void PainelPesquisaAvancada::aplicarResultado(const ResultadoPesquisaTermos& resultado,
@@ -1291,16 +839,10 @@ namespace mdb2sql {
         listaTabelasHit_->blockSignals(true);
         listaTabelasHit_->clear();
 
-        const bool soMarcadas = checkSoMarcadas_->isChecked();
         int indiceSelecionar = -1;
         for (const ResultadoTabelaTermos& hit : ultimoResultado_.tabelas) {
-            const QSet<qint64> marcasTab = marcasPorTabela_.value(hit.tabela);
-            if (soMarcadas && marcasTab.isEmpty()) {
-                continue;
-            }
-            const qint64 qtd = soMarcadas ? marcasTab.size() : hit.linhasEncontradas;
             auto* item = new QListWidgetItem(
-                t("search.found_item").arg(hit.tabela, formatarNumeroMilhar(qtd)));
+                t("search.found_item").arg(hit.tabela, formatarNumeroMilhar(hit.linhasEncontradas)));
             item->setData(kPapelNomeTabela, hit.tabela);
             listaTabelasHit_->addItem(item);
             if (hit.tabela == preservarTabela) {
@@ -1329,14 +871,34 @@ namespace mdb2sql {
         return nullptr;
     }
 
-    void PainelPesquisaAvancada::aoTabelaResultadoSelecionada(int linha) {
-        if (linha < 0) {
-            modeloResultado_->definirMarcas({});
-            modeloResultado_->limpar();
-            atualizarEstadoBotoes();
-            return;
-        }
+    void PainelPesquisaAvancada::definirLinhasNaTela(std::function<int()> quantas) {
+        linhasNaTela_ = std::move(quantas);
+    }
+
+    void PainelPesquisaAvancada::atualizarLinhasNaTela() {
         const ResultadoTabelaTermos* hit = tabelaResultadoAtual();
+        if (hit && paginaNaTela(*hit).linhas.size() != modeloResultado_->pagina().linhas.size()) {
+            aoTabelaResultadoSelecionada(listaTabelasHit_->currentRow());
+        }
+    }
+
+    // The rows found or, with "Only marked", the marked ones, up to the number of Rows.
+    PaginaDados PainelPesquisaAvancada::paginaNaTela(const ResultadoTabelaTermos& achada) const {
+        PaginaDados pagina = checkSoMarcadas_->isChecked()
+                                 ? filtrarPaginaMarcada(achada.pagina, marcasPorTabela_.value(achada.tabela))
+                                 : achada.pagina;
+        if (linhasNaTela_) {
+            const qsizetype quantas = std::clamp<qsizetype>(linhasNaTela_(), 1, std::max<qsizetype>(1, pagina.linhas.size()));
+            if (quantas < pagina.linhas.size()) {
+                pagina.linhas.resize(quantas);
+                pagina.chavesLinhas.resize(quantas);
+            }
+        }
+        return pagina;
+    }
+
+    void PainelPesquisaAvancada::aoTabelaResultadoSelecionada(int linha) {
+        const ResultadoTabelaTermos* hit = linha < 0 ? nullptr : tabelaResultadoAtual();
         if (!hit) {
             modeloResultado_->definirMarcas({});
             modeloResultado_->limpar();
@@ -1344,9 +906,11 @@ namespace mdb2sql {
             return;
         }
         const QSet<qint64> marcasTab = marcasPorTabela_.value(hit->tabela);
-        const PaginaDados pagExibida =
-            checkSoMarcadas_->isChecked() ? filtrarPaginaMarcada(hit->pagina, marcasTab)
-                                          : hit->pagina;
+        if (marcasTab.isEmpty()) { // "Only marked" is of the table it was pressed in
+            const QSignalBlocker calada(checkSoMarcadas_);
+            checkSoMarcadas_->setChecked(false);
+        }
+        const PaginaDados pagExibida = paginaNaTela(*hit);
         proxyResultado_->sort(-1);
         gradeResultado_->horizontalHeader()->setSortIndicatorShown(false);
         colunas_->trocarLinhas(std::exchange(tabelaMostrada_, hit->tabela) == hit->tabela, [this, &marcasTab, &pagExibida] {
@@ -1367,10 +931,7 @@ namespace mdb2sql {
         } else {
             marcasPorTabela_.insert(hit->tabela, novas);
         }
-        if (checkSoMarcadas_->isChecked()) {
-            reconstruirListaTabelas(hit->tabela);
-        }
-        atualizarEstadoBotoes();
+        atualizarEstadoBotoes(); // the row stays on the screen; without any mark, "Only marked" goes off
     }
 
     void PainelPesquisaAvancada::alternarMarcaLinhaAtual() {
@@ -1392,13 +953,13 @@ namespace mdb2sql {
     }
 
     void PainelPesquisaAvancada::desmarcarTodas() {
-        marcasPorTabela_.clear();
         modeloResultado_->definirMarcas({});
-        if (checkSoMarcadas_->isChecked()) {
-            checkSoMarcadas_->setChecked(false);
-        } else {
-            atualizarEstadoBotoes();
-        }
+        aoMarcasModeloAlteradas();
+    }
+
+    bool PainelPesquisaAvancada::temMarcasNaTela() const {
+        const ResultadoTabelaTermos* hit = tabelaResultadoAtual();
+        return hit && !marcasPorTabela_.value(hit->tabela).isEmpty();
     }
 
     bool PainelPesquisaAvancada::temLinhasMarcadas() const {
@@ -1417,20 +978,14 @@ namespace mdb2sql {
         return marcasPorTabela_.value(tabela);
     }
 
-    PaginaDados PainelPesquisaAvancada::paginaMarcadasPreferencial() const {
-        if (const ResultadoTabelaTermos* atual = tabelaResultadoAtual()) {
-            const QSet<qint64> m = marcasPorTabela_.value(atual->tabela);
-            if (!m.isEmpty()) {
-                return filtrarPaginaMarcada(atual->pagina, m);
-            }
-        }
+    QHash<QString, PaginaDados> PainelPesquisaAvancada::paginasInteiras() const {
+        QHash<QString, PaginaDados> paginas;
         for (const ResultadoTabelaTermos& hit : ultimoResultado_.tabelas) {
-            const QSet<qint64> m = marcasPorTabela_.value(hit.tabela);
-            if (!m.isEmpty()) {
-                return filtrarPaginaMarcada(hit.pagina, m);
+            if (!hit.truncado) {
+                paginas.insert(hit.tabela, hit.pagina);
             }
         }
-        return {};
+        return paginas;
     }
 
     QList<QPair<QString, PaginaDados>> PainelPesquisaAvancada::paginasMarcadasTodas() const {
@@ -1448,20 +1003,15 @@ namespace mdb2sql {
     }
 
     PainelPesquisaAvancada::EscolhaMarcadas
-    PainelPesquisaAvancada::perguntarEscopoMarcadas(const QString& titulo,
-                                                    const QString& textoMarcadas,
-                                                    const char* pergunta,
-                                                    int qtdMarcadasExibida) {
+    PainelPesquisaAvancada::perguntarEscopoMarcadas(const char* titulo, const char* pergunta, qint64 marcadas) {
         ++contadorPerguntasMarcadas_;
         if (escolhaMarcadasTeste_.has_value()) {
             return *escolhaMarcadasTeste_;
         }
-        const int totalMarc =
-            qtdMarcadasExibida >= 0 ? qtdMarcadasExibida : totalLinhasMarcadas();
         // Enter takes every row: it never leaves one out.
-        const int resposta = perguntar(this, {.titulo = titulo,
-                                              .texto = tq(pergunta, totalMarc),
-                                              .botoes = {t("terms.all_found"), textoMarcadas,
+        const int resposta = perguntar(this, {.titulo = t(titulo),
+                                              .texto = tq(pergunta, marcadas),
+                                              .botoes = {t("terms.all_found"), tq("terms.marked_rows", marcadas),
                                                          t("button.cancel")},
                                               .escape = 2});
         constexpr std::array escolhas = {EscolhaMarcadas::ResultadoCompleto, EscolhaMarcadas::SomenteMarcadas,
@@ -1483,49 +1033,41 @@ namespace mdb2sql {
         if (!hit || hit->pagina.colunas.isEmpty()) {
             return;
         }
-        PaginaDados alvo = hit->pagina;
-        if (temLinhasMarcadas()) {
-            const QSet<qint64> marcasTab = marcasPorTabela_.value(hit->tabela);
-            if (!marcasTab.isEmpty()) {
-                if (checkSoMarcadas_->isChecked()) {
-                    alvo = filtrarPaginaMarcada(hit->pagina, marcasTab);
-                } else {
-                    const int qtdTab = static_cast<int>(marcasTab.size());
-                    const EscolhaMarcadas esc = perguntarEscopoMarcadas(
-                        t("display.copy"), tq("terms.marked_rows", qtdTab), "terms.ask_copy", qtdTab);
-                    if (esc == EscolhaMarcadas::Cancelar) {
-                        return;
-                    }
-                    if (esc == EscolhaMarcadas::SomenteMarcadas) {
-                        alvo = filtrarPaginaMarcada(hit->pagina, marcasTab);
-                    }
-                }
-            } else {
-                const PaginaDados pref = paginaMarcadasPreferencial();
-                const int qtdPref = static_cast<int>(pref.linhas.size());
-                const EscolhaMarcadas esc = perguntarEscopoMarcadas(
-                    t("display.copy"), t("terms.marked_of").arg(formatarNumeroMilhar(qtdPref), pref.tabela), "terms.ask_copy", qtdPref);
-                if (esc == EscolhaMarcadas::Cancelar) {
-                    return;
-                }
-                if (esc == EscolhaMarcadas::SomenteMarcadas) {
-                    alvo = pref;
-                }
+        const ResultadoTabelaTermos achada = *hit; // another result may come while the question is open
+        if (const QSet<qint64> marcas = marcasPorTabela_.value(achada.tabela); !marcas.isEmpty()) {
+            switch (perguntarEscopoMarcadas("display.copy", "terms.ask_copy", marcas.size())) {
+            case EscolhaMarcadas::Cancelar:
+                return;
+            case EscolhaMarcadas::SomenteMarcadas:
+                copiarPagina(filtrarPaginaMarcada(achada.pagina, marcas));
+                return;
+            case EscolhaMarcadas::ResultadoCompleto:
+                break;
             }
         }
+        if (achada.truncado) {
+            emit achadasSolicitadas(achada.tabela);
+        } else {
+            copiarPagina(achada.pagina);
+        }
+    }
+
+    void PainelPesquisaAvancada::copiarPagina(PaginaDados pagina) {
+        const qsizetype linhas = pagina.linhas.size();
         ModeloPaginaTabela temp;
-        temp.definirPagina(std::move(alvo));
-        QApplication::clipboard()->setText(temp.paginaComoTsv(true));
+        temp.definirPagina(std::move(pagina));
+        copiarTexto(temp.paginaComoTsv(true), tq("copied.hits", linhas));
+    }
+
+    void PainelPesquisaAvancada::copiarTexto(const QString& texto, const QString& aviso) {
+        QApplication::clipboard()->setText(texto);
+        emit copiado(aviso);
     }
 
     void PainelPesquisaAvancada::pedirRelatorio(const QString& extensao) {
         QList<QPair<QString, PaginaDados>> marcadas = paginasMarcadasTodas();
-        if (!marcadas.isEmpty() && !checkSoMarcadas_->isChecked()) { // "Only marked" already says which ones
-            const int total = totalLinhasMarcadas();
-            const QString rotulo = marcadas.size() > 1
-                                       ? t("terms.marked_tables").arg(formatarNumeroMilhar(total)).arg(marcadas.size())
-                                       : tq("terms.marked_rows", total);
-            switch (perguntarEscopoMarcadas(t("export.title"), rotulo, "terms.ask_export", total)) {
+        if (!marcadas.isEmpty()) {
+            switch (perguntarEscopoMarcadas("export.title", "terms.ask_export", totalLinhasMarcadas())) {
             case EscolhaMarcadas::Cancelar:
                 return;
             case EscolhaMarcadas::ResultadoCompleto:

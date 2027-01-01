@@ -29,7 +29,7 @@ namespace mdb2sql {
         };
 
         void registrar(NivelLog nivel, const QString& mensagem);
-        void copiarTudo() const;
+        void copiarTudo();
         void limpar();
 
         // The errors and warnings that came while the panel was hidden.
@@ -39,6 +39,7 @@ namespace mdb2sql {
 
     signals:
         void recolher();
+        void copiado();
 
     private:
         QPlainTextEdit* areaTexto_ = nullptr;

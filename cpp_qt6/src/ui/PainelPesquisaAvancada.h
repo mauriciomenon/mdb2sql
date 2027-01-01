@@ -1,107 +1,36 @@
 // Independent Advanced Search tab widget:
 // - Segmented target ("Nova pesquisa" | "No resultado"), "Limpar", "Voltar", "Pesquisar"
-// - Compact 1-line faded step strips inside the top of the terms box (hover tooltip, click edit, 'x' remove)
-// - 3 vertically resizable non-collapsible boxes (Terms | Results | Not found) + horizontal List|Grid splitter
-// - Independent row markings ("So as marcadas", "Desmarcar todas", Space toggle) and export/copy/save prompts
+// - 3 vertically resizable non-collapsible boxes (Terms, with its steps: EtapasTermos.h | Results | Not found) + horizontal
+//   List|Grid splitter
+// - Independent row markings of each table ("So as marcadas", "Desmarcar todas", Space toggle) and export/copy/save prompts
 #pragma once
 
 #include "infra/PesquisaTermos.h"
 #include "modelos/ModeloPaginaTabela.h"
 #include "ui/Caixas.h"
+#include "ui/EtapasTermos.h"
 
 #include <QHash>
-#include <QPlainTextEdit>
 #include <QSet>
 #include <QWidget>
 
+#include <functional>
 #include <optional>
 
 class QButtonGroup;
 class QCheckBox;
-class QFocusEvent;
-class QKeyEvent;
 class QLabel;
 class QListWidget;
 class QMenu;
-class QMouseEvent;
-class QPaintEvent;
 class QPushButton;
-class QResizeEvent;
 class QSortFilterProxyModel;
 class QSplitter;
 class QTableView;
-class QWheelEvent;
 
 namespace mdb2sql {
 
     class ColunasDaGrade;
     class DicaTermos;
-
-    class BarraEtapasTermos : public QWidget {
-        Q_OBJECT
-        Q_DISABLE_COPY_MOVE(BarraEtapasTermos)
-
-    public:
-        explicit BarraEtapasTermos(QWidget* pai = nullptr);
-
-        void definirEtapas(const QList<EtapaPesquisaTermos>& etapas);
-        [[nodiscard]] int quantidadeEtapas() const;
-        [[nodiscard]] int alturaDesejada() const;
-        [[nodiscard]] QRect retanguloRemover(int linha) const;
-        [[nodiscard]] QPoint pontoCorpoEtapa(int linha) const;
-
-        [[nodiscard]] static QString rotuloCurtoEtapa(int indice, const EtapaPesquisaTermos& etapa);
-        [[nodiscard]] static QString dicaCompletaEtapa(int indice,
-                                                       const EtapaPesquisaTermos& etapa);
-
-    signals:
-        void editarEtapaSolicitado(int indice);
-        void removerEtapaSolicitado(int indice);
-
-    protected:
-        void paintEvent(QPaintEvent* evento) override;
-        void mouseMoveEvent(QMouseEvent* evento) override;
-        void mousePressEvent(QMouseEvent* evento) override;
-        void leaveEvent(QEvent* evento) override;
-        void wheelEvent(QWheelEvent* evento) override;
-        void keyPressEvent(QKeyEvent* evento) override;
-        void focusInEvent(QFocusEvent* evento) override;
-        void focusOutEvent(QFocusEvent* evento) override;
-
-    private:
-        [[nodiscard]] QPair<int, bool> localizarAlvo(const QPoint& pos) const;
-        void garantirLinhaVisivel(int linha);
-
-        QList<EtapaPesquisaTermos> etapas_;
-        int rolagemY_ = 0;
-        int linhaHover_ = -1;
-        int linhaFoco_ = -1;
-        bool hoverRemover_ = false;
-    };
-
-    class EditorTermosComEtapas : public QPlainTextEdit {
-        Q_OBJECT
-        Q_DISABLE_COPY_MOVE(EditorTermosComEtapas)
-
-    public:
-        explicit EditorTermosComEtapas(QWidget* pai = nullptr);
-
-        void definirEtapas(const QList<EtapaPesquisaTermos>& etapas);
-        [[nodiscard]] BarraEtapasTermos* barraEtapas() const;
-
-    signals:
-        void pesquisaEnterSolicitada();
-
-    protected:
-        void resizeEvent(QResizeEvent* evento) override;
-        void keyPressEvent(QKeyEvent* evento) override;
-
-    private:
-        void atualizarGeometriaBarra();
-
-        BarraEtapasTermos* barra_ = nullptr;
-        bool atualizandoMargem_ = false;
-    };
 
     class PainelPesquisaAvancada : public QWidget {
         Q_OBJECT
@@ -125,6 +54,9 @@ namespace mdb2sql {
         void limpar();
         void definirPreferencias(const PreferenciasPesquisa& preferencias); // the stored ones, for the next searches
         void definirContem(bool contem);
+        // How many rows the grid shows (Rows of the Data tab), asked at every table; without it, all the ones read.
+        void definirLinhasNaTela(std::function<int()> quantas);
+        void atualizarLinhasNaTela(); // the choice or the height of the window changed
         [[nodiscard]] ColunasDaGrade* colunas() const;
         [[nodiscard]] bool obterSelecaoResultado(const ModeloPaginaTabela** modelo,
                                                  QModelIndex* indiceFonte) const;
@@ -132,19 +64,22 @@ namespace mdb2sql {
         [[nodiscard]] bool temLinhasMarcadas() const;
         [[nodiscard]] int totalLinhasMarcadas() const;
         [[nodiscard]] QSet<qint64> marcasDaTabela(const QString& tabela) const;
-        [[nodiscard]] PaginaDados paginaMarcadasPreferencial() const;
+        [[nodiscard]] bool temMarcasNaTela() const; // in the table on the screen
+        void alternarMarcaLinhaAtual();
+        void desmarcarTodas(); // of the table on the screen
         [[nodiscard]] QList<QPair<QString, PaginaDados>> paginasMarcadasTodas() const;
         [[nodiscard]] QStringList tabelasEncontradas() const;
+        [[nodiscard]] QHash<QString, PaginaDados> paginasInteiras() const; // of the tables with every row found in the memory
+        // Every row found in the table on the screen or, if it has marked ones and the answer is so, only them.
+        void copiarDadosResultado();
+        void copiarPagina(PaginaDados pagina);
         [[nodiscard]] const QList<EtapaPesquisaTermos>& etapasDoResultado() const { return ultimoResultado_.etapas; }
         [[nodiscard]] bool temRelatorio() const { return !pesquisando_ && !ultimoResultado_.tabelas.isEmpty(); }
         // The report with every table of the result; with marked rows, first asks between all the rows and them.
         void pedirRelatorio(const QString& extensao);
         void definirMenuExportar(QMenu* menu); // of the Export button
 
-        [[nodiscard]] EscolhaMarcadas perguntarEscopoMarcadas(const QString& titulo,
-                                                              const QString& textoMarcadas,
-                                                              const char* pergunta,
-                                                              int qtdMarcadasExibida = -1);
+        [[nodiscard]] EscolhaMarcadas perguntarEscopoMarcadas(const char* titulo, const char* pergunta, qint64 marcadas);
 
         // Test hook to bypass the modal question during automated tests.
         void definirEscolhaMarcadasParaTeste(std::optional<EscolhaMarcadas> escolha);
@@ -165,6 +100,8 @@ namespace mdb2sql {
         void pesquisaCancelada();
         void relatorioSolicitado(const QString& extensao, // empty `marcadas`: every row found, no row limit
                                  const QList<QPair<QString, mdb2sql::PaginaDados>>& marcadas);
+        void achadasSolicitadas(const QString& tabela); // all its rows, for copiarPagina: not all of them are here
+        void copiado(const QString& aviso);             // what the status bar says of the copy
         void disponibilidadePesquisaAlterada(bool disponivel);
 
     private:
@@ -204,9 +141,8 @@ namespace mdb2sql {
         void reconstruirListaTabelas(const QString& preservarTabela = {});
         void aoTabelaResultadoSelecionada(int linha);
         void aoMarcasModeloAlteradas();
-        void alternarMarcaLinhaAtual();
-        void desmarcarTodas();
-        void copiarDadosResultado();
+        void copiarTexto(const QString& texto, const QString& aviso);
+        [[nodiscard]] PaginaDados paginaNaTela(const ResultadoTabelaTermos& achada) const;
         [[nodiscard]] const ResultadoTabelaTermos* tabelaResultadoAtual() const;
 
         bool bancoAberto_ = false;
@@ -218,6 +154,7 @@ namespace mdb2sql {
         ResultadoPesquisaTermos ultimoResultado_;
         qint64 ultimaDuracaoMs_ = 0;
 
+        std::function<int()> linhasNaTela_;
         QHash<QString, QSet<qint64>> marcasPorTabela_;
         std::optional<EscolhaMarcadas> escolhaMarcadasTeste_;
         int contadorPerguntasMarcadas_ = 0;

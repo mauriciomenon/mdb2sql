@@ -1,8 +1,8 @@
 #include "ui/JanelaPrincipal.h"
 
+#include "dominio/Arquivos.h"
 #include "dominio/Idioma.h"
 #include "dominio/Formatacao.h"
-#include "infra/Exportador.h"
 #include "ui/BotaoAngulo.h"
 #include "ui/CaixaAndamento.h"
 #include "ui/Caixas.h"
@@ -225,6 +225,8 @@ namespace mdb2sql {
 
         conectarSinais();
         painelTermos_->definirPreferencias(lerPreferenciasPesquisa());
+        painelTermos_->definirLinhasNaTela([this] { return linhasPorPagina(painelTermos_->gradeResultado()); });
+        painelTermos_->gradeResultado()->viewport()->installEventFilter(this);
         mostrarNulos();
         connect(abas_, &QTabWidget::currentChanged, this, &JanelaPrincipal::contarOcultas);
         connect(painelTermos_->colunas(), &ColunasDaGrade::mudou, this, &JanelaPrincipal::contarOcultas);
@@ -307,6 +309,7 @@ namespace mdb2sql {
             }
             deslocamentoAtual_ = 0;
             solicitarPaginaAtual();
+            painelTermos_->atualizarLinhasNaTela();
         });
         connect(botaoAnterior_, &QPushButton::clicked, this, [this] {
             deslocamentoAtual_ = std::max<qint64>(0, deslocamentoAtual_ - linhasPorPagina(gradeDados_));
@@ -349,6 +352,18 @@ namespace mdb2sql {
                                           t("terms.progress").arg(formatarNumeroMilhar(atual), formatarNumeroMilhar(total), tabela));
             }
         });
+        connect(painelTermos_, &PainelPesquisaAvancada::achadasSolicitadas, this, [this](const QString& tabela) {
+            controlador_.lerAchadas(painelTermos_->etapasDoResultado(), tabela);
+        });
+        connect(&controlador_, &ControladorBanco::achadasLidas, this, [this](const PaginaDados& pagina, const QString& erro) {
+            if (erro.isEmpty()) {
+                painelTermos_->copiarPagina(pagina);
+            } else {
+                avisar(t("status.table_error").arg(erro), NivelLog::Erro);
+            }
+        });
+        connect(painelTermos_, &PainelPesquisaAvancada::copiado, this, [this](const QString& aviso) { avisar(aviso, NivelLog::Info); });
+        connect(painelLog_, &PainelLog::copiado, this, [this] { avisar(t("copied.log"), NivelLog::Info); });
         connect(&controlador_, &ControladorBanco::temporariosRemovidos, this, [this](int quantos) {
             registrar(tq("log.stale_removed", quantos), NivelLog::Info);
         });
@@ -782,10 +797,10 @@ namespace mdb2sql {
         encerrarAndamento(andamentoTermos_);
         painelTermos_->aplicarResultado(resultado, duracaoMs);
         atualizarAcoesExportacao();
-        for (const QString& aviso : resultado.avisos) { // "table: error"
-            const EntradaCatalogo* tabela = modeloTabelas_->entradaPorNome(aviso.section(QStringLiteral(": "), 0, 0));
+        for (qsizetype i = 0; i < resultado.avisos.size(); ++i) {
+            const EntradaCatalogo* tabela = modeloTabelas_->entradaPorNome(resultado.tabelasDosAvisos.value(i));
             const bool jaSabido = tabela && tabela->estado == EstadoContagem::Erro; // the list already shows it without a count
-            registrar(aviso, jaSabido ? NivelLog::Info : NivelLog::Aviso);
+            registrar(resultado.avisos.at(i), jaSabido ? NivelLog::Info : NivelLog::Aviso);
         }
     }
 

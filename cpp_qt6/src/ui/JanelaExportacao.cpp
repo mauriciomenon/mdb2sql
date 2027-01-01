@@ -1,10 +1,9 @@
 // Save and export of the main window: the dialogs, the questions and what the status bar says.
+#include "dominio/Arquivos.h"
 #include "dominio/Idioma.h"
 #include "ui/JanelaPrincipal.h"
 
 #include "dominio/Formatacao.h"
-#include "infra/ConversorAccess.h"
-#include "infra/Exportador.h"
 #include "ui/CaixaAndamento.h"
 #include "ui/Caixas.h"
 #include "ui/PainelLog.h"

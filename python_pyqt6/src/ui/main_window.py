@@ -35,7 +35,7 @@ from ui.sidebar import TABLES_STYLE, Sidebar
 from ui.sql_tab import SqlTab
 from ui.terms_tab import TermsTab
 from ui.top_bar import CONTROL_HEIGHT, TAB_HEIGHT, TopBar, bar_width
-from ui.widgets import GRID_SUBMENU_WIDTH, MENU_WIDTH, SUBMENU_WIDTH, Menu, TabBar, selectable
+from ui.widgets import GRID_SUBMENU_WIDTH, MENU_WIDTH, Menu, TabBar, selectable
 from ui.worker import DatabaseWorker
 
 SEARCH_DELAY_MS = 300

@@ -59,6 +59,10 @@ add_library(
   src/dominio/Tipos.h
   src/dominio/TokenCancelamento.h
   src/dominio/Interfaces.h
+  src/dominio/Arquivos.h
+  src/dominio/Arquivos.cpp
+  src/dominio/DecimalExato.h
+  src/dominio/DecimalExato.cpp
   src/dominio/Formatacao.h
   src/dominio/Formatacao.cpp
   src/dominio/Idioma.h
@@ -120,7 +124,9 @@ add_library(
   src/modelos/ModeloPaginaTabela.h
   src/modelos/ModeloPaginaTabela.cpp
   src/modelos/ModeloListaTabelas.h
-  src/modelos/ModeloListaTabelas.cpp)
+  src/modelos/ModeloListaTabelas.cpp
+  src/modelos/OrdemResultado.h
+  src/modelos/OrdemResultado.cpp)
 target_include_directories(mdb2sql_modelos PUBLIC src)
 target_link_libraries(mdb2sql_modelos PUBLIC mdb2sql_dominio Qt6::Core)
 
@@ -136,6 +142,8 @@ set(MDB2SQL_UI_PESQUISA
     src/ui/Preferencias.cpp
     src/ui/DicaTermos.h
     src/ui/DicaTermos.cpp
+    src/ui/EtapasTermos.h
+    src/ui/EtapasTermos.cpp
     src/ui/LayoutFluxo.h
     src/ui/Tema.h
     src/ui/Textos.h

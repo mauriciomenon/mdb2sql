@@ -3,7 +3,6 @@
 # !T: Mixin of MainWindow: the methods use the window state (self) and are wired in MainWindow.init_ui
 
 from PyQt6.QtCore import QSortFilterProxyModel, Qt
-from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QMenu, QStyle, QTableView
 
 from shared.i18n import counted, tr

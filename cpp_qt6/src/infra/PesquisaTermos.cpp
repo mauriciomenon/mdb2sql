@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
+#include <utility>
 
 namespace mdb2sql {
 
@@ -218,9 +220,14 @@ namespace mdb2sql {
             return comp;
         }
 
-        bool avaliarLinhaNaEtapa(const QVariantList& valores, const QList<bool>& colNumerica,
+        // The first term of the step, in the pasted order, that finds the row; -1: none.
+        int primeiroTermoNaLinha(const QVariantList& valores, const QList<bool>& colNumerica,
                                  EtapaCompilada& etapa) {
-            bool linhaCasou = false;
+            int primeiro = -1;
+            const auto achou = [&etapa, &primeiro](int termo) {
+                etapa.encontrado[termo] = true;
+                primeiro = primeiro < 0 ? termo : std::min(primeiro, termo);
+            };
             const int nCols = static_cast<int>(valores.size());
             const int nTermos = static_cast<int>(etapa.lista.termosOriginais.size());
             for (int c = 0; c < nCols; ++c) {
@@ -233,8 +240,7 @@ namespace mdb2sql {
                     const QString normTrim = normalizarTexto(textoCelula.trimmed());
                     const auto it = etapa.indiceExato.constFind(normTrim);
                     if (it != etapa.indiceExato.cend()) {
-                        etapa.encontrado[it.value()] = true;
-                        linhaCasou = true;
+                        achou(it.value());
                     }
                     if (colNumerica.at(c) && !etapa.termosNumericos.isEmpty()) {
                         bool okNum = false;
@@ -242,8 +248,7 @@ namespace mdb2sql {
                         if (okNum && std::isfinite(valNum)) {
                             for (const auto& par : etapa.termosNumericos) {
                                 if (par.second.contains(valNum)) {
-                                    etapa.encontrado[par.first] = true;
-                                    linhaCasou = true;
+                                    achou(par.first);
                                 }
                             }
                         }
@@ -255,26 +260,47 @@ namespace mdb2sql {
                         if (chave.isEmpty()) {
                             if (etapa.lista.termosOriginais.at(t).isEmpty() &&
                                 normFull.trimmed().isEmpty()) {
-                                etapa.encontrado[t] = true;
-                                linhaCasou = true;
+                                achou(t);
                             }
                             continue;
                         }
                         if (normFull.contains(chave)) {
-                            etapa.encontrado[t] = true;
-                            linhaCasou = true;
+                            achou(t);
                         }
                     }
                 }
             }
-            return linhaCasou;
+            return primeiro;
         }
 
-        bool linhaPassaEmTodas(const QVariantList& valores, const QList<bool>& colNumerica,
-                               QList<EtapaCompilada>& etapas) {
-            return std::all_of(etapas.begin(), etapas.end(), [&](EtapaCompilada& etapa) {
-                return avaliarLinhaNaEtapa(valores, colNumerica, etapa);
-            });
+        // The first term of the last step that finds a row all the steps find; -1: one of them does not.
+        int termoDaLinha(const QVariantList& valores, const QList<bool>& colNumerica,
+                         QList<EtapaCompilada>& etapas) {
+            int termo = -1;
+            for (EtapaCompilada& etapa : etapas) {
+                termo = primeiroTermoNaLinha(valores, colNumerica, etapa);
+                if (termo < 0) {
+                    break;
+                }
+            }
+            return termo;
+        }
+
+        // The order of the other versions: by the first term that finds the row, then as in the table.
+        void ordenarPelosTermos(PaginaDados& pagina, const QList<int>& termos) {
+            QList<qsizetype> ordem(termos.size());
+            std::iota(ordem.begin(), ordem.end(), 0);
+            std::ranges::stable_sort(ordem, {}, [&termos](qsizetype i) { return termos.at(i); });
+            QList<QVariantList> linhas;
+            QList<qint64> chaves;
+            linhas.reserve(ordem.size());
+            chaves.reserve(ordem.size());
+            for (const qsizetype i : std::as_const(ordem)) {
+                linhas.append(std::move(pagina.linhas[i]));
+                chaves.append(pagina.chavesLinhas.at(i));
+            }
+            pagina.linhas = std::move(linhas);
+            pagina.chavesLinhas = std::move(chaves);
         }
 
         QVariantList lerLinha(const ICursorDados& cursor, int nCols) {
@@ -308,7 +334,7 @@ namespace mdb2sql {
                         return false;
                     }
                     linha_ = lerLinha(*origem_, static_cast<int>(numericas_.size()));
-                    if (linhaPassaEmTodas(linha_, numericas_, etapas_)) {
+                    if (termoDaLinha(linha_, numericas_, etapas_) >= 0) {
                         return true;
                     }
                 }
@@ -387,6 +413,7 @@ namespace mdb2sql {
             const auto entradas = catalogo.listarEntradas();
             if (!entradas) {
                 res.avisos.append(catalogo.erro());
+                res.tabelasDosAvisos.append(QString());
                 res.naoEncontrados = res.termosBuscados;
                 return res;
             }
@@ -395,6 +422,10 @@ namespace mdb2sql {
             }
         }
 
+        const auto avisar = [&res](const QString& tabela, const QString& erro) {
+            res.avisos.append(QStringLiteral("%1: %2").arg(tabela, erro));
+            res.tabelasDosAvisos.append(tabela);
+        };
         int numero = 0;
         for (const QString& nomeTabela : tabelasAlvo) {
             if (cancelado && cancelado()) {
@@ -407,7 +438,7 @@ namespace mdb2sql {
             QList<ColunaEsquema> esquema;
             auto cursor = catalogo.abrirCursorVarredura(nomeTabela, &esquema);
             if (!cursor) {
-                res.avisos.append(QStringLiteral("%1: %2").arg(nomeTabela, catalogo.erro()));
+                avisar(nomeTabela, catalogo.erro());
                 continue;
             }
 
@@ -423,6 +454,7 @@ namespace mdb2sql {
             hitTabela.pagina.tipos = cursor->tiposDeclarados();
 
             qint64 lidas = 0;
+            QList<int> termos; // of each row in the page
             while (cursor->proximo()) {
                 if ((lidas & 0xFF) == 0 && cancelado && cancelado()) {
                     res.cancelado = true;
@@ -431,24 +463,26 @@ namespace mdb2sql {
                 ++lidas;
 
                 QVariantList valores = lerLinha(*cursor, nCols);
-                if (linhaPassaEmTodas(valores, colNumerica, compiladas)) {
+                if (const int termo = termoDaLinha(valores, colNumerica, compiladas); termo >= 0) {
                     ++hitTabela.linhasEncontradas;
                     if (static_cast<int>(hitTabela.pagina.linhas.size()) < limitePorTabela) {
                         hitTabela.chavesEncontradas.insert(lidas);
                         hitTabela.pagina.linhas.append(std::move(valores));
                         hitTabela.pagina.chavesLinhas.append(lidas);
+                        termos.append(termo);
                     } else {
                         hitTabela.truncado = true;
                     }
                 }
             }
             if (!cursor->erro().isEmpty()) {
-                res.avisos.append(QStringLiteral("%1: %2").arg(nomeTabela, cursor->erro()));
+                avisar(nomeTabela, cursor->erro());
             }
             if (res.cancelado) {
                 break;
             }
             if (hitTabela.linhasEncontradas > 0) {
+                ordenarPelosTermos(hitTabela.pagina, termos);
                 hitTabela.pagina.totalFiltrado = hitTabela.linhasEncontradas;
                 hitTabela.pagina.truncado = hitTabela.truncado;
                 res.tabelas.append(std::move(hitTabela));

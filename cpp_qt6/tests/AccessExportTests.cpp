@@ -1,5 +1,6 @@
 // Self-contained QtTest suite for the Access converter and the CSV / SQLite exporters (zero QSKIP).
 // The real conversion uses tests/data/mdb2sql_test.mdb (generic fixture: Tipos, Medicoes de campo, Vazia).
+#include "dominio/Arquivos.h"
 #include "infra/CatalogoSqlite.h"
 #include "infra/ConversorAccess.h"
 #include "infra/Exportador.h"

@@ -140,16 +140,16 @@ namespace mdb2sql {
         void exportarSchemaDoBanco(const QString& extensao);
         void exportarBuscaEmTodas();
         void exportarRelatorioTermos(const QString& extensao, const QList<QPair<QString, PaginaDados>>& marcadas);
-        void exportarBanco(const QString& formato, const QString& extensao);
+        void exportarBanco(const QString& extensao);
         void exportarBancoPastaCsvMenu();
         void atualizarAcoesSql();
         void preencherModelosSql();
         void inserirSql(const QString& sql);
         [[nodiscard]] bool obterSelecaoGradeAtiva(const ModeloPaginaTabela** modelo,
                                                   QModelIndex* indice) const;
-        void copiarCelulaAtiva() const;   // the selected text of a box with the focus, else the cell
-        void copiarCelulaDaGrade() const;
-        void copiarLinhaAtiva(bool comCabecalho) const;
+        void copiarCelulaAtiva(); // the selected text of a box with the focus, else the cell
+        void copiarCelulaDaGrade();
+        void copiarLinhaAtiva(bool comCabecalho);
         void focarBuscaDados();
         void filtrarPelaCelula();
         void limparFiltrosAtivos();
@@ -319,8 +319,7 @@ namespace mdb2sql {
         QMenu* menuExportarSql_ = nullptr;
         QMenu* menuExportarTermos_ = nullptr;
         QAction* acaoExportarBusca_ = nullptr;
-        QAction* acaoExportarBancoXlsx_ = nullptr;
-        QAction* acaoExportarBancoDuckDb_ = nullptr;
+        QMenu* menuExportarBanco_ = nullptr;
         QAction* acaoExportarPastaCsv_ = nullptr;
         QAction* acaoFiltrarValor_ = nullptr;
         QAction* acaoLimparFiltros_ = nullptr;

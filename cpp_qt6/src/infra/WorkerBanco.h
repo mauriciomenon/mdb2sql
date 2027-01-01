@@ -7,6 +7,7 @@
 #include "infra/PesquisaTermos.h"
 
 #include <QDeadlineTimer>
+#include <QHash>
 #include <QList>
 #include <QMutex>
 #include <QObject>
@@ -56,6 +57,7 @@ namespace mdb2sql {
         void pesquisarEtapasTermos(quint64 geracaoBanco, quint64 geracaoTermos,
                                    const QList<mdb2sql::EtapaPesquisaTermos>& etapas,
                                    const QString& tabelaRestrita);
+        void lerAchadas(quint64 geracaoBanco, QList<mdb2sql::EtapaPesquisaTermos> etapas, const QString& tabela);
         void exportarTabelaCsv(quint64 geracaoBanco, const mdb2sql::ConsultaPagina& consulta,
                                const QString& destino, const mdb2sql::TokenCancelamento& token);
         void exportarSqlCsv(quint64 geracaoBanco, const QString& sql, const QString& destino,
@@ -108,6 +110,7 @@ namespace mdb2sql {
         void erroSql(quint64 geracaoBanco, quint64 geracaoSql, const QString& mensagem);
         void termosPesquisados(quint64 geracaoBanco, quint64 geracaoTermos,
                                const mdb2sql::ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
+        void achadasLidas(quint64 geracaoBanco, const mdb2sql::PaginaDados& pagina, const QString& erro);
         // `quantos`: the rows or, in the exports of several tables, the tables.
         void exportacaoConcluida(quint64 geracaoBanco, const QString& destino, bool ok,
                                  const QString& erro, qint64 quantos = 0);
@@ -177,15 +180,17 @@ namespace mdb2sql {
                                       const QString& tabelaRestrita = {});
         quint64 pesquisarTermos(const QString& texto, const OpcoesTermos& opcoes,
                                 const QString& tabelaRestrita = {});
+        // Every row the steps find in one table, for the copy: also the ones a search leaves out of its result.
+        void lerAchadas(const QList<EtapaPesquisaTermos>& etapas, const QString& tabela);
         void exportarTabelaCsv(const ConsultaPagina& consulta, const QString& destino);
         void exportarSqlCsv(const QString& sql, const QString& destino);
         void exportarPaginaCsv(const PaginaDados& pagina, const QString& destino);
         void exportarPaginasXlsx(const QList<QPair<QString, PaginaDados>>& abas,
                                  const QString& destino);
         void exportarAchadas(const QString& busca, const QStringList& tabelas, const QString& destino);
-        // Every row the steps find in each table, without the row limit of the grid.
+        // Every row the steps find in each table: the ones already read (`lidas`), else read again without a limit.
         void exportarRelatorioTermos(const QList<EtapaPesquisaTermos>& etapas, const QStringList& tabelas,
-                                     const QString& destino);
+                                     const QHash<QString, PaginaDados>& lidas, const QString& destino);
         void exportarEsquemaDoBanco(const QStringList& tabelas, const QString& nome, const QString& destino);
         void exportarBancoArquivo(const QString& destino);
         void exportarBancoPastaCsv(const QString& pastaDestino);
@@ -221,6 +226,7 @@ namespace mdb2sql {
         void sqlExecutado(const mdb2sql::PaginaDados& pagina, qint64 duracaoMs);
         void erroSql(const QString& mensagem);
         void termosPesquisados(const mdb2sql::ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
+        void achadasLidas(const mdb2sql::PaginaDados& pagina, const QString& erro);
         void exportacaoConcluida(const QString& destino, bool ok, const QString& erro, qint64 quantos);
         void copiaSqliteSalva(const QString& destino, bool ok, const QString& erro);
 

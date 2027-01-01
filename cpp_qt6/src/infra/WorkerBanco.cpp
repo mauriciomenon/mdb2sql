@@ -1,5 +1,6 @@
 #include "infra/WorkerBanco.h"
 
+#include "dominio/Arquivos.h"
 #include "dominio/Idioma.h"
 #include "infra/CatalogoDuckDb.h"
 #include "infra/CatalogoSqlite.h"
@@ -16,6 +17,7 @@
 #include <QMetaObject>
 
 #include <chrono>
+#include <limits>
 
 namespace mdb2sql {
 
@@ -421,6 +423,21 @@ namespace mdb2sql {
         emit termosPesquisados(geracaoBanco, geracaoTermos, res, ms);
     }
 
+    void WorkerBanco::lerAchadas(quint64 geracaoBanco, QList<EtapaPesquisaTermos> etapas, const QString& tabela) {
+        if (!motor_) {
+            return;
+        }
+        for (EtapaPesquisaTermos& etapa : etapas) {
+            etapa.opcoes.limiteLinhasPorTabela = std::numeric_limits<int>::max();
+        }
+        const ResultadoPesquisaTermos res = mdb2sql::pesquisarEtapasTermos(*motor_, etapas, tabela, [this, geracaoBanco] {
+            return geracaoBanco != geracaoBanco_->load(std::memory_order_acquire);
+        });
+        if (!res.cancelado) {
+            emit achadasLidas(geracaoBanco, res.tabelas.isEmpty() ? PaginaDados{} : res.tabelas.constFirst().pagina,
+                              res.avisos.join(QLatin1Char('\n')));
+        }
+    }
 
     namespace {
 
@@ -525,7 +542,7 @@ namespace mdb2sql {
 
     void WorkerBanco::exportarSqlCsv(quint64 geracaoBanco, const QString& sql,
                                      const QString& destino, const TokenCancelamento& token) {
-        executarExportacaoCursor(geracaoBanco, QStringLiteral("consulta_sql"), destino, token,
+        executarExportacaoCursor(geracaoBanco, QStringLiteral("query"), destino, token,
                                  [this, &sql] { return motor_->abrirCursorSql(sql); });
     }
 
@@ -819,6 +836,11 @@ namespace mdb2sql {
                         emit termosPesquisados(resultado, ms);
                     }
                 });
+        connect(worker_, &WorkerBanco::achadasLidas, this, [this](quint64 genBanco, const PaginaDados& pagina, const QString& erro) {
+            if (genBanco == geracaoBanco_.load(std::memory_order_acquire)) {
+                emit achadasLidas(pagina, erro);
+            }
+        });
         connect(worker_, &WorkerBanco::tabelasAchadas, this,
                 [this](quint64 genBanco, quint64 genBusca, const QList<EntradaCatalogo>& tabelas) {
                     if (genBanco == geracaoBanco_.load(std::memory_order_acquire) &&
@@ -962,11 +984,20 @@ namespace mdb2sql {
         });
     }
 
+    void ControladorBanco::lerAchadas(const QList<EtapaPesquisaTermos>& etapas, const QString& tabela) {
+        QMetaObject::invokeMethod(
+            worker_,
+            [w = worker_, genBanco = geracaoBanco_.load(std::memory_order_acquire), etapas, tabela] {
+                w->lerAchadas(genBanco, etapas, tabela);
+            },
+            Qt::QueuedConnection);
+    }
+
     void ControladorBanco::exportarRelatorioTermos(const QList<EtapaPesquisaTermos>& etapas, const QStringList& tabelas,
-                                                   const QString& destino) {
+                                                   const QHash<QString, PaginaDados>& lidas, const QString& destino) {
         iniciarExportacao([=](WorkerBanco& w, quint64 geracao, const TokenCancelamento& token) {
-            const auto abrir = [&etapas, &token](IMotorBanco& motor, const QString& tabela) {
-                return abrirCursorTermos(motor, etapas, tabela, token);
+            const auto abrir = [&etapas, &lidas, &token](IMotorBanco& motor, const QString& tabela) {
+                return lidas.contains(tabela) ? cursorDaPagina(lidas.value(tabela)) : abrirCursorTermos(motor, etapas, tabela, token);
             };
             w.exportarConjunto(geracao, tabelas, abrir, destino, token);
         });

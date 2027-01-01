@@ -27,7 +27,6 @@ namespace mdb2sql {
         bool entreAspas = false;
     };
 
-    [[nodiscard]] bool ehArquivoAccess(const QString& caminho);
     [[nodiscard]] QString mapearTipoAccessParaSqlite(const QString& tipoAccess);
     [[nodiscard]] QList<TabelaAccess> parsearSchemaAccess(const QString& textoSchema);
 

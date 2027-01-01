@@ -4,6 +4,7 @@
 
 #include "ui/Colunas.h"
 #include "ui/DicaTexto.h"
+#include "ui/PainelLog.h"
 #include "ui/PainelPesquisaAvancada.h"
 #include "ui/Tema.h"
 
@@ -56,7 +57,8 @@ namespace mdb2sql {
         rotuloOcultas_->setVisible(ocultas > 0);
     }
 
-    // Right click in a cell of any grid: the copies; in the Data tab, also the filter by the value and the mark of the row.
+    // Right click in a cell of any grid: the copies; in the Data tab, also the filters and the marks; in the Advanced Search,
+    // every row found, its marks and the report. The same items and the same order in all the versions.
     void JanelaPrincipal::abrirMenuCelula(QTableView* grade, const QPoint& pos) {
         const QModelIndex celula = grade->indexAt(pos);
         if (!celula.isValid()) {
@@ -65,8 +67,14 @@ namespace mdb2sql {
         grade->setCurrentIndex(celula);
         auto* menu = new QMenu(this);
         menu->setAttribute(Qt::WA_DeleteOnClose);
+        const auto formatosDe = [menu](const QMenu* exportar, const char* titulo) { // the items of File > Export
+            QMenu* formatos = menu->addMenu(t(titulo));
+            formatos->addActions(exportar->actions());
+            formatos->setEnabled(exportar->isEnabled());
+        };
         if (grade == gradeDados_) {
             menu->addAction(acaoFiltrarValor_);
+            menu->addAction(acaoLimparFiltros_);
             menu->addSeparator();
         }
         menu->addAction(t("action.copy_value"), this, &JanelaPrincipal::copiarCelulaDaGrade);
@@ -75,6 +83,17 @@ namespace mdb2sql {
         if (grade == gradeDados_) {
             menu->addSeparator();
             menu->addAction(acaoMarcar_);
+            formatosDe(menuExportarMarcadas_, "mark.export");
+            menu->addAction(acaoDesmarcarTodas_);
+        } else if (grade == painelTermos_->gradeResultado()) {
+            menu->addAction(t("terms.copy_hits"), painelTermos_, &PainelPesquisaAvancada::copiarDadosResultado);
+            menu->addSeparator();
+            menu->addAction(t("action.mark"), painelTermos_, &PainelPesquisaAvancada::alternarMarcaLinhaAtual)
+                ->setShortcut(Qt::Key_Space);
+            menu->addAction(t("action.unmark_all"), painelTermos_, &PainelPesquisaAvancada::desmarcarTodas)
+                ->setEnabled(painelTermos_->temMarcasNaTela());
+            menu->addSeparator();
+            formatosDe(menuExportarTermos_, "export.terms");
         }
         menu->popup(grade->viewport()->mapToGlobal(pos));
     }
@@ -113,7 +132,7 @@ namespace mdb2sql {
         return true;
     }
 
-    void JanelaPrincipal::copiarCelulaAtiva() const {
+    void JanelaPrincipal::copiarCelulaAtiva() {
         if (QWidget* foco = QApplication::focusWidget()) {
             if (auto* ed = qobject_cast<QLineEdit*>(foco)) {
                 if (ed->hasSelectedText()) {
@@ -131,7 +150,7 @@ namespace mdb2sql {
         copiarCelulaDaGrade();
     }
 
-    void JanelaPrincipal::copiarCelulaDaGrade() const {
+    void JanelaPrincipal::copiarCelulaDaGrade() {
         const ModeloPaginaTabela* modelo = nullptr;
         QModelIndex idx;
         if (!obterSelecaoGradeAtiva(&modelo, &idx) || !modelo) {
@@ -141,12 +160,11 @@ namespace mdb2sql {
         if (colDados < 0) {
             return;
         }
-        if (QClipboard* cb = QApplication::clipboard()) {
-            cb->setText(modelo->textoCelulaBruto(idx.row(), colDados));
-        }
+        QApplication::clipboard()->setText(modelo->textoCelulaBruto(idx.row(), colDados));
+        avisar(t("copied.value"), NivelLog::Info);
     }
 
-    void JanelaPrincipal::copiarLinhaAtiva(bool comCabecalho) const {
+    void JanelaPrincipal::copiarLinhaAtiva(bool comCabecalho) {
         const ModeloPaginaTabela* modelo = nullptr;
         QModelIndex idx;
         if (!obterSelecaoGradeAtiva(&modelo, &idx) || !modelo) {
@@ -156,9 +174,8 @@ namespace mdb2sql {
         if (comCabecalho) {
             texto = modelo->cabecalhoComoTsv() + QLatin1Char('\n') + texto;
         }
-        if (QClipboard* cb = QApplication::clipboard()) {
-            cb->setText(texto);
-        }
+        QApplication::clipboard()->setText(texto);
+        avisar(t(comCabecalho ? "copied.row_header" : "copied.row"), NivelLog::Info);
     }
 
 } // namespace mdb2sql

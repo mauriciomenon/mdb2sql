@@ -215,8 +215,8 @@ namespace mdb2sql {
     }
 
     bool JanelaPrincipal::eventFilter(QObject* alvo, QEvent* evento) {
-        if (alvo == gradeDados_->viewport() && evento->type() == QEvent::Resize &&
-            seletorLinhas_->currentData().toInt() == kLinhasAjustadas) {
+        if ((alvo == gradeDados_->viewport() || alvo == painelTermos_->gradeResultado()->viewport()) &&
+            evento->type() == QEvent::Resize && seletorLinhas_->currentData().toInt() == kLinhasAjustadas) {
             timerAjuste_->start();
         }
         return QMainWindow::eventFilter(alvo, evento);
@@ -229,6 +229,7 @@ namespace mdb2sql {
             deslocamentoAtual_ = deslocamentoAtual_ / linhas * linhas;
             solicitarPaginaAtual();
         }
+        painelTermos_->atualizarLinhasNaTela();
     }
 
     ConsultaPagina JanelaPrincipal::montarConsultaAtual() const {

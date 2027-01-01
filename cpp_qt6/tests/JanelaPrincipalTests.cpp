@@ -554,6 +554,16 @@ private slots:
         QVERIFY2(lido("banco.csv").contains("zeta,nome,TEXT,Sim\r\n") && lido("banco.csv").contains("alfa,id,INTEGER,Sim\r\n"),
                  lido("banco.csv").constData());
 
+        // The whole file, as in Save, but only a copy.
+        for (const char* formato : {"xlsx", "sqlite", "duckdb"}) {
+            cena.exportar(qPrintable(QStringLiteral("acaoExportarBanco_%1").arg(QLatin1StringView(formato))),
+                          cena.dir.filePath(QStringLiteral("inteiro.") + QLatin1StringView(formato)));
+            QVERIFY2(cena.achar<QLabel>("mensagemStatus")->text().startsWith(QStringLiteral("3 tabelas")), formato);
+        }
+        mdb2sql::CatalogoSqlite inteiro;
+        QVERIFY(inteiro.abrir(cena.dir.filePath(QStringLiteral("inteiro.sqlite"))));
+        QCOMPARE(inteiro.listarEntradas()->size(), 3);
+
         cena.achar<QPlainTextEdit>("caixaTermosAvancada")->setPlainText(QStringLiteral("yb"));
         cena.achar<QAction>("acaoExecutarTermos")->trigger();
         QTRY_VERIFY(cena.achar<QPushButton>("botaoSalvarTermos")->isEnabled());

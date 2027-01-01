@@ -18,17 +18,11 @@ namespace mdb2sql {
     using CallbackProgressoExportacao =
         std::function<void(int atual, int total, const QString& item)>;
 
-    // Canonical path comparison (case-insensitive on Windows) to prevent overwriting an open database.
-    [[nodiscard]] bool mesmoCaminho(const QString& a, const QString& b);
-
     // Atomic temp staging file creation and replace-on-commit rename (preserves destination on error).
     [[nodiscard]] QString criarArquivoStaging(const QString& destino, const QString& prefixo,
                                               int* seqOut = nullptr, QString* erro = nullptr);
     [[nodiscard]] bool moverStagingAtomico(const QString& staging, const QString& destino,
                                            QString* erro = nullptr);
-
-    // Safe, case-insensitively unique "<name>.csv" filenames (handles Windows CON/PRN/COM1..9/LPT1..9 and ~2).
-    [[nodiscard]] QStringList nomesArquivosCsv(const QStringList& tabelas);
 
     // Engine-neutral streaming CSV export.
     [[nodiscard]] bool exportarCursorCsv(ICursorDados& cursor, const QString& destino,

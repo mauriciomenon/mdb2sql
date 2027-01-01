@@ -129,7 +129,7 @@ namespace mdb2sql {
         qint64 linhasEncontradas = 0;
         PaginaDados pagina;
         QSet<qint64> chavesEncontradas;
-        bool truncado = false;
+        bool truncado = false; // more rows found than the ones in `pagina`
     };
 
     struct ResultadoPesquisaTermos {
@@ -138,6 +138,7 @@ namespace mdb2sql {
         QList<ResultadoTabelaTermos> tabelas;
         QList<EtapaPesquisaTermos> etapas;
         QStringList avisos;
+        QStringList tabelasDosAvisos; // the table of each one; empty: the whole search
         int repetidos = 0;
         bool cancelado = false;
     };

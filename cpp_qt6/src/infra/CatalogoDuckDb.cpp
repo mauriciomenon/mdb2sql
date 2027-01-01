@@ -1,5 +1,6 @@
 #include "infra/CatalogoDuckDb.h"
 
+#include "dominio/Arquivos.h"
 #include "dominio/Formatacao.h"
 #include "dominio/Idioma.h"
 #include "dominio/ValidadorSql.h"

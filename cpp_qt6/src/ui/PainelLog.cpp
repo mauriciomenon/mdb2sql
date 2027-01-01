@@ -71,8 +71,9 @@ namespace mdb2sql {
         }
     }
 
-    void PainelLog::copiarTudo() const {
+    void PainelLog::copiarTudo() {
         QApplication::clipboard()->setText(areaTexto_->toPlainText());
+        emit copiado();
     }
 
     void PainelLog::limpar() {

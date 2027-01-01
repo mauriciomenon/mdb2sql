@@ -2,7 +2,7 @@
 // SQL) and in which type. How a file is written and what the status bar says are in JanelaExportacao.cpp.
 #include "ui/JanelaPrincipal.h"
 
-#include "infra/Exportador.h"
+#include "dominio/Arquivos.h"
 #include "ui/Caixas.h"
 #include "ui/PainelPesquisaAvancada.h"
 #include "ui/Textos.h"
@@ -72,10 +72,8 @@ namespace mdb2sql {
                                                   {"export.xlsx", "export.csv", "export.sqlite", "export.duckdb"},
                                                   [this](const QString& extensao) { painelTermos_->pedirRelatorio(extensao); });
         menuExportar_->addSeparator();
-        acaoExportarBancoXlsx_ = separado("export.db_xlsx", "acaoExportarBancoXlsx",
-                                          [this] { exportarBanco(QStringLiteral("Excel"), QStringLiteral("xlsx")); });
-        acaoExportarBancoDuckDb_ = separado("export.db_duckdb", "acaoExportarBancoDuckDb",
-                                            [this] { exportarBanco(QStringLiteral("DuckDB"), QStringLiteral("duckdb")); });
+        menuExportarBanco_ = criarMenuDeFormatos("export.database", QStringLiteral("Banco"), {"export.xlsx", "export.sqlite", "export.duckdb"},
+                                                 [this](const QString& extensao) { exportarBanco(extensao); });
         botaoExportar_->setMenu(menuExportar_);
         painelTermos_->definirMenuExportar(menuExportarTermos_);
         connect(painelTermos_, &PainelPesquisaAvancada::relatorioSolicitado, this, &JanelaPrincipal::exportarRelatorioTermos);
@@ -232,17 +230,18 @@ namespace mdb2sql {
         }
         iniciarExportacao(destino, Gravacao::Tabelas);
         if (marcadas.isEmpty()) {
-            controlador_.exportarRelatorioTermos(painelTermos_->etapasDoResultado(), tabelas, destino);
+            controlador_.exportarRelatorioTermos(painelTermos_->etapasDoResultado(), tabelas, painelTermos_->paginasInteiras(), destino);
         } else {
             controlador_.exportarPaginasXlsx(marcadas, destino);
         }
     }
 
-    void JanelaPrincipal::exportarBanco(const QString& formato, const QString& extensao) {
+    // A copy, not a save: the converted Access file is still to be saved and the open file is the same.
+    void JanelaPrincipal::exportarBanco(const QString& extensao) {
         if (caminhoAtual_.isEmpty() || trabalhando()) {
             return;
         }
-        const QString destino = pedirArquivo(t("export.db_to").arg(formato), QFileInfo(caminhoAtual_).completeBaseName(), extensao);
+        const QString destino = pedirArquivo(t("export.database"), QFileInfo(caminhoAtual_).completeBaseName(), extensao);
         if (!destino.isEmpty()) {
             iniciarExportacao(destino, Gravacao::Tabelas);
             controlador_.exportarBancoArquivo(destino);
@@ -271,9 +270,10 @@ namespace mdb2sql {
         caminho_->setEnabled(livre);
         botaoAbrir_->setEnabled(livre);
         botaoCancelar_->setVisible(!livre);
-        for (QAction* acao : {acaoSalvar_, acaoSalvarSqlite_, acaoReabrir_, acaoFechar_, acaoExportarBancoXlsx_, acaoExportarBancoDuckDb_}) {
+        for (QAction* acao : {acaoSalvar_, acaoSalvarSqlite_, acaoReabrir_, acaoFechar_}) {
             acao->setEnabled(pode);
         }
+        menuExportarBanco_->setEnabled(pode);
         acaoExportarPastaCsv_->setEnabled(pode && modeloTabelas_->rowCount() > 0);
         acaoExportarBusca_->setEnabled(pode && achadas_ && !achadas_->isEmpty());
         botaoExportar_->setEnabled(pode);

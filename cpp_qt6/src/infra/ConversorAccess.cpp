@@ -247,11 +247,6 @@ namespace mdb2sql {
 
     } // namespace
 
-    bool ehArquivoAccess(const QString& caminho) {
-        const QString ext = QFileInfo(caminho).suffix().toLower();
-        return ext == QLatin1StringView("accdb") || ext == QLatin1StringView("mdb");
-    }
-
     QString mapearTipoAccessParaSqlite(const QString& tipoAccess) {
         // The declared types of the other stacks: the same Access file gives the same SQLite in all of them.
         static const QHash<QString, QString> tipos = {

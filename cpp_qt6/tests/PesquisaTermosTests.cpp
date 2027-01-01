@@ -134,6 +134,7 @@ private slots:
         QCOMPARE(exato.tabelas.at(1).linhasEncontradas, qint64(2)); // TAG-1, tensao nominal
         QCOMPARE(exato.avisos.size(), 1);
         QVERIFY(exato.avisos.at(0).startsWith(QStringLiteral("M_quebrada")));
+        QCOMPARE(exato.tabelasDosAvisos, QStringList{QStringLiteral("M_quebrada")}); // apart: a table may be called "A: B"
 
         // Contains: a lone combining accent folds to "" and must not match every row.
         mdb2sql::OpcoesTermos contem;
@@ -212,6 +213,16 @@ private slots:
         QCOMPARE(spyTermos.count(), 2);
         const auto ultimo = spyTermos.at(1).at(0).value<mdb2sql::ResultadoPesquisaTermos>();
         QCOMPARE(ultimo.termosBuscados, (QStringList{QStringLiteral("outro")}));
+
+        // The copy has every row, whatever the limit of the search.
+        QSignalSpy lidas(&ctrl, &mdb2sql::ControladorBanco::achadasLidas);
+        mdb2sql::OpcoesTermos uma;
+        uma.contem = true;
+        uma.limiteLinhasPorTabela = 1;
+        ctrl.lerAchadas({{QStringLiteral("o"), uma}}, QStringLiteral("A_cadastro"));
+        QVERIFY(lidas.wait(5000));
+        QCOMPARE(lidas.at(0).at(0).value<mdb2sql::PaginaDados>().linhas.size(), 3);
+        QCOMPARE(lidas.at(0).at(1).toString(), QString());
     }
 
     void pesquisaEtapasEmpilhadasEMarcas() {
