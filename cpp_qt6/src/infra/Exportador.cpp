@@ -402,8 +402,11 @@ namespace mdb2sql {
                 if (c > 0 && !escreverBytes(arquivo, sepBytes, erro)) {
                     return false;
                 }
-                if (!escreverBytes(arquivo, escaparCampoCsv(formatarCelulaCsv(valorCelula(c)), sep),
-                                   erro)) {
+                QByteArray campo = escaparCampoCsv(formatarCelulaCsv(valorCelula(c)), sep);
+                if (nCols == 1 && campo.isEmpty()) {
+                    campo = "\"\""; // programs that read a CSV skip a blank line
+                }
+                if (!escreverBytes(arquivo, campo, erro)) {
                     return false;
                 }
             }

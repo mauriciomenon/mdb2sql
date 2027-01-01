@@ -9,7 +9,7 @@ New:
 
 - Export has the same list in the five versions. "Whole database" writes every table to one Excel, SQLite or DuckDB file; it is
   a copy, and Save stays as it was. The current table, the marked rows and the SQL result also go to SQLite and DuckDB, not only
-  to CSV and Excel.
+  to CSV and Excel (in Go, Rust and Zig the result of EXPLAIN and PRAGMA goes only to CSV and Excel).
 - Go, Rust and Zig: marked rows in the Advanced Search (Space), as in Python and C++. They can be shown alone, and Copy, Save and
   Export ask whether to take all the rows found or only the marked ones. The marks stay when a step is added or removed.
 - Go, Rust and Zig: Advanced Search in steps, as in Python and C++. "In results" searches only in the rows already found, each
@@ -42,7 +42,12 @@ Fixes:
 - C++: a converted Access file left in the temporary folder by a crash is removed the next time an Access file opens.
 - Rust: in the Data tab, marking a row that moved to the top also showed a mark in the row that took its place.
 - Rust: an SQL result with repeated column names showed the values of the last one in all of them; now they are a, a_2, a_3.
+- Go: a SQLite file with a table WITHOUT ROWID (every FTS5 index has two) did not open that table, and the Advanced Search in
+  all tables failed.
+- Go: Cancel in the last moments of an export did not stop it. Now the old file stays.
 - Go: built with Go 1.26.12, which has the security fixes of the 1.26 line.
+- CSV of one column: an empty value is written as "" (Go, Rust, Zig and C++; Python already did it). Many programs skip a blank
+  line, and the row was lost. Go also keeps the line breaks inside a cell as they are.
 - Python, dark theme on Debian and Windows 10: the frame of the check boxes had the color of the background; now it shows.
 
 ## 0.3.4 (2026-12-29)

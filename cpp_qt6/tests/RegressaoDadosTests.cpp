@@ -49,7 +49,9 @@ namespace {
         const HANDLE aberta = CreateFileW(reinterpret_cast<LPCWSTR>(pasta.utf16()), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
                                           nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
         const bool feito = aberta != INVALID_HANDLE_VALUE && SetFileTime(aberta, nullptr, nullptr, &data) != 0;
-        CloseHandle(aberta);
+        if (aberta != INVALID_HANDLE_VALUE) {
+            CloseHandle(aberta);
+        }
         return feito;
 #else
         const utimbuf data{antes.toSecsSinceEpoch(), antes.toSecsSinceEpoch()};
