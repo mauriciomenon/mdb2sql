@@ -13,17 +13,14 @@
 
 namespace mdb2sql {
 
-    // Messages said in more than one place.
-    inline constexpr QStringView kNenhumBancoAberto = u"Nenhum banco aberto";
-    inline constexpr QStringView kExportacaoCancelada = u"Exportação cancelada.";
-    inline constexpr QStringView kDestinoAberto = u"Não é possível exportar sobre o arquivo aberto.";
 
     inline constexpr int kLimiteLinhasPadrao = 1000;
     inline constexpr int kLimiteLinhasMinimo = 1;
     inline constexpr int kLimiteLinhasMaximo = 10000;
     inline constexpr int kLimitePaginaPadrao = 100;
     inline constexpr int kLimiteLinhasTermosPadrao = 5000;
-    inline constexpr std::array<int, 4> kOpcoesTamanhoPagina = {50, 100, 500, 1000};
+    inline constexpr int kLinhasAjustadas = 0; // "Fit to window": the rows that fit in the grid, never sent to the database
+    inline constexpr std::array<int, 5> kOpcoesTamanhoPagina = {50, 100, 500, 1000, kLinhasAjustadas};
 
     enum class EstadoContagem {
         Pendente,
@@ -86,6 +83,8 @@ namespace mdb2sql {
         QString colunaOrdem;
         bool ordemDesc = false;
         QList<FiltroValor> filtros;
+        QSet<qint64> marcadas;   // rows that stay on top of every page
+        bool soMarcadas = false; // only them: no search, filter or page
     };
 
     struct PaginaDados {
@@ -97,6 +96,7 @@ namespace mdb2sql {
         QList<qint64> chavesLinhas;
         qint64 totalFiltrado = 0;
         qint64 deslocamento = 0;
+        qint64 linhasDaConsulta = 0; // of the page, without the marked rows put on top of it
         bool truncado = false;
     };
 
@@ -129,7 +129,7 @@ namespace mdb2sql {
         qint64 linhasEncontradas = 0;
         PaginaDados pagina;
         QSet<qint64> chavesEncontradas;
-        bool truncado = false;
+        bool truncado = false; // more rows found than the ones in `pagina`
     };
 
     struct ResultadoPesquisaTermos {
@@ -138,6 +138,7 @@ namespace mdb2sql {
         QList<ResultadoTabelaTermos> tabelas;
         QList<EtapaPesquisaTermos> etapas;
         QStringList avisos;
+        QStringList tabelasDosAvisos; // the table of each one; empty: the whole search
         int repetidos = 0;
         bool cancelado = false;
     };

@@ -6,7 +6,7 @@ import pytest
 from PyQt6.QtCore import QPoint, Qt, QTimer
 from PyQt6.QtGui import QAction, QContextMenuEvent, QFont, QFontMetrics
 from PyQt6.QtTest import QSignalSpy, QTest
-from PyQt6.QtWidgets import QAbstractScrollArea, QApplication, QCheckBox, QLabel, QRadioButton, QStyle, QStyleOptionButton, QWidget
+from PyQt6.QtWidgets import QAbstractScrollArea, QApplication, QCheckBox, QLabel, QRadioButton, QStyle, QStyleFactory, QStyleOptionButton, QWidget
 
 from shared import i18n
 from ui import theme
@@ -22,6 +22,17 @@ def _width(text: str, pt: float) -> int:  # o texto na letra do tema (pt), como 
     font = QFont(QApplication.font())
     font.setPointSizeF(pt)
     return QFontMetrics(font).horizontalAdvance(text)
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_the_check_box_shows_in_the_fusion_style(qtbot, dark: bool) -> None:
+    # Debian e Windows 10: desmarcada no tema escuro, a moldura tinha quase a cor do fundo
+    theme.apply(dark)
+    box, style = QCheckBox("x"), QStyleFactory.create("Fusion")
+    qtbot.addWidget(box)
+    box.setStyle(style)
+    image, y = box.grab().toImage(), box.sizeHint().height() // 2
+    assert [image.pixelColor(x, y).name() for x in (0, 6, 12)] == [theme.COLORS[dark][k] for k in ("control_border", "surface", "control_border")]
 
 
 @pytest.mark.parametrize("dark", [False, True])

@@ -13,7 +13,7 @@ const worker = @import("worker.zig");
 const tr = i18n.tr;
 
 // secao 22: os botoes da barra de cima e da Pesquisa Avancada com uma largura so (commonWidth), nunca a do proprio texto
-pub const same_keys = [_][]const u8{ "open", "export_button", "terms_clear", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy", "templates", "run" };
+pub const same_keys = [_][]const u8{ "open", "export_button", "terms_clear", "btn_back", "terms_search", "terms_preferences", "copy_rows", "btn_save", "copy", "templates", "run" };
 
 // !T: Common width of a group of buttons: the widest of their texts in the 3 languages plus `pad`, at least `min`. No
 // button changes size with the language or with its neighbour (owner, 26/11). `width` measures a text on the screen.
@@ -34,12 +34,36 @@ pub fn dialogWidth(comptime keys: []const []const u8, comptime width: fn ([]cons
 // !T: The export question: Whole table, Only the N rows found and Cancel with one width; the found text is measured as
 // the screen shows it in each language, N with the thousands mark (decision 2; ZI-D3: it was measured without it).
 pub fn exportScopeWidth(total: u64, comptime width: fn ([]const u8) f32, pad: f32) f32 {
-    var w = dialogWidth(&.{ "export_whole", "cancel" }, width, pad);
+    return partWidth("export_whole", "export_found", total, width, pad);
+}
+
+// The same for the marked rows of the Advanced Search: All found, Only the N marked and Cancel
+pub fn markedScopeWidth(marked: u64, comptime width: fn ([]const u8) f32, pad: f32) f32 {
+    return partWidth("terms_all_found", "terms_marked_rows", marked, width, pad);
+}
+
+fn partWidth(comptime all: []const u8, comptime part: []const u8, n: u64, comptime width: fn ([]const u8) f32, pad: f32) f32 {
+    var w = dialogWidth(&.{ all, "cancel" }, width, pad);
     for (std.enums.values(i18n.Lang)) |l| {
         var b: [160]u8 = undefined;
-        w = @max(w, width(i18n.fmtCountIn(l, &b, "export_found", total, .{total})) + pad);
+        w = @max(w, width(i18n.fmtCountIn(l, &b, part, n, .{n})) + pad);
     }
     return w;
+}
+
+// !T: What went to the clipboard, as the status bar and the Log say it (the 5 versions)
+pub const Copied = union(enum) { value, row, row_header, log, status, hits: u64, terms: u64 };
+
+pub fn copiedText(buf: []u8, what: Copied) []const u8 {
+    return switch (what) {
+        .value => tr("copied_value"),
+        .row => tr("copied_row"),
+        .row_header => tr("copied_row_header"),
+        .log => tr("copied_log"),
+        .status => tr("copied_status"),
+        .hits => |n| i18n.fmtCount(buf, "copied_hits", n, .{n}),
+        .terms => |n| i18n.fmtCount(buf, "copied_terms", n, .{n}),
+    };
 }
 
 // !T: The question of the integers that do not fit in SQLite (owner 28/12, the 5 versions): the sentence with the count of
@@ -84,7 +108,8 @@ pub fn closedByX(was_open: bool, open: bool) bool {
 pub fn userWaits(app: anytype) bool {
     return app.want_select != null or app.want_reload or app.want_run or app.want_export != null or app.want_terms or
         app.want_save != null or app.want_global or app.want_filter != null or app.want_unfilter != null or app.want_clear_filters or
-        app.want_mark != null or app.want_unmark_all or app.want_fav != null or app.want_terms_page != null or app.want_terms_copy;
+        app.want_mark != null or app.want_unmark_all or app.want_fav != null or app.want_terms_page != null or app.want_terms_copy or
+        app.want_step != null or app.want_term_mark != null or app.want_term_unmark;
 }
 
 // !T: The jobs with a progress window (title, text, bar and Cancel), as Python: the Advanced Search, an export and File >
@@ -218,19 +243,23 @@ pub const TermsState = struct {
     terms: usize, // termos da caixa, sem os repetidos e sem as linhas que as Preferencias ignoram
     scope: settings.SearchScope,
     table_open: bool, // uma tabela escolhida na lista (Tabela atual pesquisa nela)
+    steps: usize = 0, // etapas ja pesquisadas
+    can_back: bool = false, // ha uma etapa a desfazer (steps.canBack)
 };
 
-pub const TermsButtons = struct { clear: bool, search: bool, report: bool, copy_missing: bool };
+pub const TermsButtons = struct { clear: bool, search: bool, report: bool, copy_missing: bool, back: bool = false, in_results: bool = false };
 
-// !T: Advanced Search buttons. Clear: something to clear (terms or a result) and no job running. Search: some term,
-// not already searching, and with Current table a table chosen. Export..., Copy Data and Save: a report (hasTermsReport)
-// and no job running. Copy (not found): some term without rows.
+// !T: Advanced Search buttons. Clear: something to clear (terms, a result or steps) and no job running. Search: some
+// term, not already searching, and with Current table a table chosen. Export..., Copy Data and Save: a report
+// (hasTermsReport) and no job running. Copy (not found): some term without rows. Back and In results: a step searched.
 pub fn termsButtons(s: TermsState) TermsButtons {
     return .{
-        .clear = !s.busy and !(s.box_empty and s.res == null),
+        .clear = !s.busy and !(s.box_empty and s.res == null and s.steps == 0),
         .search = !s.searching and s.terms > 0 and !(s.scope == .table and !s.table_open),
         .report = hasTermsReport(s.res) and !s.busy,
         .copy_missing = missingTerms(s.res) > 0,
+        .back = !s.searching and s.can_back,
+        .in_results = !s.searching and s.steps > 0,
     };
 }
 
@@ -306,6 +335,67 @@ pub fn matchName(m: settings.TermMatch) [:0]const u8 {
     return if (m == .contains) tr("match_contains") else tr("match_whole");
 }
 
+// !T: The mode of each step of the search that gave the result, in order: "Exact → Contains"
+pub fn matchNames(buf: []u8, steps: []const terms.StepTerms) []const u8 {
+    var out: std.Io.Writer = .fixed(buf);
+    for (steps, 0..) |s, i| out.print("{s}{s}", .{ if (i > 0) " → " else "", matchName(s.match) }) catch break;
+    return out.buffered();
+}
+
+// !T: The line of a step in the terms box: "2. first, second (+3 terms) · Exact" (the screen cuts it at its width)
+const step_line_terms = 2;
+const step_tip_terms = 30;
+
+pub fn stepLine(buf: []u8, i: usize, step: *const terms.Step) []const u8 {
+    var out: std.Io.Writer = .fixed(buf);
+    writeStep(&out, i, step) catch {};
+    return out.buffered();
+}
+
+fn writeStep(out: *std.Io.Writer, i: usize, step: *const terms.Step) std.Io.Writer.Error!void {
+    const list = step.list.terms;
+    try out.print("{d}. ", .{i + 1});
+    for (list[0..@min(list.len, step_line_terms)], 0..) |term, n| try out.print("{s}{s}", .{ if (n > 0) ", " else "", term });
+    try writeMore(out, " ", list.len -| step_line_terms);
+    try out.print(" · {s}", .{matchName(step.match)});
+}
+
+// "(+3 termos)" depois de `before`; nenhum a mais: nada
+fn writeMore(out: *std.Io.Writer, before: []const u8, more: usize) std.Io.Writer.Error!void {
+    var mb: [64]u8 = undefined;
+    if (more > 0) try out.print("{s}{s}", .{ before, i18n.fmtCount(&mb, "terms_more", more, .{more}) });
+}
+
+// !T: Its tip: the step, its mode and what a click does, then the first 30 terms, one per line
+pub fn stepTip(buf: []u8, i: usize, step: *const terms.Step) []const u8 {
+    var hb: [160]u8 = undefined;
+    var out: std.Io.Writer = .fixed(buf);
+    const list = step.list.terms;
+    out.writeAll(i18n.fmt(&hb, "terms_step_tip", .{ i + 1, matchName(step.match) })) catch {};
+    for (list[0..@min(list.len, step_tip_terms)]) |term| out.print("\n{s}", .{term}) catch break;
+    writeMore(&out, "\n", list.len -| step_tip_terms) catch {};
+    return out.buffered();
+}
+
+// !T: Height of the step lines at the top of the terms box of `box_h`, with the line under them: as many as fit in half
+// of the box (one at least), the rest scrolls; 0 without steps. `line`: the height of each one.
+pub fn stepsHeight(n: usize, box_h: f32, line: f32) f32 {
+    if (n == 0) return 0;
+    const half = @floor((box_h - 2) / 2); // sem a borda da caixa
+    return @min(@as(f32, @floatFromInt(n)) * line + 1, @max(line + 1, half));
+}
+
+// !T: The rules of the empty box show under the step lines only with `room` of text height left (`pad`: above and below it)
+pub fn rulesFit(box_h: f32, steps_h: f32, pad: f32, room: f32) bool {
+    return steps_h == 0 or box_h - 2 - 2 * pad - steps_h >= room;
+}
+
+// !T: The rows the line under the grid of the Advanced Search counts: every row found or, with only the marked ones on
+// the screen, these; a row just unmarked stays on the screen until the next query, so never less than the `shown` ones
+pub fn termRows(found: u64, shown: u64, marked: usize, only_marked: bool) u64 {
+    return if (only_marked) @max(shown, marked) else found;
+}
+
 // !T: The empty terms box shows the rule and examples of both modes side by side, the chosen one first, at the left
 // (request 102; owner 16/12 ~14h10: never one under the other).
 pub fn ruleOrder(chosen: settings.TermMatch) [2]settings.TermMatch {
@@ -328,41 +418,52 @@ pub fn refresh(loaded: []const u8) Refresh {
 // !T: Name suggested in the save box of an export (no folder). `loaded`: the open file; `opened`: the file the database
 // has open (the saved SQLite of a reused Access); `table`: the table of the Data tab (null: none chosen, the table
 // exports do not run). Item 19 e: the Advanced Search report is "<database> - <tab name>" in the screen language, with
-// .xlsx, .sqlite or .duckdb by the format, never _termos or .xls. A name equal to the open file gets "_export".
+// .xlsx, .sqlite or .duckdb by the format, never _termos or .xls. A name equal to the open file is a "(copy)", as in Save.
 pub fn exportFileName(buf: []u8, kind: worker.ExportKind, loaded: []const u8, opened: []const u8, table: ?[]const u8) ?[]const u8 {
     var name_buf: [512]u8 = undefined;
-    const base: []const u8 = switch (kind) {
-        .db_duckdb, .db_sqlite, .db_xlsx, .all_csv => std.fs.path.stem(loaded),
-        .table_csv, .table_xlsx => table orelse return null,
-        .schema_csv, .schema_xlsx => std.fmt.bufPrint(&name_buf, "{s}_schema", .{table orelse return null}) catch "schema",
-        .dbschema_csv, .dbschema_xlsx => std.fmt.bufPrint(&name_buf, "{s}_schema", .{std.fs.path.stem(loaded)}) catch "schema",
-        .result_csv, .result_xlsx => "query",
-        .marked_csv, .marked_xlsx => std.fmt.bufPrint(&name_buf, "{s}_marcadas", .{table orelse return null}) catch "marcadas",
-        .terms_xlsx, .terms_csv, .terms_sqlite, .terms_duckdb => std.fmt.bufPrint(&name_buf, "{s} - {s}", .{ std.fs.path.stem(loaded), tr("tab_terms") }) catch tr("tab_terms"),
-        .global_xlsx => std.fmt.bufPrint(&name_buf, "{s}_busca", .{std.fs.path.stem(loaded)}) catch "busca",
+    const base: []const u8 = switch (kind.what()) {
+        .db, .all => std.fs.path.stem(loaded),
+        .table => table orelse return null,
+        .schema => std.fmt.bufPrint(&name_buf, "{s}_schema", .{table orelse return null}) catch "schema",
+        .dbschema => std.fmt.bufPrint(&name_buf, "{s}_schema", .{std.fs.path.stem(loaded)}) catch "schema",
+        .result => "query",
+        .marked => std.fmt.bufPrint(&name_buf, "{s}_marcadas", .{table orelse return null}) catch "marcadas",
+        .terms => std.fmt.bufPrint(&name_buf, "{s} - {s}", .{ std.fs.path.stem(loaded), tr("tab_terms") }) catch tr("tab_terms"),
+        .global => std.fmt.bufPrint(&name_buf, "{s}_busca", .{std.fs.path.stem(loaded)}) catch "busca",
     };
     const file = settings.fileName(buf, base, kind.ext());
     // DB4.duckdb exportado para .duckdb: o nome sugerido nao pode ser o do proprio arquivo aberto
     if (!std.ascii.eqlIgnoreCase(file, std.fs.path.basename(loaded)) and !std.ascii.eqlIgnoreCase(file, std.fs.path.basename(opened))) return file;
     var b2: [520]u8 = undefined;
-    return settings.fileName(buf, std.fmt.bufPrint(&b2, "{s}_export", .{base}) catch base, kind.ext());
+    return settings.fileName(buf, i18n.fmt(&b2, "copy_name", .{base}), kind.ext());
 }
 
 // !T: The save box (or the folder picker) of an export is titled as its item of the Export list, without "...", as
 // Python (ZI-A9; review 1.4.1: the Advanced Search report). File > Save has its own title (save_title).
 pub fn saveBoxTitle(kind: worker.ExportKind) []const u8 {
-    const item: []const u8 = switch (kind) {
-        .table_csv, .table_xlsx => tr("export_table"),
-        .marked_csv, .marked_xlsx => tr("export_marked"),
-        .schema_csv, .schema_xlsx => tr("export_schema"),
-        .dbschema_csv, .dbschema_xlsx => tr("export_dbschema"),
-        .all_csv => tr("export_all_csv"),
-        .result_csv, .result_xlsx => tr("export_result"),
-        .global_xlsx => tr("export_global"),
-        .terms_xlsx, .terms_csv, .terms_sqlite, .terms_duckdb => tr("export_terms"),
-        .db_duckdb, .db_sqlite, .db_xlsx => tr("save_title"),
+    const item: []const u8 = switch (kind.what()) {
+        .table => tr("export_table"),
+        .marked => tr("export_marked"),
+        .schema => tr("export_schema"),
+        .dbschema => tr("export_dbschema"),
+        .all => tr("export_all_csv"),
+        .result => tr("export_result"),
+        .global => tr("export_global"),
+        .terms => tr("export_terms"),
+        .db => tr("export_whole_db"),
     };
     return std.mem.trimEnd(u8, item, ".");
+}
+
+// !T: The last sentence of an export or of Save (the 5 versions): "N tables exported to <path>" or "N rows ...", with what
+// Excel does not hold (`cells` texts cut, `cols` columns left out) in the same line
+pub fn exportedText(buf: []u8, kind: worker.ExportKind, n: u64, dest: []const u8, cells: u64, cols: u64) []const u8 {
+    var cells_buf: [96]u8 = undefined;
+    var cols_buf: [96]u8 = undefined;
+    const cells_s = if (cells > 0) i18n.fmt(&cells_buf, "export_cut_cells", .{cells}) else "";
+    const cols_s = if (cols > 0) i18n.fmt(&cols_buf, "export_cut_cols", .{cols}) else "";
+    const unit = if (kind.saysTables()) i18n.trCount("unit_tables", n) else i18n.trCount("unit_rows", n);
+    return i18n.fmtCount(buf, "status_exported", n, .{ n, unit, dest, cells_s, cols_s });
 }
 
 // !T: A job error as the screen shows it: `short` in the status bar (or the Run line of the SQL tab), `full` in the
@@ -608,6 +709,23 @@ test "dialog buttons (decision 2): the widest text in the 3 languages + 32, neve
     try t.expectEqual(@as(f32, widest.len + 32), exportScopeWidth(1_234_567, byteWidth, 32));
     // 1 linha: o singular; poucas linhas: a largura comum da barra
     try t.expectEqual(@as(f32, "Solo la 1 fila encontrada".len + 32), exportScopeWidth(1, byteWidth, 32));
+    // a das marcadas: "Todas las encontradas" ate o numero passar dela
+    try t.expectEqual(@as(f32, "Todas las encontradas".len + 32), markedScopeWidth(3, byteWidth, 32));
+    try t.expectEqual(@as(f32, "Solo las 1.234.567 marcadas".len + 32), markedScopeWidth(1_234_567, byteWidth, 32));
+}
+
+test "what was copied, in the status bar and the Log: the sentence in the 3 languages, one and many" {
+    defer i18n.lang = .en;
+    var b: [96]u8 = undefined;
+    for ([_]i18n.Lang{ .en, .pt_br, .es }, [_][9][]const u8{
+        .{ "Copied value", "Copied row", "Copied row with header", "Copied the log", "Copied the status text", "Copied 1 row", "Copied 1,234 rows", "Copied 1 term", "Copied 2 terms" },
+        .{ "Valor copiado", "Linha copiada", "Linha com cabeçalho copiada", "Log copiado", "Texto da barra de status copiado", "1 linha copiada", "1.234 linhas copiadas", "1 termo copiado", "2 termos copiados" },
+        .{ "Valor copiado", "Fila copiada", "Fila con encabezado copiada", "Log copiado", "Texto de la barra de estado copiado", "1 fila copiada", "1.234 filas copiadas", "1 término copiado", "2 términos copiados" },
+    }) |l, want| {
+        i18n.lang = l;
+        for ([_]Copied{ .value, .row, .row_header, .log, .status, .{ .hits = 1 }, .{ .hits = 1234 }, .{ .terms = 1 }, .{ .terms = 2 } }, want) |what, text|
+            try t.expectEqualStrings(text, copiedText(&b, what));
+    }
 }
 
 test "integers past 64 bits: the question shows each value and what would be saved, 5 columns and how many are left" {
@@ -679,6 +797,9 @@ test "the row count gives way to every user request that waits for the worker, n
         want_fav: ?u8 = null,
         want_terms_page: ?u8 = null,
         want_terms_copy: bool = false,
+        want_step: ?u8 = null,
+        want_term_mark: ?u8 = null,
+        want_term_unmark: bool = false,
     };
     try t.expect(!userWaits(Wants{}));
     const info = @typeInfo(Wants).@"struct";
@@ -728,7 +849,9 @@ fn openSample(slot: *worker.Slot, path: [:0]const u8) !void {
 
 // A Pesquisa Avancada pelo trabalho .terms, como a tela; o resultado fica com quem chamou
 fn searchTerms(slot: *worker.Slot, text: []const u8, only: ?usize) !terms.Result {
-    slot.req = .{ .kind = .terms, .terms_text = text, .terms_only = only, .limit = 100 };
+    const step = try terms.Step.init(t.allocator, text, .whole, .{});
+    defer step.deinit(t.allocator);
+    slot.req = .{ .kind = .terms, .terms_steps = &.{step}, .terms_only = only, .limit = 100 };
     try slot.start();
     var out = slot.wait().?;
     defer out.deinit(t.allocator);
@@ -799,6 +922,50 @@ test "Advanced Search: the report and its buttons only with a table found, never
     s = idle;
     s.res = &none;
     try t.expect(termsButtons(s).clear);
+    // etapas (1.5.11): a caixa vazia em No resultado ainda tem o que limpar; Voltar e No resultado apagados sem etapa e
+    // enquanto pesquisa
+    s = idle;
+    s.steps = 1;
+    try t.expectEqual(TermsButtons{ .clear = true, .search = false, .report = false, .copy_missing = false, .back = false, .in_results = true }, termsButtons(s));
+    s.can_back = true;
+    try t.expect(termsButtons(s).back);
+    s.searching = true;
+    try t.expect(!termsButtons(s).back and !termsButtons(s).in_results);
+}
+
+test "steps of the Advanced Search on the screen: the line, its tip, the modes of the summary and the height in the box" {
+    defer i18n.lang = .en;
+    i18n.lang = .pt_br;
+    var b: [512]u8 = undefined;
+    const two = try terms.Step.init(t.allocator, "PT-0001\nPT-0002", .whole, .{});
+    defer two.deinit(t.allocator);
+    try t.expectEqualStrings("1. PT-0001, PT-0002 · Exato", stepLine(&b, 0, &two));
+    try t.expectEqualStrings("Etapa 1 (Exato) — clique para editar\nPT-0001\nPT-0002", stepTip(&b, 0, &two));
+    const four = try terms.Step.init(t.allocator, "a\nb\nc\nd\nd", .contains, .{});
+    defer four.deinit(t.allocator);
+    try t.expectEqualStrings("2. a, b (+2 termos) · Contém", stepLine(&b, 1, &four));
+    var long: std.ArrayList(u8) = .empty;
+    defer long.deinit(t.allocator);
+    for (0..31) |i| try long.print(t.allocator, "t{d}\n", .{i});
+    const many = try terms.Step.init(t.allocator, long.items, .contains, .{});
+    defer many.deinit(t.allocator);
+    try t.expect(std.mem.endsWith(u8, stepTip(&b, 2, &many), "\nt28\nt29\n(+1 termo)"));
+    // um termo maior que o lugar: cortado, sem erro
+    var small: [12]u8 = undefined;
+    try t.expectEqualStrings("1. PT-0001, ", stepLine(&small, 0, &two));
+    const modes = [_]terms.StepTerms{ .{ .match = .whole }, .{ .match = .contains }, .{ .match = .contains } };
+    try t.expectEqualStrings("Exato → Contém → Contém", matchNames(&b, &modes));
+    try t.expectEqualStrings("Exato", matchNames(&b, modes[0..1]));
+    // as medidas do Python (110 px: 1 etapa 25, 3 etapas 54; 80 px: 39) e as regras da caixa vazia embaixo das etapas
+    try t.expectEqual(@as(f32, 0), stepsHeight(0, 110, 24));
+    try t.expectEqual(@as(f32, 25), stepsHeight(1, 110, 24));
+    try t.expectEqual(@as(f32, 54), stepsHeight(3, 110, 24));
+    try t.expectEqual(@as(f32, 39), stepsHeight(3, 80, 24));
+    try t.expect(rulesFit(60, 0, 5, 54) and rulesFit(110, 25, 5, 54) and !rulesFit(110, 54, 5, 54) and !rulesFit(80, 25, 5, 54));
+    // "mostrando X de Y": so as marcadas conta as marcadas, e a recem-desmarcada que ainda esta na tela
+    try t.expectEqual(90, termRows(90, 50, 3, false));
+    try t.expectEqual(3, termRows(90, 3, 3, true));
+    try t.expectEqual(3, termRows(90, 3, 2, true));
 }
 
 test "Advanced Search box: input lines never change with the Preferences; ignored lines leave no term and Search off" {
@@ -971,10 +1138,30 @@ test "item 19 e: the Advanced Search report is suggested as \"<database> - Pesqu
     try t.expectEqualStrings("DB3_busca.xlsx", exportFileName(&b, .global_xlsx, loaded, loaded, null).?);
     // nome de tabela com caractere proibido em arquivo
     try t.expectEqualStrings("a_b.csv", exportFileName(&b, .table_csv, loaded, loaded, "a/b").?);
-    // o nome igual ao do arquivo aberto (DB4.duckdb para .duckdb) ou ao SQLite salvo que o substitui: _export
-    try t.expectEqualStrings("DB4_export.duckdb", exportFileName(&b, .db_duckdb, dir ++ "DB4.duckdb", dir ++ "DB4.duckdb", null).?);
-    try t.expectEqualStrings("DB3_export.sqlite", exportFileName(&b, .db_sqlite, loaded, dir ++ "db3.SQLITE", null).?);
+    // o nome igual ao do arquivo aberto (DB4.duckdb para .duckdb) ou ao SQLite salvo que o substitui: "(cópia)", como no
+    // Salvar (1.5.11, as 5 iguais; era _export)
+    try t.expectEqualStrings("DB4 (copia).duckdb", exportFileName(&b, .db_duckdb, dir ++ "DB4.duckdb", dir ++ "DB4.duckdb", null).?);
+    try t.expectEqualStrings("DB3 (copia).sqlite", exportFileName(&b, .db_sqlite, loaded, dir ++ "db3.SQLITE", null).?);
     try t.expectEqualStrings("DB3.sqlite", exportFileName(&b, .db_sqlite, loaded, loaded, null).?);
+    // SQLite e DuckDB de uma tabela, das marcadas e do SQL (1.5.11)
+    try t.expectEqualStrings("people.sqlite", exportFileName(&b, .table_sqlite, loaded, loaded, "people").?);
+    try t.expectEqualStrings("people_marcadas.duckdb", exportFileName(&b, .marked_duckdb, loaded, loaded, "people").?);
+    try t.expectEqualStrings("query.duckdb", exportFileName(&b, .result_duckdb, loaded, loaded, null).?);
+}
+
+test "the last sentence of an export: tables of the whole database, rows of one table, the whole path and what Excel left out" {
+    defer i18n.lang = .en;
+    var b: [300]u8 = undefined;
+    for ([_]i18n.Lang{ .en, .pt_br, .es }, [_][3][]const u8{
+        .{ "Exported 3 tables to C:/x/DB3.xlsx", "Exported 1 row to C:/x/t.sqlite", "Exported 2 rows to C:/x/t.xlsx | 1 cells cut to 32,767 characters" },
+        .{ "3 tabelas exportadas para C:/x/DB3.xlsx", "1 linha exportada para C:/x/t.sqlite", "2 linhas exportadas para C:/x/t.xlsx | 1 células cortadas em 32.767 caracteres" },
+        .{ "3 tablas exportadas a C:/x/DB3.xlsx", "1 fila exportada a C:/x/t.sqlite", "2 filas exportadas a C:/x/t.xlsx | 1 celdas cortadas a 32.767 caracteres" },
+    }) |l, want| {
+        i18n.lang = l;
+        try t.expectEqualStrings(want[0], exportedText(&b, .db_xlsx, 3, "C:/x/DB3.xlsx", 0, 0));
+        try t.expectEqualStrings(want[1], exportedText(&b, .table_sqlite, 1, "C:/x/t.sqlite", 0, 0));
+        try t.expectEqualStrings(want[2], exportedText(&b, .marked_xlsx, 2, "C:/x/t.xlsx", 1, 0));
+    }
 }
 
 test "the save box of every export is titled as its Export item (review 1.4.1, ZI-A9)" {
@@ -988,6 +1175,7 @@ test "the save box of every export is titled as its Export item (review 1.4.1, Z
     try t.expectEqualStrings("Current table", saveBoxTitle(.table_xlsx));
     try t.expectEqualStrings("All-tables search result (Excel)", saveBoxTitle(.global_xlsx));
     try t.expectEqualStrings("All tables to CSV (one file per table)", saveBoxTitle(.all_csv));
+    try t.expectEqualStrings("Whole database", saveBoxTitle(.db_sqlite));
     for (std.enums.values(worker.ExportKind)) |k| try t.expect(saveBoxTitle(k).len > 0);
 }
 

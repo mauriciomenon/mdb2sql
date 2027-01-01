@@ -1,4 +1,4 @@
-// Exportacao: banco inteiro para .duckdb/.sqlite/.xlsx; tabela ou resultado de SQL para .csv/.xlsx
+// Exportacao: banco inteiro para .duckdb/.sqlite/.xlsx; tabela, linhas marcadas ou resultado de SQL tambem para .csv
 // !T: Writes into a new private folder next to the target and renames at the end, so a cancelled or failed export
 // leaves no half file and never touches another file or the old target
 
@@ -6,6 +6,7 @@ package backend
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/csv"
@@ -30,7 +31,19 @@ import (
 // MaxExcelDataRows: an Excel sheet has 1,048,576 rows and the first is the header (a var so tests can split small tables)
 var MaxExcelDataRows = 1048575
 
-const maxSheetName = 31 // Excel limit, in UTF-16 units
+const (
+	maxSheetName = 31    // Excel limit, in UTF-16 units
+	maxCellText  = 32767 // the same, for the text of a cell
+)
+
+// Written is what an export wrote: the file or folder; how many rows (Rows: one table or result) or how many tables; and
+// the texts cut at the limit of an Excel cell
+type Written struct {
+	Path  string `json:"path"`
+	Count int    `json:"count"`
+	Rows  bool   `json:"rows"`
+	Cut   int    `json:"cut"`
+}
 
 var sheetBad = strings.NewReplacer(":", "_", `\`, "_", "/", "_", "?", "_", "*", "_", "[", "_", "]", "_")
 
@@ -90,7 +103,7 @@ func (m *DBManager) queryerOf(it exportItem) queryer {
 }
 
 // valuesQuery is a SELECT that returns rows under header (schema and report sheets go through the same writers as the
-// tables); an int becomes a number, anything else a text
+// tables); an int becomes a number, nil NULL, anything else a text
 func valuesQuery(header []string, rows [][]any) string {
 	cols := make([]string, len(header))
 	if len(rows) == 0 {
@@ -103,9 +116,12 @@ func valuesQuery(header []string, rows [][]any) string {
 	for i, r := range rows {
 		cells := make([]string, len(r))
 		for j, v := range r {
-			if n, ok := v.(int); ok {
-				cells[j] = fmt.Sprint(n)
-			} else {
+			switch v.(type) {
+			case nil:
+				cells[j] = "NULL"
+			case int:
+				cells[j] = fmt.Sprint(v)
+			default:
 				cells[j] = quoteLiteral(fmt.Sprint(v))
 			}
 		}
@@ -129,13 +145,16 @@ var (
 )
 
 // uniqueFold gives a name already taken, ignoring case (as file and table names do), the suffix " (2)", " (3)"...
-func uniqueFold(names []string) []string {
+func uniqueFold(names []string) []string { return uniqueAs("%s (%d)", names) }
+
+// uniqueAs gives a name already taken, ignoring case, its base and a number (2, 3...) in format
+func uniqueAs(format string, names []string) []string {
 	used := map[string]bool{}
 	out := make([]string, len(names))
 	for i, base := range names {
 		name := base
 		for k := 2; used[strings.ToLower(name)]; k++ {
-			name = fmt.Sprintf("%s (%d)", base, k)
+			name = fmt.Sprintf(format, base, k)
 		}
 		used[strings.ToLower(name)] = true
 		out[i] = name
@@ -215,145 +234,183 @@ func (m *DBManager) savedSelectsOf(items []exportItem, only string) bool {
 }
 
 // ExportDatabase writes every table to out; format is "duckdb", "sqlite" or "xlsx"; wide: see copyDatabase
-func (m *DBManager) ExportDatabase(ctx context.Context, format, out string, progress Progress, wide ...string) error {
+func (m *DBManager) ExportDatabase(ctx context.Context, format, out string, progress Progress, wide ...string) (Written, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return noDatabase()
+		return Written{}, noDatabase()
 	}
 	items := tableItems(m.tableList)
 	m.savedSelects(items)
-	return m.writeAtomically(out, func(tmp string) error {
-		switch format {
-		case "duckdb", "sqlite":
-			return copyDatabase(ctx, m.conn, format, tmp, items, progress, wide)
-		case "xlsx":
-			return m.writeXLSX(ctx, tmp, items, progress, 0)
-		}
-		return fmt.Errorf("unknown export format %q", format)
-	})
+	return m.writeTables(ctx, items, format, out, progress, wide)
 }
 
-// ExportTable writes one table to out (format "csv" or "xlsx"): every row, or with a search or filters only the rows
-// the Data tab finds with them (the user chose "only the rows found")
-func (m *DBManager) ExportTable(ctx context.Context, table, format, out string, progress Progress, search string, filters ...Filter) error {
+// ExportTable writes one table to out (see writeFile): every row, or with a search or filters only the rows the Data tab
+// finds with them (the user chose "only the rows found"); by: the order of its grid (nil: the table order)
+func (m *DBManager) ExportTable(ctx context.Context, table, format, out string, progress Progress, search string, filters []Filter, by *Sort, wide ...string) (Written, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return noDatabase()
+		return Written{}, noDatabase()
 	}
 	if _, err := m.validateTableName(table); err != nil {
-		return err
+		return Written{}, err
 	}
 	total, err := m.rowCount(ctx, table, search, filters...)
 	if err != nil {
-		return err
+		return Written{}, err
 	}
 	where, args, err := m.tableWhere(table, filters, search)
 	if err != nil {
-		return err
+		return Written{}, err
 	}
-	return m.exportOne(ctx, exportItem{name: table, query: "SELECT * FROM " + quoteIdent(table) + where, args: args}, format, out, progress, total)
+	rowID, err := m.hasRowID(table)
+	if err != nil {
+		return Written{}, err
+	}
+	r := m.rowsOf(table, rowID)
+	order, err := m.sortedBy(table, by, r.id)
+	if err != nil {
+		return Written{}, err
+	}
+	return m.writeFile(ctx, []exportItem{{name: table, query: "SELECT " + r.cols + " FROM " + r.from + where + order, args: args}}, format, out, progress, total, wide)
 }
 
-// ExportQuery writes the full result of a SQL tab query to out (format "csv" or "xlsx"); the sheet is "Result". The
-// query runs as in the SQL tab: only reads, inside a read-only transaction (readonly.go).
-func (m *DBManager) ExportQuery(ctx context.Context, query, format, out string, progress Progress) error {
+// ExportQuery writes the full result of a SQL tab query to out (see writeFile); the sheet is QueryTable, as the table of a
+// SQLite or DuckDB file QueryTable. The query runs as in the SQL tab: only reads, inside a read-only transaction
+// (readonly.go); that connection cannot write a database, so there the checked query runs on another one, as a subquery
+// (the open file is attached read-only)
+func (m *DBManager) ExportQuery(ctx context.Context, query, format, out string, progress Progress, wide ...string) (Written, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return noDatabase()
+		return Written{}, noDatabase()
 	}
 	conn, done, err := m.readOnlyConn(ctx, query)
 	if err != nil {
-		return err
+		return Written{}, err
+	}
+	if format == "sqlite" || format == "duckdb" {
+		it, err := resultTable(ctx, conn, query)
+		done() // the pool has one connection
+		if err != nil {
+			return Written{}, err
+		}
+		return m.writeFile(ctx, []exportItem{it}, format, out, progress, 0, wide)
 	}
 	defer done()
-	return m.exportOne(ctx, exportItem{name: "Result", query: query, on: conn}, format, out, progress, 0)
+	return m.writeFile(ctx, []exportItem{{name: QueryTable, query: query, on: conn}}, format, out, progress, 0, nil)
 }
 
-// ExportMarked writes the marked rows of table (see markedTail) to out (format "csv" or "xlsx"): every column, in
-// table order
-func (m *DBManager) ExportMarked(ctx context.Context, table string, marks []map[string]any, format, out string, progress Progress) error {
+// QueryTable is the table of the SQL result in a SQLite or DuckDB file, and the file name the save box proposes
+const QueryTable = "query"
+
+// resultTable is the result of query as the rows of a table: of its last statement (the one the SQL tab shows), with a
+// repeated column renamed (uniqueNames)
+func resultTable(ctx context.Context, conn *sql.Conn, query string) (exportItem, error) {
+	last, err := lastStatement(conn, query)
+	if err != nil {
+		return exportItem{}, err
+	}
+	table, err := describeForSQLite(ctx, conn, last)
+	if err != nil {
+		return exportItem{}, err
+	}
+	cols := uniqueNames(table.names)
+	for i, c := range cols {
+		cols[i] = quoteIdent(c)
+	}
+	return exportItem{name: QueryTable, query: "SELECT * FROM (" + last + "\n) AS q(" + strings.Join(cols, ", ") + ")"}, nil
+}
+
+// ExportMarked writes the marked rows of table (see markedTail) to out (see writeFile): every column, in table order
+func (m *DBManager) ExportMarked(ctx context.Context, table string, marks []map[string]any, format, out string, progress Progress, wide ...string) (Written, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return noDatabase()
+		return Written{}, noDatabase()
 	}
-	sel, from, args, _, err := m.markedTail(table, marks)
+	r, tail, args, err := m.markedTail(table, marks)
 	if err != nil {
-		return err
+		return Written{}, err
 	}
-	if from == "" {
-		return fmt.Errorf("no marked row")
+	if tail == "" {
+		return Written{}, fmt.Errorf("no marked row")
 	}
-	return m.exportOne(ctx, exportItem{name: table, query: "SELECT " + sel + from, args: args}, format, out, progress, len(marks))
+	return m.writeFile(ctx, []exportItem{{name: table, query: "SELECT " + r.cols + tail, args: args}}, format, out, progress, len(marks), wide)
 }
 
 // ExportSchema writes the schema of table, or with table "" of every table, to out (format "csv" or "xlsx"): the
-// columns of the Schema tab under its translated titles (Column, Type, Nullable; the database schema starts with
-// Table), nullability as the translated Yes/No
-func (m *DBManager) ExportSchema(ctx context.Context, table, format, out string, progress Progress) error {
+// columns of the Schema tab under its translated titles (Column, Type, Nullable and, of a table with a primary key,
+// Primary key; the database schema starts with Table and has no key), nullability as the translated Yes/No
+func (m *DBManager) ExportSchema(ctx context.Context, table, format, out string, progress Progress) (Written, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return noDatabase()
+		return Written{}, noDatabase()
 	}
 	header := []string{i18n.T("schema.table"), i18n.T("schema.column"), i18n.T("schema.type"), i18n.T("schema.nullable")}
-	tables, sheet := m.tableList, i18n.T("tab.schema")
+	tables, sheet, first := m.tableList, i18n.T("tab.schema"), 0
 	if table != "" {
-		tables, sheet, header = []string{table}, table, header[1:]
+		tables, sheet, first = []string{table}, table, 1
 	}
 	var rows [][]any
 	for _, t := range tables {
 		schema, err := m.fileSchema(t)
 		if err != nil {
-			return err
+			return Written{}, err
+		}
+		hasKey := table != "" && slices.ContainsFunc(schema, func(c ColumnSchema) bool { return c.Key > 0 })
+		if hasKey {
+			header = append(header, i18n.T("schema.key"))
 		}
 		for _, c := range schema {
-			row := []any{t, c.Name, c.Decl, i18n.T("schema.yes")}
+			row := []any{t, c.Name, c.Decl, i18n.T("schema.yes"), nil}
 			if c.Null == "NO" {
 				row[3] = i18n.T("schema.no")
 			}
-			rows = append(rows, row[4-len(header):])
+			if c.Key > 0 {
+				row[4] = c.Key
+			}
+			rows = append(rows, row[first:len(header)])
 		}
 	}
-	return m.exportOne(ctx, exportItem{name: sheet, query: valuesQuery(header, rows)}, format, out, progress, len(rows))
+	return m.writeFile(ctx, []exportItem{{name: sheet, query: valuesQuery(header[first:], rows)}}, format, out, progress, len(rows), nil)
 }
 
 // ExportTablesCSV writes every table to dir, one "<table>.csv" each (see CSVNames)
-func (m *DBManager) ExportTablesCSV(ctx context.Context, dir string, progress Progress) error {
+func (m *DBManager) ExportTablesCSV(ctx context.Context, dir string, progress Progress) (Written, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return noDatabase()
+		return Written{}, noDatabase()
 	}
 	return m.writeCSVFolder(ctx, dir, tableItems(m.tableList), progress)
 }
 
 // ExportSearch writes the result of the "All tables" search to an Excel file: one sheet per table of tables (the ones
 // with a match) with the rows the Data tab search finds there, every column
-func (m *DBManager) ExportSearch(ctx context.Context, search string, tables []string, out string, progress Progress) error {
+func (m *DBManager) ExportSearch(ctx context.Context, search string, tables []string, out string, progress Progress) (Written, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.conn == nil {
-		return noDatabase()
+		return Written{}, noDatabase()
 	}
 	if len(tables) == 0 {
-		return fmt.Errorf("no table to export")
+		return Written{}, fmt.Errorf("no table to export")
 	}
 	items := make([]exportItem, len(tables))
 	for i, t := range tables {
 		if _, err := m.validateTableName(t); err != nil {
-			return err
+			return Written{}, err
 		}
 		where, args, err := m.tableWhere(t, nil, search)
 		if err != nil {
-			return err
+			return Written{}, err
 		}
 		items[i] = exportItem{name: t, query: "SELECT * FROM " + quoteIdent(t) + where, args: args}
 	}
-	return m.writeAtomically(out, func(tmp string) error { return m.writeXLSX(ctx, tmp, items, progress, 0) })
+	return m.writeTables(ctx, items, "xlsx", out, progress, nil)
 }
 
 // renameFile is os.Rename; a test makes one rename of a folder export fail
@@ -379,7 +436,7 @@ func KeptLine(err error) string {
 
 // writeCSVFolder writes one CSV per item into dir (names by CSVNames): all of them go to a private folder inside dir
 // first and are moved at the end, so a cancelled or failed export leaves dir as it was
-func (m *DBManager) writeCSVFolder(ctx context.Context, dir string, items []exportItem, progress Progress) error {
+func (m *DBManager) writeCSVFolder(ctx context.Context, dir string, items []exportItem, progress Progress) (Written, error) {
 	sheets := make([]string, len(items))
 	for i, it := range items {
 		sheets[i] = it.name
@@ -387,7 +444,7 @@ func (m *DBManager) writeCSVFolder(ctx context.Context, dir string, items []expo
 	names := CSVNames(sheets)
 	tmp, err := os.MkdirTemp(dir, ".mdb2sql-export-*")
 	if err != nil {
-		return err
+		return Written{}, err
 	}
 	keep := false // an old file the undo could not put back is still in tmp
 	defer func() {
@@ -397,20 +454,20 @@ func (m *DBManager) writeCSVFolder(ctx context.Context, dir string, items []expo
 	}()
 	for i, it := range items {
 		progress(i, len(items), it.name)
-		if err := m.writeCSV(ctx, filepath.Join(tmp, names[i]), it, func(int, int, string) {}, 0); err != nil {
+		if err := m.writeCSV(ctx, filepath.Join(tmp, names[i]), it, func(int, int, string) {}, 0, &Written{}); err != nil {
 			if ctx.Err() != nil {
-				return errors.New(i18n.T("err.exportCancelled"))
+				return Written{}, errors.New(i18n.T("err.exportCancelled"))
 			}
-			return fmt.Errorf("%s: %w", it.name, err)
+			return Written{}, fmt.Errorf("%s: %w", it.name, err)
 		}
 		if ctx.Err() != nil { // a small table ends before its writer looks at the cancel
-			return errors.New(i18n.T("err.exportCancelled"))
+			return Written{}, errors.New(i18n.T("err.exportCancelled"))
 		}
 	}
 	progress(len(items), len(items), "")
 	var backups, moved []string
 	// every step is tried; when one fails, tmp (with the old files) is kept and the error names it
-	undo := func(err error) error {
+	undo := func(err error) (Written, error) {
 		failed := false
 		for _, name := range moved {
 			failed = os.Remove(filepath.Join(dir, name)) != nil || failed
@@ -419,9 +476,9 @@ func (m *DBManager) writeCSVFolder(ctx context.Context, dir string, items []expo
 			failed = renameFile(filepath.Join(tmp, name+".old"), filepath.Join(dir, name)) != nil || failed
 		}
 		if keep = failed; failed {
-			return &KeptError{err, tmp}
+			return Written{}, &KeptError{err, tmp}
 		}
-		return err
+		return Written{}, err
 	}
 	// a file held by another program fails here, before anything is replaced; a folder would go with tmp: not moved
 	for _, name := range names {
@@ -439,30 +496,51 @@ func (m *DBManager) writeCSVFolder(ctx context.Context, dir string, items []expo
 		}
 		moved = append(moved, name)
 	}
-	return nil
+	return Written{Path: dir, Count: len(items)}, nil
 }
 
-func (m *DBManager) exportOne(ctx context.Context, it exportItem, format, out string, progress Progress, total int) error {
-	return m.writeAtomically(out, func(tmp string) error {
+// writeFile writes items to out: a CSV (its only item), or a sheet (xlsx) or a table (sqlite, duckdb; wide: see
+// copyDatabase) for each; it counts their rows. total: see rowProgress
+func (m *DBManager) writeFile(ctx context.Context, items []exportItem, format, out string, progress Progress, total int, wide []string) (Written, error) {
+	w := Written{Path: out, Rows: true}
+	err := m.writeAtomically(ctx, out, func(tmp string) error {
 		switch format {
 		case "csv":
-			return m.writeCSV(ctx, tmp, it, progress, total)
+			return m.writeCSV(ctx, tmp, items[0], progress, total, &w)
 		case "xlsx":
-			return m.writeXLSX(ctx, tmp, []exportItem{it}, progress, total)
+			return m.writeXLSX(ctx, tmp, items, progress, total, &w)
+		case "sqlite", "duckdb":
+			return copyDatabase(ctx, m.conn, format, tmp, items, progress, wide, &w)
 		}
 		return fmt.Errorf("unknown export format %q", format)
 	})
+	if err != nil {
+		return Written{}, err
+	}
+	return w, nil
+}
+
+// writeTables is writeFile of whole tables or of a report with one sheet or table per table: it counts the tables
+func (m *DBManager) writeTables(ctx context.Context, items []exportItem, format, out string, progress Progress, wide []string) (Written, error) {
+	w, err := m.writeFile(ctx, items, format, out, progress, 0, wide)
+	if err == nil {
+		w.Count, w.Rows = len(items), false
+	}
+	return w, err
 }
 
 // SaveConverted copies the SQLite file an Access file was converted to (File > Save as SQLite); the database stays
 // open on the temporary file
-func (m *DBManager) SaveConverted(out string) error {
+func (m *DBManager) SaveConverted(ctx context.Context, out string) (Written, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.converted == "" {
-		return fmt.Errorf("no converted file")
+		return Written{}, fmt.Errorf("no converted file")
 	}
-	return m.writeAtomically(out, func(tmp string) error { return copyFile(m.converted, tmp) })
+	if err := m.writeAtomically(ctx, out, func(tmp string) error { return copyFile(ctx, m.converted, tmp) }); err != nil {
+		return Written{}, err
+	}
+	return Written{Path: out, Count: len(m.tableList)}, nil
 }
 
 // SamePath tells whether two paths name the same file by their text: on Windows without case and with / as \
@@ -475,7 +553,7 @@ func SamePath(a, b string) bool {
 	return a == b
 }
 
-func (m *DBManager) writeAtomically(out string, write func(tmp string) error) error {
+func (m *DBManager) writeAtomically(ctx context.Context, out string, write func(tmp string) error) error {
 	// never over the open file, nor over the temporary SQLite an Access file is read from
 	if same, _ := filepath.Abs(out); m.currentDB != "" && (SamePath(same, m.currentDB) || (m.converted != "" && SamePath(same, m.converted))) {
 		return errors.New(i18n.T("err.exportOverOpen"))
@@ -488,10 +566,14 @@ func (m *DBManager) writeAtomically(out string, write func(tmp string) error) er
 	}
 	defer os.RemoveAll(dir)
 	tmp := filepath.Join(dir, filepath.Base(out))
-	if err := write(tmp); err != nil {
-		if errors.Is(err, context.Canceled) {
-			return errors.New(i18n.T("err.exportCancelled"))
-		}
+	err = write(tmp)
+	if err == nil {
+		err = ctx.Err() // Cancel while the last bytes were written
+	}
+	if errors.Is(err, context.Canceled) {
+		return errors.New(i18n.T("err.exportCancelled"))
+	}
+	if err != nil {
 		return err
 	}
 	// Rename replaces the old target in one step (MoveFileEx REPLACE_EXISTING); if it fails the old target stays
@@ -567,7 +649,7 @@ func beyondInt64(ctx context.Context, conn *sql.Conn, it exportItem, names []str
 		found[i] = WideColumn{Table: it.name, Column: name, Limit: maxInt64}
 		ptrs = append(ptrs, &found[i].Count, &found[i].Value)
 	}
-	if err := conn.QueryRowContext(ctx, "SELECT "+strings.Join(exprs, ", ")+" FROM ("+it.query+")").Scan(ptrs...); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT "+strings.Join(exprs, ", ")+" FROM ("+it.query+")", it.args...).Scan(ptrs...); err != nil {
 		return nil, err
 	}
 	for i := range found {
@@ -582,8 +664,8 @@ func beyondInt64(ctx context.Context, conn *sql.Conn, it exportItem, names []str
 // it; big are the columns HUGEINT, UHUGEINT and UBIGINT
 type sqliteTable struct{ names, defs, exprs, big []string }
 
-func describeForSQLite(ctx context.Context, conn *sql.Conn, query string) (t sqliteTable, err error) {
-	rows, err := conn.QueryContext(ctx, "SELECT column_name, column_type FROM (DESCRIBE "+query+")")
+func describeForSQLite(ctx context.Context, conn *sql.Conn, query string, args ...any) (t sqliteTable, err error) {
+	rows, err := conn.QueryContext(ctx, "SELECT column_name, column_type FROM (DESCRIBE "+query+"\n)", args...)
 	if err != nil {
 		return t, err
 	}
@@ -617,27 +699,27 @@ func (t *sqliteTable) choose(beyond []WideColumn, choice string) {
 
 // copySQLiteTable creates the table in the attached SQLite file with typed columns (raw DDL through sqlite_query,
 // because DuckDB's own CREATE TABLE would declare only BIGINT/DOUBLE/VARCHAR/BLOB) and inserts the rows. With integers
-// beyond 64 bits in this table or an earlier one and no choice for them (wide), it only adds its columns to asked
-func copySQLiteTable(ctx context.Context, conn *sql.Conn, it exportItem, wide []string, asked *WideIntegers) error {
-	table, err := describeForSQLite(ctx, conn, it.query)
+// beyond 64 bits in this table or an earlier one and no choice for them (wide), it only adds its columns to asked (nil
+// result)
+func copySQLiteTable(ctx context.Context, conn *sql.Conn, it exportItem, wide []string, asked *WideIntegers) (sql.Result, error) {
+	table, err := describeForSQLite(ctx, conn, it.query, it.args...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	beyond, err := beyondInt64(ctx, conn, it, table.big)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(wide) > 0 {
 		table.choose(beyond, wide[0])
 	} else if asked.Columns = append(asked.Columns, beyond...); len(asked.Columns) > 0 {
-		return nil
+		return nil, nil
 	}
 	if err := createSQLiteTable(ctx, conn, it.name, table.defs); err != nil {
-		return err
+		return nil, err
 	}
-	_, err = conn.ExecContext(ctx, fmt.Sprintf("INSERT INTO "+outDB+".%s SELECT %s FROM (%s)",
-		quoteIdent(it.name), strings.Join(table.exprs, ", "), it.query))
-	return err
+	return conn.ExecContext(ctx, fmt.Sprintf("INSERT INTO "+outDB+".%s SELECT %s FROM (%s)",
+		quoteIdent(it.name), strings.Join(table.exprs, ", "), it.query), it.args...)
 }
 
 // createSQLiteTable creates table in the attached SQLite file mdb2sql_out with defs ("name TYPE") as SQLite declares them
@@ -647,26 +729,38 @@ func createSQLiteTable(ctx context.Context, conn *sql.Conn, table string, defs [
 	return err
 }
 
-// copyDatabase attaches the target file and copies each item: DuckDB with CREATE TABLE AS, SQLite typed (wide: the
-// choice for the integers SQLite cannot hold; empty: they stop it with WideIntegers, every column of the file in it)
-func copyDatabase(ctx context.Context, db *sql.DB, format, path string, items []exportItem, progress Progress, wide []string) error {
+// copyDatabase attaches the target file and copies each item (two names that differ only in case: uniqueFold): DuckDB with
+// CREATE TABLE AS, SQLite typed (wide: the choice for the integers SQLite cannot hold; empty: they stop it with
+// WideIntegers, every column of the file in it)
+func copyDatabase(ctx context.Context, db *sql.DB, format, path string, items []exportItem, progress Progress, wide []string, w *Written) error {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
+	names := make([]string, len(items))
+	for i, it := range items {
+		names[i] = it.name
+	}
+	names = uniqueFold(names)
 	return intoFile(ctx, conn, format, path, func() error {
 		asked := &WideIntegers{}
 		for i, it := range items {
+			it.name = names[i]
 			progress(i, len(items), it.name)
+			var res sql.Result
 			var err error
 			if format == "sqlite" {
-				err = copySQLiteTable(ctx, conn, it, wide, asked)
+				res, err = copySQLiteTable(ctx, conn, it, wide, asked)
 			} else {
-				_, err = conn.ExecContext(ctx, fmt.Sprintf("CREATE TABLE "+outDB+".%s AS %s", quoteIdent(it.name), it.query))
+				res, err = conn.ExecContext(ctx, fmt.Sprintf("CREATE TABLE "+outDB+".%s AS %s", quoteIdent(it.name), it.query), it.args...)
 			}
 			if err != nil {
 				return fmt.Errorf("%s: %w", it.name, err)
+			}
+			if res != nil {
+				n, _ := res.RowsAffected()
+				w.Count += int(n)
 			}
 		}
 		if len(asked.Columns) > 0 {
@@ -729,7 +823,7 @@ func rowProgress(ctx context.Context, progress Progress, label string, total int
 	}
 }
 
-func (m *DBManager) writeCSV(ctx context.Context, path string, it exportItem, progress Progress, total int) error {
+func (m *DBManager) writeCSV(ctx context.Context, path string, it exportItem, progress Progress, total int, written *Written) error {
 	rows, err := m.queryerOf(it).QueryContext(ctx, it.query, it.args...)
 	if err != nil {
 		return err
@@ -747,9 +841,23 @@ func (m *DBManager) writeCSV(ctx context.Context, path string, it exportItem, pr
 	defer f.Close()
 	bw := bufio.NewWriter(f)
 	bw.WriteString("\xEF\xBB\xBF") // BOM: Excel then reads the file as UTF-8
-	w := csv.NewWriter(bw)
-	w.UseCRLF = true
-	if err := w.Write(cols); err != nil {
+	var line bytes.Buffer
+	w := csv.NewWriter(&line) // its UseCRLF would also change the breaks inside a cell
+	write := func(record []string) error {
+		line.Reset()
+		if err := w.Write(record); err != nil {
+			return err
+		}
+		w.Flush()
+		text := bytes.TrimSuffix(line.Bytes(), []byte("\n"))
+		if len(text) == 0 {
+			text = []byte(`""`) // the only cell, empty: programs that read a CSV skip a blank line
+		}
+		bw.Write(text)
+		_, err := bw.WriteString("\r\n")
+		return err
+	}
+	if err := write(cols); err != nil {
 		return err
 	}
 	values, ptrs := scanTargets(len(cols))
@@ -763,18 +871,15 @@ func (m *DBManager) writeCSV(ctx context.Context, path string, it exportItem, pr
 		for i, v := range values {
 			record[i] = cellString(v)
 		}
-		if err := w.Write(record); err != nil {
+		if err := write(record); err != nil {
 			return err
 		}
+		written.Count++
 		if err := onRow(n); err != nil {
 			return err
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return err
-	}
-	w.Flush()
-	if err := w.Error(); err != nil {
 		return err
 	}
 	if err := bw.Flush(); err != nil {
@@ -793,7 +898,7 @@ func scanTargets(n int) ([]any, []any) {
 }
 
 // writeXLSX writes one sheet per item (more when an item has more rows than an Excel sheet holds)
-func (m *DBManager) writeXLSX(ctx context.Context, path string, items []exportItem, progress Progress, total int) error {
+func (m *DBManager) writeXLSX(ctx context.Context, path string, items []exportItem, progress Progress, total int, w *Written) error {
 	f := excelize.NewFile()
 	defer f.Close()
 	used := map[string]bool{}
@@ -805,7 +910,7 @@ func (m *DBManager) writeXLSX(ctx context.Context, path string, items []exportIt
 		} else {
 			progress(i, len(items), it.name)
 		}
-		if err := m.writeSheets(ctx, f, used, &first, it, onRow); err != nil {
+		if err := m.writeSheets(ctx, f, used, &first, it, onRow, w); err != nil {
 			return fmt.Errorf("%s: %w", it.name, err)
 		}
 	}
@@ -815,7 +920,7 @@ func (m *DBManager) writeXLSX(ctx context.Context, path string, items []exportIt
 	return f.SaveAs(path)
 }
 
-func (m *DBManager) writeSheets(ctx context.Context, f *excelize.File, used map[string]bool, first *bool, it exportItem, onRow func(int) error) error {
+func (m *DBManager) writeSheets(ctx context.Context, f *excelize.File, used map[string]bool, first *bool, it exportItem, onRow func(int) error, w *Written) error {
 	// counted and measured before the rows are read, on their own connection: the pool has one connection (openMemory)
 	// and a SQL tab result has its read-only one. A query that cannot be counted (EXPLAIN) fails in the parser, which
 	// leaves the read-only transaction usable (TestSQLTabIsReadOnly exports one)
@@ -889,7 +994,14 @@ func (m *DBManager) writeSheets(ctx context.Context, f *excelize.File, used map[
 		fixUUIDs(values, uuids)
 		for i, v := range values {
 			cells[i] = xlsxValue(v)
+			if s, ok := cells[i].(string); ok && len(s) > maxCellText { // bytes: never fewer than the UTF-16 units
+				if cut := truncUTF16(s, maxCellText); cut != s {
+					cells[i] = cut
+					w.Cut++
+				}
+			}
 		}
+		w.Count++
 		line++
 		cell, _ := excelize.CoordinatesToCellName(1, line)
 		if err := sw.SetRow(cell, cells); err != nil {

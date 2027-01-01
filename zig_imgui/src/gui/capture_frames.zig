@@ -196,6 +196,21 @@ pub fn check(c: *Capture, app: *const App) void {
             for (want, 0..) |name, k| if (k >= order.len or !std.mem.eql(u8, app.db.table_names[order[k]], name))
                 return c.note(app.gpa, "the favorite tables are not at the top in alphabetical order");
         },
+        // 1.5.11: a lista da unica etapa vira a linha dela e a caixa fica vazia; outra pesquisa e mais uma etapa
+        .terms_target => if (app.steps.shown().len != 1 or app.terms_text[0] != 0) c.note(app.gpa, "In results did not turn the list into the line of the first step"),
+        .terms_more => {
+            const n = if (app.terms_res) |*r| r.steps.len else 0;
+            if (n != c.hidden_before + 1 or n != app.steps.shown().len or app.terms_text[0] != 0) c.note(app.gpa, "the search in the results is not one more step with an empty box");
+        },
+        .terms_back => if (app.steps.done().len + 1 != c.hidden_before or app.terms_text[0] == 0) c.note(app.gpa, "Back did not undo the last step and give its list back"),
+        .terms_mark => if (app.term_marks.total() != 1) c.note(app.gpa, "the row found was not marked"),
+        .terms_only => if (app.terms_grid == null or app.terms_grid.?.rows.len != app.term_marks.of(app.termsTable()).len) c.note(app.gpa, "Only marked does not show just the marked rows found"),
+        .copied => {
+            var lb: [64]u8 = undefined;
+            const line = dbm.screen.copiedText(&lb, .{ .hits = 12 });
+            if (!std.mem.eql(u8, app.status.text(), line) or std.mem.indexOf(u8, session_log.slice(), line) == null) c.note(app.gpa, "the copy was not said in the status bar and in the Log");
+        },
+        .terms_ask => if (app.ask_terms == null) c.note(app.gpa, "the all found / only marked question did not open"),
         // o que a tela mostra, para conferir de fora: linhas de entrada, termos e linhas achadas. Vai para
         // capture_terms.txt: em capture_error.txt essa linha de informacao contava como erro (auditoria 15/12: exit 2 sempre)
         .terms_keep => {

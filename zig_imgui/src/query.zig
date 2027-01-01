@@ -2,6 +2,7 @@
 // !T: Pure logic: path validation, SQL building with bound parameters, row limits
 
 const std = @import("std");
+const foldKey = @import("terms.zig").foldKey;
 const Allocator = std.mem.Allocator;
 
 // Linhas da aba Dados: lista 50 / 100 / 500 / 1000 / Ajustar a janela (as 4 versoes, nesta ordem tambem em Exibir >
@@ -23,6 +24,28 @@ pub fn rowsChoice(saved: []const u8) u32 {
 pub fn fitRows(body: f32, row: f32) u32 {
     if (!(row > 0) or !(body >= row)) return 1;
     return @intFromFloat(@min(@floor(body / row), @as(f32, @floatFromInt(std.math.maxInt(u32)))));
+}
+
+// !T: Column names of a result without repeats (SELECT a, a, A: a, a_2, A_3), as unique_names of the Python: the grid of the
+// SQL tab and the table of a SQLite or DuckDB file, which take "a" and "A" as one name. `names` and the result live in `a`
+// (an arena)
+pub fn uniqueNames(a: Allocator, names: []const [:0]const u8) Allocator.Error![]const [:0]const u8 {
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    const out = try a.alloc([:0]const u8, names.len);
+    for (names, out) |name, *unique| {
+        unique.* = name;
+        var n: usize = 2;
+        while ((try seen.getOrPut(a, try foldKey(a, unique.*, .case))).found_existing) : (n += 1)
+            unique.* = try std.fmt.allocPrintSentinel(a, "{s}_{d}", .{ name, n }, 0);
+    }
+    return out;
+}
+
+test "result column names without repeats, ignoring case: _2, _3, the next one when the new name exists (as Python)" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const got = try uniqueNames(arena.allocator(), &.{ "a", "a", "A", "a_2", "b", "É", "é", "a" });
+    for ([_][]const u8{ "a", "a_2", "A_3", "a_2_2", "b", "É", "é_2", "a_4" }, got) |want, name| try std.testing.expectEqualStrings(want, name);
 }
 
 test "Rows: 50, 100, 500, 1000 and Fit to window; the saved choice read as Go saves it; the rows that fit whole" {
@@ -356,7 +379,12 @@ fn writeMarks(out: *std.ArrayList(u8), params: *std.ArrayList([]const u8), a: Al
     if (spec.marks.len == 0 or spec.key == null) return out.appendSlice(a, "1 = 0");
     try out.appendSlice(a, idExpr(key, keyedFrom(spec)));
     try out.appendSlice(a, op);
-    for (spec.marks, 0..) |m, i| {
+    try writeKeys(out, params, a, key, spec.marks);
+}
+
+// "(?, ?...)" com as identidades (nunca vazio: "IN ()" nao e SQL)
+pub fn writeKeys(out: *std.ArrayList(u8), params: *std.ArrayList([]const u8), a: Allocator, key: RowKey, marks: []const []const u8) Allocator.Error!void {
+    for (marks, 0..) |m, i| {
         try out.appendSlice(a, if (i == 0) "(" else ", ");
         try out.appendSlice(a, if (key == .rowid) "CAST(? AS BIGINT)" else "?");
         try params.append(a, m);
@@ -364,7 +392,7 @@ fn writeMarks(out: *std.ArrayList(u8), params: *std.ArrayList([]const u8), a: Al
     try out.append(a, ')');
 }
 
-fn finish(out: *std.ArrayList(u8), params: *std.ArrayList([]const u8), a: Allocator) Allocator.Error!Built {
+pub fn finish(out: *std.ArrayList(u8), params: *std.ArrayList([]const u8), a: Allocator) Allocator.Error!Built {
     const sql = try out.toOwnedSliceSentinel(a, 0);
     errdefer a.free(sql);
     return .{ .sql = sql, .params = try params.toOwnedSlice(a) };
@@ -473,6 +501,14 @@ pub const Statements = struct {
     }
 };
 
+// O ultimo comando de um texto SQL, o do resultado (os de antes so leem), sem o ";" nem o que vem depois dele
+pub fn lastStatement(sql: []const u8) []const u8 {
+    var it: Statements = .{ .rest = sql };
+    var last = sql;
+    while (it.next()) |one| last = one;
+    return last;
+}
+
 // O fim do comentario /* */ que abre em sql[start]; o DuckDB aninha: cada /* abre um nivel, cada */ fecha um (sem
 // fechar: o fim do texto)
 pub fn commentEnd(sql: []const u8, start: usize) usize {
@@ -527,8 +563,9 @@ pub fn buildSchema(a: Allocator, tables: []const []const u8, table: []const u8) 
 }
 
 // !T: SQL of the Schema tab export: column, type and nullable with the titles of the screen and Yes/No in the screen
-// language (DuckDB's DESCRIBE says YES/NO), the same table the tab shows
-pub fn buildSchemaExport(a: Allocator, table: []const u8, titles: [3][]const u8, yes: []const u8, no: []const u8) Allocator.Error![:0]u8 {
+// language (DuckDB's DESCRIBE says YES/NO), the same table the tab shows: with the fourth title, the primary key position
+// of each column as `rows` (the grid of the tab) has it
+pub fn buildSchemaExport(a: Allocator, table: []const u8, titles: []const [:0]const u8, rows: []const []const ?[]const u8, yes: []const u8, no: []const u8) Allocator.Error![:0]u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(a);
     try out.appendSlice(a, "SELECT column_name AS ");
@@ -541,6 +578,16 @@ pub fn buildSchemaExport(a: Allocator, table: []const u8, titles: [3][]const u8,
     try writeLiteral(&out, a, no);
     try out.appendSlice(a, " END AS ");
     try writeIdent(&out, a, titles[2]);
+    if (titles.len > 3) {
+        try out.appendSlice(a, ", CASE column_name");
+        for (rows) |row| if (row[3]) |pos| if (pos.len > 0) {
+            try out.appendSlice(a, " WHEN ");
+            try writeLiteral(&out, a, row[0] orelse "");
+            try out.print(a, " THEN {s}", .{pos});
+        };
+        try out.appendSlice(a, " END AS ");
+        try writeIdent(&out, a, titles[3]);
+    }
     try out.appendSlice(a, " FROM (DESCRIBE ");
     try writeIdent(&out, a, table);
     try out.append(a, ')');

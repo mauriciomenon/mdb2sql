@@ -29,7 +29,7 @@ export function rowsToTsv(columnNames, rows) {
   return [columnNames.map(tsvField).join('\t'), ...rows.map((row) => rowToTsv(columnNames, row))].join('\r\n');
 }
 
-// NIVEL BASICO: Linhas marcadas (aba Dados). Cada linha leva a identidade que o backend deu (rowid do DuckDB ou, sem
+// NIVEL BASICO: Linhas marcadas (aba Dados e Pesquisa Avancada). Cada linha leva a identidade que o backend deu (rowid do DuckDB ou, sem
 // ele, o resumo de todos os valores) numa chave que nao e coluna; as marcas de uma tabela sao um Set de identidades
 export const ROW_ID = Symbol('row id');
 
@@ -56,6 +56,14 @@ export function toggleMarked(marked, row) {
   return typeof id === 'number' ? next.sort((a, b) => a[ROW_ID] - b[ROW_ID]) : next;
 }
 
+// as marcas de cada tabela (Map tabela -> lista): Map novo com a lista desta tabela; a lista vazia tira a tabela
+export function withMarks(marks, table, list) {
+  const next = new Map(marks);
+  if (list.length) next.set(table, list);
+  else next.delete(table);
+  return next;
+}
+
 // NIVEL BASICO: Pesquisa de termos. Termos = cada linha do texto colado, sem espacos nas pontas (a linha inteira e um
 // termo, com os espacos de dentro); a quebra no fim da colagem do Excel nao abre outra linha. Preferencias (secao 22):
 // linha em branco e linha so com "-" (" - " tambem; "TAG-1" fica) saem; desligadas, viram termo. Repetido (sem
@@ -76,6 +84,9 @@ export const clipText = (text, windows = /Windows/.test(globalThis.navigator?.us
 // inteiro com o separador de milhar do idioma sempre, como o Python: 4,452 (en), 4.452 (pt-BR e es; o Intl do espanhol
 // sozinho nao agrupa 4 digitos)
 export const groupDigits = (n, lang) => Number(n).toLocaleString(lang, { useGrouping: 'always' });
+
+// os numeros de sql.summary ("100+" no limite de linhas): do lado do Executar e no Log
+export const sqlCounts = (fmt, { rows, columns, truncated }) => ({ rows: fmt(rows.length) + (truncated ? '+' : ''), columns: columns.length });
 
 // largura comum dos botoes (secao 22): o maior texto nos 3 idiomas + 32 px com a borda, como Python, Go e o mockup v8
 export const sameButtonWidth = (textWidths) => Math.ceil(Math.max(0, ...textWidths)) + 32;
@@ -142,24 +153,25 @@ export function withTemplate(sql, tpl) {
 }
 
 export function parseTerms(text, ignore = { blank: true, dash: true }) {
+  const lines = termLines(text).map((line) => line.trim()).filter((term) => !(ignore.blank && !term) && !(ignore.dash && term === '-'));
+  const terms = uniqueTerms(lines);
+  return { terms, repeated: lines.length - terms.length };
+}
+
+// cada termo uma vez, o primeiro: sem caixa nem acentos, como a pesquisa (dono 16/12); o fold vazio (so marcas de acento)
+// fica o proprio termo: nao e a linha em branco (PR 35)
+export function uniqueTerms(terms) {
   const seen = new Set();
-  const terms = [];
-  let repeated = 0;
-  for (const line of termLines(text)) {
-    const term = line.trim();
-    if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
-    // sem caixa nem acentos, como a pesquisa (dono 16/12); o fold vazio (so marcas de acento) fica o proprio termo: nao e a
-    // linha em branco (PR 35)
+  return terms.filter((term) => {
     const key = fold(term) || term;
-    if (seen.has(key)) repeated++;
-    else terms.push(term);
-    seen.add(key);
-  }
-  return { terms, repeated };
+    return !seen.has(key) && seen.add(key);
+  });
 }
 
 // resultado da pesquisa (hits = [{ ord, table, count }] do backend, na ordem das tabelas): tabelas com acerto e as
-// linhas de cada uma, termos nao encontrados na ordem colada, quantos termos foram achados e o total de linhas
+// linhas de cada uma, termos nao encontrados na ordem colada, quantos termos foram achados e o total de linhas. Em etapas
+// (1.5.11): os termos de todas, uma lista depois da outra; o termo de duas etapas conta uma vez, e a tabela que so passou
+// pelas anteriores (0 linhas) fica de fora
 export function termsOutcome(terms, hits) {
   const tables = [];
   const found = new Set();
@@ -169,10 +181,11 @@ export function termsOutcome(terms, hits) {
     if (last?.table === table) last.count += count;
     else tables.push({ table, count });
   }
+  const notFound = uniqueTerms(terms.filter((_, ord) => !found.has(ord)));
   return {
-    tables,
-    notFound: terms.filter((_, ord) => !found.has(ord)),
-    found: found.size,
+    tables: tables.filter((t) => t.count),
+    notFound,
+    found: uniqueTerms(terms).length - notFound.length,
     rows: tables.reduce((sum, t) => sum + t.count, 0),
   };
 }

@@ -73,6 +73,9 @@ export function attachDatabase(s) {
     if (destKey) s.saveSetting(s.SAVED_KEY, JSON.stringify(withSaved(s.loadJson(s.SAVED_KEY, {}), key, dest, destKey, s.SAVED_MAX)));
   }
 
+  // o nome sugerido que seria o do proprio arquivo aberto (suggestedName), no Salvar e no Exportar
+  const copyName = (name) => s.t('save.copyName', { name });
+
   // NIVEL BASICO: Arquivo > Salvar (Ctrl+S) e Salvar como... (Ctrl+Shift+S), com qualquer banco aberto: a caixa de
   // salvar nativa com SQLite, DuckDB e Excel, ja marcado o tipo do arquivo aberto (Access e SQLite: SQLite; DuckDB:
   // DuckDB). Salvar comeca na pasta do arquivo original; Salvar como, na ultima pasta em que o usuario salvou ou
@@ -86,7 +89,7 @@ export function attachDatabase(s) {
     const dir = (asLast && s.loadSetting(s.SAVE_DIR_KEY)) || dirOf(s.openedPath);
     // o nome do original; se for o proprio arquivo aberto (mesma pasta e mesmo nome), "<nome> (copia)"
     const sameDir = dir.toLowerCase() === dirOf(s.readFile).toLowerCase();
-    const name = suggestedName(stem(s.openedPath), SAVE_FORMATS[selected], sameDir ? s.readFile : '', (base) => s.t('save.copyName', { name: base }));
+    const name = suggestedName(stem(s.openedPath), SAVE_FORMATS[selected], sameDir ? s.readFile : '', s.copyName);
     try {
       const picked = await invoke('save_dialog', {
         title: s.t('save.title'),
@@ -100,7 +103,7 @@ export function attachDatabase(s) {
       // Access convertido para SQLite: copia o temporario; os outros, o banco inteiro. Os dois com a barra de progresso
       // (sair durante a copia pergunta antes, como numa exportacao)
       const copy = s.converted && format === 'sqlite';
-      if (!(await s.runExport({ scope: copy ? 'converted' : 'database', format, path }, copy ? null : 'Tables'))) {
+      if (!(await s.runExport({ scope: copy ? 'converted' : 'database', format, path }, copy ? null : 'Tables', true))) {
         return false;
       }
       if (access) {
@@ -321,5 +324,5 @@ export function attachDatabase(s) {
     s.openDatabase();
   }
 
-  Object.assign(s, { quit, savedSqlite, rememberSaved, save, resetTable, openDatabase, openProgress, cancelOpen, askCancelOpen, countRows, closeDatabase, browse, reload });
+  Object.assign(s, { quit, savedSqlite, rememberSaved, copyName, save, resetTable, openDatabase, openProgress, cancelOpen, askCancelOpen, countRows, closeDatabase, browse, reload });
 }

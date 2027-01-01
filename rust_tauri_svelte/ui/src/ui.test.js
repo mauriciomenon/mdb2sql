@@ -93,7 +93,7 @@ test('grid cells, NULL included, keep full contrast', () => {
   const grid = css('./Grid.svelte');
   const rules = [...grid.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, sel, body]) => [sel.replace(/\/\*[\s\S]*?\*\//g, '').trim(), body]);
   const cellRules = rules.filter(([sel]) => /(^|[\s,])(td|\.null|tbody)/.test(sel));
-  assert.ok(cellRules.some(([sel]) => sel === '.null'), 'regra .null');
+  assert.ok(cellRules.some(([sel]) => sel === 'td'), 'regra td'); // a frase da grade sem linhas nao e celula (1.5.11)
   for (const [sel, body] of cellRules) {
     assert.doesNotMatch(body, /opacity|var\(--muted\)|filter|mask/, sel);
   }
@@ -173,8 +173,10 @@ test('buttons in a tab row all have the same height', () => {
   }
   assert.match(app, /\n {2}:is\(input, select, button, textarea\):where\(:not\(\.grid \*, \.menu \*\)\) \{[^}]*line-height: 19px;[^}]*padding: 4px 12px;/);
   assert.match(app, /\n {2}\.limit select \{\s*height: 29px;\s*padding: 0 6px;\s*\}/);
-  // dono 10/12: as setas de pagina na altura da linha de baixo (texto de 20 px + --tight), nao mais na dos botoes das abas
-  assert.match(app, /\n {2}\.pages button \{\s*height: calc\(20px \+ var\(--tight\)\);\s*padding: 0 10px;\s*\}/);
+  // dono 10/12: as setas de pagina na altura da linha de baixo (texto de 20 px + --tight), nao mais na dos botoes das abas; 1.5.11:
+  // o Desmarcar todas da Pesquisa Avancada tambem, e a linha tem essa altura mesmo sem ele
+  assert.match(app, /\n {2}\.table-info \{\s*--info-row: calc\(20px \+ var\(--tight\)\);[^}]*min-height: var\(--info-row\);/);
+  assert.match(app, /\n {2}\.table-info button \{\s*height: var\(--info-row\);\s*padding: 0 10px;\s*\}/);
 });
 
 test('the table name above the grid is never squeezed', () => {
@@ -410,7 +412,18 @@ test('structure caps: source total, test total and the two main files', () => {
   // 28/12: a pergunta dos inteiros que nao cabem no SQLite (+85 fonte; +156 testes) e os testes do Single e do Access 97, que
   // faltavam no teto (+23), com estas 2 linhas; 29/12: Cancelar antes da pergunta (+1 fonte)
   // 29/12: o Schema com o tipo do arquivo SQLite e os nomes de tipo das outras versoes (+56 fonte; +29 testes, com esta linha) e o binario e os tipos compostos como texto (+33; +23) , o runExport em partes e os avisos do clippy (+18)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24 + 35 + 23 + 85 + 1 + 56 + 33 + 18 + 7, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 + 2 + 1 + 156 + 23 + 2 + 29 + 23 + 1 };
+  // 31/12 (1.5.11): a pesquisa em etapas, como o Python: motor em etapas, Nova pesquisa | No resultado, Voltar e as faixas na
+  // caixa (+282 fonte); os testes do motor, da tela, das medidas no Edge e da aba que rola a 720 px (+233, com estas 2 linhas)
+  // 31/12 (1.5.11): as marcas da Pesquisa Avancada (motor, pergunta, "So as marcadas"), o Exportar com SQLite, DuckDB e Banco
+  // inteiro, o aviso do texto cortado no Excel e o temporario so do usuario no Linux (+303 fonte, com os avisos de copia dos termos e da barra, 23 no main.rs: o pedido das
+  // marcas e o dos formatos), com os testes deles no motor, na tela e nos textos (+381, com estas 3 linhas)
+  // 31/12 (1.5.11): a coluna do arquivo com o nome da identidade (+5 fonte; +16), o Excel lido de volta (+12, e esta linha) e a revisao (+4)
+  // 31/12 (1.5.11): a revisao do Rust: Cancelar que para a consulta da exportacao, relatorio sem view temporaria, SQL e resultado da
+  // pesquisa sem segurar as travas, inf e nan (+84 fonte, 58 no main.rs), com um teste por correcao (+219, com estas 2 linhas)
+  // 31/12 (1.5.11): as diferencas entre as versoes: a tabela exportada na ordem da grade, Limpar e o tempo do SQL no Log, Chave
+  // primaria, Desmarcar todas (+75 fonte, 4 no main.rs), com um teste por item (+198, com estas 2 linhas)
+  // 01/01 (1.5.11): Cancelar durante a copia do Access convertido (+9 fonte, no main.rs; +5, com esta linha)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24 + 35 + 23 + 85 + 1 + 56 + 33 + 18 + 7 + 282 + 303 + 5 + 84 + 75 + 9, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 + 2 + 1 + 156 + 23 + 2 + 29 + 23 + 1 + 233 + 381 + 33 + 219 + 198 + 5, 'src/main.rs': 23 + 58 + 4 + 9 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

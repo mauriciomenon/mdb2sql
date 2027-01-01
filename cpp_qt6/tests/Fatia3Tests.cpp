@@ -1,3 +1,4 @@
+#include "dominio/Arquivos.h"
 #include "dominio/ValidadorSql.h"
 #include "infra/CatalogoDuckDb.h"
 #include "infra/CatalogoSqlite.h"
@@ -9,6 +10,8 @@
 #include "infra/Exportador.h"
 #include "infra/PesquisaTermos.h"
 #include "infra/WorkerBanco.h"
+
+#include "AuxiliarTestes.h"
 
 #include <QByteArray>
 #include <QDir>
@@ -238,6 +241,16 @@ void Fatia3Tests::escritaXlsxMultiplasAbasECancelamento() {
     tok.cancelar();
     QVERIFY(!exportarBancoXlsx(cat, destinoCancelado, tok, {}, &erro));
     QVERIFY(!QFileInfo::exists(destinoCancelado));
+
+    // A file that was there stays, also when the cancel comes after the last row.
+    QFile antigo(destinoCancelado);
+    QVERIFY(antigo.open(QIODevice::WriteOnly) && antigo.write("antigo") == 6);
+    antigo.close();
+    QVERIFY(!exportarBancoXlsx(cat, destinoCancelado, tok, {}, &erro));
+    const TokenCancelamento tarde = TokenCancelamento::criar();
+    testes::CursorCanceladoNoFim cursor(tarde);
+    QVERIFY(!exportarCursorXlsx(QStringLiteral("t"), cursor, destinoCancelado, tarde, &erro));
+    QCOMPARE(testes::lerArquivo(destinoCancelado), QByteArray("antigo"));
 }
 
 void Fatia3Tests::nomesSegurosEPastaCsvAtomica() {
@@ -245,11 +258,11 @@ void Fatia3Tests::nomesSegurosEPastaCsvAtomica() {
         {QStringLiteral("CON"), QStringLiteral("con"), QStringLiteral("a/b:c"),
          QStringLiteral("a?b*c"), QStringLiteral("LPT1.log"), QStringLiteral("   ")});
     QCOMPARE(nomes.at(0), QStringLiteral("_CON.csv"));
-    QCOMPARE(nomes.at(1), QStringLiteral("_con~2.csv"));
+    QCOMPARE(nomes.at(1), QStringLiteral("_con (2).csv"));
     QCOMPARE(nomes.at(2), QStringLiteral("a_b_c.csv"));
-    QCOMPARE(nomes.at(3), QStringLiteral("a_b_c~2.csv"));
+    QCOMPARE(nomes.at(3), QStringLiteral("a_b_c (2).csv"));
     QCOMPARE(nomes.at(4), QStringLiteral("_LPT1.log.csv"));
-    QCOMPARE(nomes.at(5), QStringLiteral("table.csv"));
+    QCOMPARE(nomes.at(5), QStringLiteral("_.csv"));
 
     QTemporaryDir tmp;
     QVERIFY(tmp.isValid());

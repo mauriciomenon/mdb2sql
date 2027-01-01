@@ -1,6 +1,8 @@
 // Shared mdb2sql theme tokens and Fusion proxy style aligned with Python/Go/Rust/Zig.
 #pragma once
 
+#include "dominio/Idioma.h"
+
 #include <QAbstractItemModel>
 #include <QApplication>
 #include <QColor>
@@ -86,6 +88,7 @@ namespace mdb2sql::tema {
     inline constexpr int ladoBotaoAjuda = 19;
     inline constexpr int larguraMinContagemTermos = 160;
     inline constexpr int larguraMinPreferencias = 340;
+    inline constexpr int larguraMinPreferenciasGerais = 460;
     inline constexpr int alturaOpcao = 19; // a line of the boxes; 6 px between them
     inline constexpr int larguraTextoAjuda = 640;
     inline constexpr int larguraMinListaTermos = 120;
@@ -97,6 +100,8 @@ namespace mdb2sql::tema {
     inline constexpr int maxFaixasEtapaVisiveis = 2;
     inline constexpr int tamanhoBotaoRemoverEtapa = 16;
     inline constexpr int margemInternaFaixaX = 8;
+    inline constexpr int alturaBarraAndamento = 6;
+    inline constexpr int larguraBarraEspera = 120;
 
     struct CoresTema {
         const char* bg;
@@ -120,18 +125,24 @@ namespace mdb2sql::tema {
         const char* accentOff;     // the highlighted button, disabled
         const char* accentTextOff;
         const char* hint;          // fainter than muted: the hint of an empty box
+        const char* waitTrack;     // the bar of a long work: the middle and its edges
+        const char* waitEdge;
+        const char* error;
+        const char* warning;
     };
 
     [[nodiscard]] inline const CoresTema& cores(bool escuro) {
         static constexpr CoresTema claro{
             "#f6f7f9", "#ffffff", "#d5d9e0", "#8690a0", "#1c2330", "#5d6778",
             "#1a5fb4", "#ffffff", "#1a5fb4", "#d8dce2", "#ffffff", "#f2f4f7",
-            "#e3edfb", "#9aa3ad", "#8d8d8d", "#fbfbfc", "#7e828a", "#b9bec8", "#7da3d3", "#eaf1fa", "#b4b9c1",
+            "#e3edfb", "#9aa3ad", "#8d8d8d", "#fbfbfc", "#7e828a", "#b9bec8", "#7da3d3", "#eaf1fa", "#b4b9c1", "#efefef", "#d0d0d0",
+            "#b3261e", "#8a5300",
         };
         static constexpr CoresTema dark{
             "#1b1f24", "#22272e", "#3a414b", "#677080", "#e6e9ed", "#9aa3ad",
             "#2f5d8f", "#e6e9ed", "#5aa0f0", "#2c323a", "#1b1f24", "#262b32",
-            "#2c323a", "#6b7480", "#97999b", "#1f2329", "#8a8e92", "#454b56", "#26415f", "#909eb0", "#646c76",
+            "#2c323a", "#6b7480", "#97999b", "#1f2329", "#8a8e92", "#454b56", "#26415f", "#909eb0", "#646c76", "#3b3b3b", "#5f5f5f",
+            "#ff8a80", "#ffd180",
         };
         return escuro ? dark : claro;
     }
@@ -188,9 +199,7 @@ namespace mdb2sql::tema {
     [[nodiscard]] inline int larguraBotaoComum() {
         const QFontMetrics metrica(QApplication::font());
         int maior = 0;
-        for (const QString& texto : {QStringLiteral("Copiar Dados"), QStringLiteral("Copiar Datos"),
-                                     QStringLiteral("Preferências..."), QStringLiteral("Preferencias..."),
-                                     QStringLiteral("Preferences...")}) {
+        for (const QString& texto : emTodasAsLinguas("terms.copy_rows") + emTodasAsLinguas("terms.preferences")) {
             maior = std::max(maior, metrica.horizontalAdvance(texto));
         }
         return maior + 2 * respiroBotaoX;
@@ -334,37 +343,39 @@ namespace mdb2sql::tema {
 
     // Measures exact column widths from header + loaded cells (matching Python/Go/Rust/Zig)
     // instead of QTableView::resizeColumnsToContents(), which over-pads by ~20 px per column.
-    inline void ajustarColunasPorTexto(QTableView* grade, int colunaInicial = 0,
-                                       int paddingLado = paddingCelulaGradeX) {
+    inline void ajustarColunaPorTexto(QTableView* grade, int coluna, int paddingLado = paddingCelulaGradeX) {
         const QAbstractItemModel* modelo = grade->model();
-        if (!modelo) {
-            return;
-        }
         grade->ensurePolished();
-        const int nCols = modelo->columnCount();
-        const int nRows = modelo->rowCount();
         const QFontMetrics fmDados = grade->fontMetrics();
-        const QFontMetrics fmCab = grade->horizontalHeader()->fontMetrics();
         const int inset =
             grade->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, grade) + 1 +
             paddingLado;
         const int margemCelula = 2 * inset + 2;
         const int margemCab = inset + 16;
-        for (int c = colunaInicial; c < nCols; ++c) {
-            const QString titulo =
-                modelo->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString();
-            int maior = fmCab.horizontalAdvance(titulo) + margemCab;
-            for (int r = 0; r < nRows; ++r) {
-                const QString txt = modelo->data(modelo->index(r, c), Qt::DisplayRole).toString();
-                if (!txt.isEmpty()) {
-                    maior = std::max(maior, fmDados.horizontalAdvance(txt) + margemCelula);
-                }
+        const QString titulo = modelo->headerData(coluna, Qt::Horizontal, Qt::DisplayRole).toString();
+        int maior = grade->horizontalHeader()->fontMetrics().horizontalAdvance(titulo) + margemCab;
+        for (int r = 0; r < modelo->rowCount(); ++r) {
+            const QString txt = modelo->data(modelo->index(r, coluna), Qt::DisplayRole).toString();
+            if (!txt.isEmpty()) {
+                maior = std::max(maior, fmDados.horizontalAdvance(txt) + margemCelula);
             }
-            grade->setColumnWidth(c, std::min(maior, larguraMaxColuna));
+        }
+        grade->setColumnWidth(coluna, std::min(maior, larguraMaxColuna));
+    }
+
+    inline void ajustarColunasPorTexto(QTableView* grade, int colunaInicial = 0,
+                                       int paddingLado = paddingCelulaGradeX) {
+        for (int c = colunaInicial; c < grade->model()->columnCount(); ++c) {
+            ajustarColunaPorTexto(grade, c, paddingLado);
         }
     }
 
     inline bool aplicar(QApplication& app, Modo modo) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        QGuiApplication::styleHints()->setColorScheme(modo == Modo::Claro    ? Qt::ColorScheme::Light
+                                                      : modo == Modo::Escuro ? Qt::ColorScheme::Dark
+                                                                             : Qt::ColorScheme::Unknown); // the system's
+#endif
         const bool escuro = resolverEscuro(modo);
         QFont fonteApp = app.font();
         fonteApp.setPointSizeF(10.5);
@@ -372,13 +383,7 @@ namespace mdb2sql::tema {
         if (QStyle* fusion = QStyleFactory::create(QStringLiteral("Fusion"))) {
             app.setStyle(new EstiloTema(fusion, escuro));
         }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-        if (modo == Modo::Claro) {
-            QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Light);
-        } else if (modo == Modo::Escuro) {
-            QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
-        }
-#endif
+
         app.setPalette(construirPaleta(escuro));
         const CoresTema& c = cores(escuro);
         const QString bg = QString::fromLatin1(c.bg);
@@ -418,13 +423,15 @@ namespace mdb2sql::tema {
 
         css += QStringLiteral(
                    "QPushButton { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 2px 10px; }"
-                   "QPushButton#botaoExportarTopo::menu-indicator { image: none; width: 0px; }"
+                   "QPushButton::menu-indicator { image: none; width: 0px; }"
                    "QPushButton:hover { border-color: %4; }"
                    "QDialog QPushButton:focus { border-color: %11; }"
                    "QPushButton:pressed { background: %5; }"
                    "QPushButton:disabled { background: %6; color: %7; border-color: %8; }"
                    "QToolButton[angulo] { background: transparent; color: %11; border: none; border-radius: 4px; padding: 0; }"
                    "QToolButton[angulo]:hover, QToolButton#botaoCancelarTrabalho:hover { background: %5; }"
+                   "QToolButton[filtro] { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 3px 8px; }"
+                   "QToolButton[filtro]:hover { border-color: %4; }"
                    "QToolButton#botaoCancelarTrabalho { background: transparent; color: %4; border: none; border-radius: 4px; padding: 0 6px; }"
                    "QCheckBox:disabled { color: %7; }"
                    "QComboBox { background: %1; color: %2; border: 1px solid %3; border-radius: 4px; padding: 2px 22px 2px 8px; }"
@@ -498,6 +505,13 @@ namespace mdb2sql::tema {
                    "QFrame#tabelaAjuda QLabel { qproperty-indent: 0; border-bottom: 1px solid %1; padding: 3px 10px; }"
                    "QFrame#tabelaAjuda QLabel[faixa=\"true\"] { background: %5; }")
                    .arg(line, mark, list, ctrlBorder, rowAlt, border);
+
+        css += QStringLiteral("QProgressBar { background: %1; border: 1px solid %2; border-radius: 3px; }"
+                              "QProgressBar::chunk { background: %3; border-radius: 2px; }"
+                              "QFrame#barraStatus QLabel[alerta=\"erro\"] { color: %4; }"
+                              "QFrame#barraStatus QLabel[alerta=\"aviso\"] { color: %5; }")
+                   .arg(QString::fromLatin1(c.waitTrack), QString::fromLatin1(c.waitEdge), mark, QString::fromLatin1(c.error),
+                        QString::fromLatin1(c.warning));
 
         app.setStyleSheet(css);
         return escuro;

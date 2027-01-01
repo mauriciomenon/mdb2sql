@@ -1,7 +1,7 @@
 // The state of the screen: every useState and useRef of the App, and the texts in the current language
 import { useRef, useState } from 'react';
 import { groupDigits, LANGS, translate, translateN, type Lang, type T, type TN } from './i18n';
-import type { AppInfo, Column, DisplayWarning, Filter, Ignore, Job, LogEntry, Match, MenuName, Progress, QueryResult, Question, Row, Scope, TableHits, TermPrefs, TermsResult, Theme, View } from './types';
+import type { AppInfo, AskSome, Column, DisplayWarning, Filter, Ignore, Job, LogEntry, Marks, Match, MenuName, Progress, QueryResult, Question, Row, Scope, TableHits, TermPrefs, TermsResult, TermStep, Theme, View } from './types';
 import { clampLogHeight, DEFAULT_ROWS, TABLES_LIST_MIN } from './logic';
 
 export function useAppState() {
@@ -84,8 +84,7 @@ export function useAppState() {
   // question asked on exit (export running, converted SQLite not saved); resolve gets the value of the button (null = Esc, x)
   const [question, setQuestion] = useState<(Question & { resolve: (answer: string | null) => void }) | null>(null);
   const quitting = useRef(false); // the exit questions are open: another X or Ctrl+Q asks nothing more
-  // marked rows of the Data tab: per table, the key of each marked row (rowKey) and the row as Go sent it
-  const [marks, setMarks] = useState<Record<string, Map<string, Row>>>({});
+  const [marks, setMarks] = useState<Marks>({}); // marked rows of the Data tab
   const [markedRows, setMarkedRows] = useState<{ table: string; rows: Row[] }>({ table: '', rows: [] }); // in table order
   const [onlyMarked, setOnlyMarked] = useState(false); // View > Only marked rows
   const markReq = useRef(0);
@@ -110,14 +109,20 @@ export function useAppState() {
   // only: the table searched with Current table ('' = all of them), told in the summary
   const [termsRes, setTermsRes] = useState<{ res: TermsResult; contains: boolean; only: string } | null>(null);
   const [termsTable, setTermsTable] = useState('');
+  // the steps of the search: New search starts them over, In results adds one that looks only at the rows found
+  const [termsSteps, setTermsSteps] = useState<TermStep[]>([]);
+  const termsStepsRef = useRef(termsSteps); // the same, for openPath started by an older render
+  termsStepsRef.current = termsSteps;
+  const [inResults, setInResults] = useState(false);
+  const [termsMarks, setTermsMarks] = useState<Marks>({}); // marked rows of the Advanced Search, apart from the Data tab's
+  const [termsOnlyMarked, setTermsOnlyMarked] = useState(false); // "Only marked" of its grid
   // res and key: the search it came from and the grid identity (hidden columns and widths) while search and table stay
   const [termGrid, setTermGrid] = useState<(QueryResult & { table: string; res: unknown; key: object }) | null>(null);
   const [termsShare, setTermsShare] = useState([1, 1, 1]); // Advanced Search: the weights of search, found, not found (owner 13/12)
   const [termsWaiting, setTermsWaiting] = useState(''); // table of that grid whose rows passed 1 s: "Loading {table}"
   const termsReq = useRef(0);
   const termGridReq = useRef(0);
-  // "whole table or only the n rows found?" before a table export with the search active; resolve(true) = rows found
-  const [exportAsk, setExportAsk] = useState<{ table: string; found: number; resolve: (found: boolean | null) => void } | null>(null);
+  const [exportAsk, setExportAsk] = useState<AskSome | null>(null); // the question of askSome (exporting.ts)
   const started = useRef(false);
   // the functions of the latest render, for listeners registered once (file drop, keyboard shortcuts)
   const latest = useRef<Record<string, (...args: any[]) => unknown>>({});
@@ -158,6 +163,7 @@ export function useAppState() {
     ...{ setOnlyMarked, markReq, termsText, setTermsText, match, setMatch, defaultMatch, setDefaultMatch },
     ...{ termsScope, setTermsScope, ignore, setIgnore, savedPrefs, setSavedPrefs, prefsOpen, setPrefsOpen, howOpen, setHowOpen, sort },
     ...{ setSort, sortRef, navWidth, setNavWidth, termsRes, setTermsRes, termsTable, setTermsTable, termGrid },
+    ...{ termsSteps, setTermsSteps, termsStepsRef, inResults, setInResults, termsMarks, setTermsMarks, termsOnlyMarked, setTermsOnlyMarked },
     ...{ setTermGrid, termsShare, setTermsShare, termsWaiting, setTermsWaiting, termsReq, termGridReq, exportAsk, setExportAsk, started, latest, tableReq, sqlReq, searchReq },
     ...{ countReq, loadedFind, shownFind, setShownFind, shownTable, setShownTable, shownRef, first, setFirst, querying },
     ...{ setQuerying, sqlError, setSqlError, jobCancelled, num, busy, viewName, openDir, setOpenDir, waiting, setWaiting },

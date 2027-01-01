@@ -179,6 +179,7 @@ pub fn closeFile(app: *App) void {
     app.clearTable();
     app.clearResult();
     app.clearGlobal();
+    app.dropSteps();
     app.clearTerms();
     app.list_pick = null; // a seta de voltar a lista de Todas as tabelas sai com o arquivo (pedido 100)
     // a tabela pedida antes do Fechar nao abre depois dele (revisao 15/12: dava erro sem arquivo aberto)
@@ -191,6 +192,9 @@ pub fn closeFile(app: *App) void {
     app.want_global = false;
     app.want_export = null;
     app.start_export = null;
+    app.want_step = null;
+    app.want_term_mark = null;
+    app.want_term_unmark = false;
     app.sql_msg.len = 0;
     app.db.closeSource();
     app.gpa.free(app.counts);
@@ -206,6 +210,12 @@ pub fn closeFile(app: *App) void {
 }
 
 pub fn update(app: *App) void {
+    // o clique nas marcas vale para a grade em que foi feito: antes de o resultado de um trabalho a trocar
+    if (app.want_mark != null or app.want_unmark_all) {
+        app.editMarks();
+        app.want_reload = true;
+    }
+    if (app.want_term_mark != null or app.want_term_unmark) app.editTermMarks();
     if (app.slot.poll()) |out| app.apply(out);
     app.keepBack(); // outro termo, escopo ou tabela tira a seta de voltar a lista de Todas as tabelas (pedido 100)
     const now = ig.igGetTime();
@@ -293,10 +303,6 @@ pub fn update(app: *App) void {
         app.editFilters();
         app.reloadFirstPage();
     }
-    if (app.want_mark != null or app.want_unmark_all) {
-        app.editMarks();
-        app.want_reload = true;
-    }
     if (app.want_fav) |i| {
         app.want_fav = null;
         app.toggleFavorite(i);
@@ -331,15 +337,19 @@ pub fn update(app: *App) void {
     } else if (app.want_global) {
         app.want_global = false;
         app.start(.search_all);
+    } else if (app.want_step) |ask| {
+        app.want_step = null;
+        app.changeSteps(ask);
     } else if (app.want_terms) {
         app.want_terms = false;
-        if (app.terms_counted[0] > 0) app.start(.terms);
+        if (app.terms_counted[0] > 0) app.searchTerms();
     } else if (app.want_terms_page != null) {
         app.start(.terms_page);
         app.want_terms_page = null;
     } else if (app.want_terms_copy) {
         app.want_terms_copy = false;
-        app.start(.terms_copy);
+        // com linhas marcadas na tabela da tela pergunta antes: todas as encontradas ou so elas
+        if (app.copy_scope == null and app.term_marks.of(app.termsTable()).len > 0) app.ask_terms = .copy else app.start(.terms_copy);
     } else if (app.counts_due) {
         app.start(.counts); // por ultimo: o que o usuario pede passa na frente
     }

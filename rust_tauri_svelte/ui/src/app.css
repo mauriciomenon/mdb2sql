@@ -177,8 +177,9 @@ input[type='checkbox']:checked::after {
   padding: 4px 10px;
 }
 
-/* seletor de duas opcoes (Choice.svelte: escopo da aba Dados, modo da Pesquisa Avancada): dois botoes colados numa caixa
-   so; o escolhido como a tabela escolhida na lista */
+/* seletor de duas opcoes (Choice.svelte: escopo da aba Dados, modo e Nova pesquisa | No resultado da Pesquisa Avancada):
+   dois botoes colados numa caixa so; o escolhido como a tabela escolhida na lista */
+.terms-bar .scope,
 .table-bar .scope {
   display: inline-flex;
   flex-shrink: 0;
@@ -206,15 +207,30 @@ input[type='checkbox']:checked::after {
 }
 
 /* contagem embaixo da grade: uma linha na cor do texto, como a linha do modo da Pesquisa Avancada, Python e Zig (dono
-   14/12; era a apagada, como o Go); a direita, "So as marcadas" */
+   14/12; era a apagada, como o Go); a direita, "So as marcadas" e os botoes, com a altura da linha: a do texto (20 px) + 2
+   em cima e embaixo (dono 10/12), tambem sem botao (a grade nao anda quando ele aparece) */
 .table-info {
+  --info-row: calc(20px + var(--tight));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: var(--info-row);
   margin: 0;
   color: var(--text);
   font-size: inherit;
+}
+
+.table-info button {
+  height: var(--info-row);
+  padding: 0 10px;
+}
+
+/* o texto da linha de baixo da grade: a esquerda, nunca cortado (longo, quebra); a caixa "So as marcadas" a direita */
+.info-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere; /* nome sem espaco quebra em qualquer letra, como no Python (09/12) */
 }
 
 /* linha tenue entre as areas: 1 px, 10% da cor do texto sobre o fundo, 4 px a mais de cada lado */

@@ -36,11 +36,12 @@ namespace mdb2sql {
         [[nodiscard]] const QString& erro() const override;
         [[nodiscard]] QString nomeMotor() const override;
 
-        // Lists tables and views in file order immediately (without blocking on COUNT(*)).
+        // Lists tables and views in alphabetical order immediately (without blocking on COUNT(*)).
         [[nodiscard]] std::optional<QList<EntradaCatalogo>> listarEntradas() override;
 
         // Counts rows of a single table or view. Broken views fail in isolation.
         [[nodiscard]] ResultadoContagem contarTabela(const QString& nome) override;
+        [[nodiscard]] ResultadoContagem contarEncontradas(const ConsultaPagina& consulta) override;
 
         // Returns column metadata via pragma_table_xinfo(?).
         [[nodiscard]] std::optional<QList<ColunaEsquema>>
@@ -75,6 +76,10 @@ namespace mdb2sql {
 
     private:
         [[nodiscard]] QList<ColunaEsquema> colunasDaConsulta(const QSqlRecord& rec);
+        [[nodiscard]] QString numeroDaLinha(const QString& tabela, const QList<ColunaEsquema>& esquema) const;
+        [[nodiscard]] std::optional<PaginaDados> linhasMarcadas(const QString& tabela, const QString& numero,
+                                                                const QList<ColunaEsquema>& esquema,
+                                                                const QSet<qint64>& chaves);
         [[nodiscard]] bool abrirConsultaComEsquema(const ConsultaPagina& consulta,
                                                    const QList<ColunaEsquema>& esquema,
                                                    QSqlQuery& outQuery, QStringList* colunasOut);

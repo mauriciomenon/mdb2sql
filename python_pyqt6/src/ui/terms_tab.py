@@ -6,7 +6,7 @@
 from typing import Any, Callable
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt
-from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPen
+from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import (
     QCheckBox, QFrame, QHBoxLayout, QLabel, QLayout, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
     QScrollArea, QSizePolicy, QSplitter, QToolTip, QVBoxLayout, QWidget,
@@ -428,11 +428,14 @@ class TermsTab:
         self._t(self.terms_only_marked_box.setText, "mark.only")
         self.terms_only_marked_box.setContentsMargins(0, 0, 6, 0)
         self.terms_only_marked_box.toggled.connect(self._set_terms_only_marked)
-        self.terms_only_marked_box.hide()
+        self.terms_unmark_button = self._button("terms.unmark", self.unmark_all_terms)  # dono 31/12: as cinco versoes
+        self._show_term_mark_tools(False)
         info_row = QHBoxLayout()
         info_row.setContentsMargins(0, 0, 0, 0)
+        info_row.setSpacing(theme.BAR_GAPS[0])
         info_row.addWidget(self.terms_info, 1)
         info_row.addWidget(self.terms_only_marked_box)
+        info_row.addWidget(self.terms_unmark_button)
         results = self.terms_results = ResultArea(Qt.Orientation.Horizontal)
         results.setChildrenCollapsible(False)
         results.addWidget(self.terms_found)
@@ -465,8 +468,8 @@ class TermsTab:
         self.not_found_edit = ShareEdit()
         self.not_found_edit.setReadOnly(True)
         self._not_found_selectable(False)
-        self.not_found_copy = self._button("action.copy", lambda: QGuiApplication.clipboard().setText(
-            self.not_found_edit.toPlainText()), main=True)
+        self.not_found_copy = self._button("action.copy", lambda: self.copy_text(
+            text := self.not_found_edit.toPlainText(), counted("copied.terms", len(text.split("\n")))), main=True)
         copy_row = QHBoxLayout()
         copy_row.addStretch(1)
         copy_row.addWidget(self.not_found_copy)
@@ -604,7 +607,6 @@ class TermsTab:
         if self.manager is None or not steps or self._job is not None or self._opening is not None:
             return
         only, tables = self._terms_scope if reuse_scope and getattr(self, "_terms_scope", None) else self._scope_tables()
-        self._terms_scope = (only, list(tables))
         if not keep_marks:
             self._reset_term_marks()
         self._clear_terms(keep_steps=True)
@@ -626,7 +628,7 @@ class TermsTab:
             else:
                 res = search_steps(manager, steps, tables, progress(report), cancel)
             kept = surviving_marks(manager, res, marks_snapshot, cancel) if marks_snapshot else {}
-            return {**res, "only": only, "_ui_steps": steps, "_clear_input": clear_input_on_done, "_kept_marks": kept}
+            return {**res, "only": only, "_scope": (only, tables), "_ui_steps": steps, "_clear_input": clear_input_on_done, "_kept_marks": kept}
 
         names = self.table_names()
         self._start_job(tr("terms.run"), line(1, len(tables), tables[0]), work,
@@ -655,6 +657,7 @@ class TermsTab:
             return
         if len(self.terms_steps) == 1:
             self._set_terms_target("new")
+            self.match_actions["contains" if self.terms_steps[0]["contains"] else "whole"].setChecked(True)
             self.terms_edit.setPlainText(self.terms_steps[0]["text"])
             self._sync_steps_bar()
             return
@@ -703,7 +706,7 @@ class TermsTab:
         self.terms_marks = data.pop("_kept_marks", {})
         if not any(self.terms_marks.values()) and self.terms_only_marked_box.isChecked():
             self._check_terms_only_marked(False)
-        self.terms_steps = steps
+        self.terms_steps, self._terms_scope = steps, data.pop("_scope", None)  # cancelada, o escopo das etapas de antes fica
         self.terms_result = data
         if clear_input:
             self._synced_step_text = ""
@@ -760,7 +763,12 @@ class TermsTab:
         if hasattr(self, "terms_model"):
             self.terms_model.marks = set()
             self._check_terms_only_marked(False)
-            self.terms_only_marked_box.hide()
+            self._show_term_mark_tools(False)
+
+    def _show_term_mark_tools(self, visible: bool) -> None:
+        # so com linha marcada na tabela mostrada
+        self.terms_only_marked_box.setVisible(visible)
+        self.terms_unmark_button.setVisible(visible)
 
     def _check_terms_only_marked(self, checked: bool) -> None:
         self.terms_only_marked_box.blockSignals(True)
@@ -804,7 +812,7 @@ class TermsTab:
     def _update_terms_info(self, table: str, loaded_count: int) -> None:
         if self.terms_result is None or not table or table not in self.terms_result["rows"]:
             self.terms_info.clear()
-            self.terms_only_marked_box.hide()
+            self._show_term_mark_tools(False)
             return
         marks = self.terms_marks.get(table, set())
         # a linha desmarcada fica na grade ate a proxima consulta: o total nunca e menor que as linhas na tela
@@ -813,7 +821,7 @@ class TermsTab:
         text = counted("status.showing", total, table=table, loaded=num(loaded_count))
         if marks:
             text += counted("mark.count", len(marks))
-        self.terms_only_marked_box.setVisible(bool(marks))
+        self._show_term_mark_tools(bool(marks))
         self._set_message(self.terms_info, text, log=False)
 
     def _keep_pasted_terms(self) -> None:
@@ -835,7 +843,7 @@ class TermsTab:
         self.terms_found.blockSignals(False)
         self.terms_model.set_rows([])
         self.terms_info.clear()
-        self.terms_only_marked_box.hide()
+        self._show_term_mark_tools(False)
         self.not_found_edit.clear()
         self._not_found_selectable(False)
         self._show_terms_summary()
@@ -922,13 +930,17 @@ class TermsTab:
         manager, columns = self.manager, self.terms_result["columns"][table]
         query, params = table_hits(self.terms_result, table, manager, marked=list(marks) if only_marked else None)
         self._copy_request += 1
-        self._run(self._copy_request,
-                  lambda _report: rows_to_tsv([list(row.values()) for row in manager.fetch_rows(query, params)], columns),
-                  self._on_hits_copied, self._on_copy_error)
 
-    def _on_hits_copied(self, request_id: int, text: object) -> None:
+        def rows_text(_report) -> tuple[str, int]:
+            rows = [list(row.values()) for row in manager.fetch_rows(query, params)]
+            return rows_to_tsv(rows, columns), len(rows)
+
+        self._run(self._copy_request, rows_text, self._on_hits_copied, self._on_copy_error)
+
+    def _on_hits_copied(self, request_id: int, result: object) -> None:
         if request_id == self._copy_request:
-            QGuiApplication.clipboard().setText(str(text))
+            text, rows = result  # type: ignore[misc]
+            self.copy_text(text, counted("copied.hits", rows))
 
     def _on_copy_error(self, request_id: int, message: str) -> None:
         if request_id == self._copy_request:

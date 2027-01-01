@@ -177,17 +177,17 @@ cargo --version
 
 ### 6. Instalar Go
 
-**Versao recomendada: 1.26.11** (cgo precisa de gcc/g++: `sudo apt install -y build-essential`)
+**Versao recomendada: 1.26.12** (cgo precisa de gcc/g++: `sudo apt install -y build-essential`)
 
 ```bash
 # Download Go
-wget https://go.dev/dl/go1.26.11.linux-amd64.tar.gz
+wget https://go.dev/dl/go1.26.12.linux-amd64.tar.gz
 
 # Remover instalacao anterior (se houver)
 sudo rm -rf /usr/local/go
 
 # Extrair
-sudo tar -C /usr/local -xzf go1.26.11.linux-amd64.tar.gz
+sudo tar -C /usr/local -xzf go1.26.12.linux-amd64.tar.gz
 
 # Adicionar ao PATH
 echo 'export PATH=$PATH:/usr/local/go/bin:$HOME/go/bin' >> ~/.bashrc
@@ -214,7 +214,7 @@ go install github.com/wailsapp/wails/v2/cmd/wails@v2.13.0
 wails version
 ```
 
-**Versao: v2.13.0** (igual ao go.mod). Com Go 1.27 instalado, rode o CLI com `GOTOOLCHAIN=go1.26.11` (o CLI 2.13.0 falha com "package without types was imported").
+**Versao: v2.13.0** (igual ao go.mod). Com Go 1.27 instalado, rode o CLI com `GOTOOLCHAIN=go1.26.12` (o CLI 2.13.0 falha com "package without types was imported").
 
 **Instalar dependencias adicionais do Wails:**
 ```bash
@@ -545,7 +545,7 @@ npm: 10.9.0
 pnpm: 12.23.0 (na pasta .tools da stack, nao no sistema)
 Python: 3.12.x
 uv: latest
-Go: 1.26.11
+Go: 1.26.12
 Wails: v2.13.0 (duckdb-go v2.20000.0 = DuckDB 2.0.0)
 Rust: 1.90+ (Tauri 2.12)
 Cargo: 1.90+

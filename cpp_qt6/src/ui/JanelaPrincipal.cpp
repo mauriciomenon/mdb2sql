@@ -1,21 +1,21 @@
 #include "ui/JanelaPrincipal.h"
 
+#include "dominio/Arquivos.h"
+#include "dominio/Idioma.h"
 #include "dominio/Formatacao.h"
-#include "infra/Exportador.h"
 #include "ui/BotaoAngulo.h"
+#include "ui/CaixaAndamento.h"
 #include "ui/Caixas.h"
-#include "ui/DicaTexto.h"
-#include "ui/LayoutFluxo.h"
+#include "ui/Colunas.h"
 #include "ui/ListaTabelas.h"
 #include "ui/PainelLog.h"
 #include "ui/PainelPesquisaAvancada.h"
 #include "ui/RotuloElidido.h"
 #include "ui/Tema.h"
+#include "ui/Textos.h"
 
 #include <QAction>
-#include <QActionGroup>
 #include <QApplication>
-#include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDialog>
@@ -27,12 +27,8 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
-#include <QIcon>
-#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMenu>
-#include <QMenuBar>
 #include <QMimeData>
 #include <QPainter>
 #include <QPlainTextEdit>
@@ -40,15 +36,14 @@
 #include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QSplitter>
-#include <QStandardPaths>
 #include <QStatusBar>
+#include <QStyleHints>
 #include <QStyleOptionFrame>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableView>
 #include <QTimer>
 #include <QToolButton>
-#include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -60,120 +55,8 @@ namespace mdb2sql {
 
     namespace {
 
-        constexpr int limiteLinhasSql = 1000;
-        constexpr auto kFiltrosTabela = "CSV (*.csv);;Excel (*.xlsx);;DuckDB (*.duckdb);;"
-                                        "SQLite (*.sqlite *.db);;Todos os arquivos (*)";
-        constexpr std::chrono::milliseconds atrasoBusca{200};
-
-        QString normalizarDestinoPorFiltro(QString destino, const QString& filtro,
-                                           const QString& extPadrao = {}) {
-            if (destino.isEmpty()) {
-                return destino;
-            }
-            QString extAlvo;
-            if (filtro.startsWith(QLatin1StringView("Excel"), Qt::CaseInsensitive)) {
-                extAlvo = QStringLiteral("xlsx");
-            } else if (filtro.startsWith(QLatin1StringView("DuckDB"), Qt::CaseInsensitive)) {
-                extAlvo = QStringLiteral("duckdb");
-            } else if (filtro.startsWith(QLatin1StringView("SQLite"), Qt::CaseInsensitive)) {
-                extAlvo = QStringLiteral("sqlite");
-            } else if (filtro.startsWith(QLatin1StringView("CSV"), Qt::CaseInsensitive)) {
-                extAlvo = QStringLiteral("csv");
-            }
-            if (extAlvo.isEmpty()) {
-                if (!extPadrao.isEmpty() && QFileInfo(destino).suffix().isEmpty()) {
-                    return destino + QLatin1Char('.') + extPadrao;
-                }
-                return destino;
-            }
-            const QString extAtual = QFileInfo(destino).suffix().toLower();
-            const bool ehSqliteValido =
-                (extAlvo == QLatin1StringView("sqlite") &&
-                 (extAtual == QLatin1StringView("sqlite") || extAtual == QLatin1StringView("db")));
-            const bool ehDuckValido =
-                (extAlvo == QLatin1StringView("duckdb") &&
-                 (extAtual == QLatin1StringView("duckdb") || extAtual == QLatin1StringView("ddb")));
-            if (extAtual == extAlvo || ehSqliteValido || ehDuckValido) {
-                return destino;
-            }
-            if (extAtual.isEmpty()) {
-                return destino + QLatin1Char('.') + extAlvo;
-            }
-            static const QStringList kSufixosExport = {
-                QStringLiteral("csv"),    QStringLiteral("xlsx"),   QStringLiteral("duckdb"),
-                QStringLiteral("ddb"),    QStringLiteral("sqlite"), QStringLiteral("db"),
-            };
-            if (kSufixosExport.contains(extAtual)) {
-                destino.chop(extAtual.size());
-                return destino + extAlvo;
-            }
-            return destino + QLatin1Char('.') + extAlvo;
-        }
-
-        QString confirmarDestinoNormalizado(QWidget* pai, const QString& escolhido,
-                                            const QString& filtro,
-                                            const QString& extPadrao = {}) {
-            if (escolhido.isEmpty()) {
-                return {};
-            }
-            const QString final = normalizarDestinoPorFiltro(escolhido, filtro, extPadrao);
-            if (!mesmoCaminho(escolhido, final) && QFileInfo::exists(final)) {
-                const QString texto = QStringLiteral("O arquivo %1 já existe. Deseja substituí-lo?")
-                                          .arg(QFileInfo(final).fileName());
-                if (perguntar(pai, {.titulo = QStringLiteral("Substituir arquivo"),
-                                    .texto = texto,
-                                    .botoes = {QStringLiteral("Sim"), QStringLiteral("Não")},
-                                    .padrao = 1,
-                                    .escape = 1}) != 0) {
-                    return {};
-                }
-            }
-            return final;
-        }
-
-        QString rotuloFormatoDestino(const QString& destino) {
-            const QFileInfo info(destino);
-            if (info.isDir()) {
-                return QStringLiteral("Pasta CSV");
-            }
-            const QString ext = info.suffix().toLower();
-            if (ext == QLatin1StringView("xlsx")) {
-                return QStringLiteral("XLSX");
-            }
-            if (ext == QLatin1StringView("duckdb") || ext == QLatin1StringView("ddb")) {
-                return QStringLiteral("DuckDB");
-            }
-            if (ext == QLatin1StringView("sqlite") || ext == QLatin1StringView("sqlite3") ||
-                ext == QLatin1StringView("db") || ext == QLatin1StringView("s3db")) {
-                return QStringLiteral("SQLite");
-            }
-            return QStringLiteral("CSV");
-        }
-
-        void configurarGradePadrao(QTableView* grade) {
-            grade->setItemDelegate(new DelegadoDicaTexto(grade));
-            grade->setAlternatingRowColors(true);
-            grade->setEditTriggers(QAbstractItemView::NoEditTriggers);
-            grade->setSelectionBehavior(QAbstractItemView::SelectItems);
-            grade->setSelectionMode(QAbstractItemView::SingleSelection);
-            grade->setSortingEnabled(false);
-            grade->setWordWrap(false);
-            grade->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
-            grade->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-            grade->verticalHeader()->setDefaultSectionSize(tema::alturaLinhaGrade);
-            grade->horizontalHeader()->setFixedHeight(tema::alturaCabecalhoGrade);
-            grade->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-            grade->horizontalHeader()->setHighlightSections(false);
-            grade->horizontalHeader()->setMaximumSectionSize(tema::larguraMaxColuna);
-            grade->horizontalHeader()->setStretchLastSection(false);
-        }
-
         QString textoBancoAberto(const QString& caminho, int totalTabelas) {
-            const QString nomeArq = QFileInfo(caminho).fileName();
-            return totalTabelas == 1 ? QStringLiteral("Aberto: %1 (1 tabela)").arg(nomeArq)
-                                     : QStringLiteral("Aberto: %1 (%2 tabelas)")
-                                           .arg(nomeArq)
-                                           .arg(totalTabelas);
+            return tn("status.loaded", totalTabelas).arg(QFileInfo(caminho).fileName(), formatarNumeroMilhar(totalTabelas));
         }
 
         // Elides long paths on the left ("...DB4.accdb") when unfocused, matching Go/Rust/Python.
@@ -205,35 +88,12 @@ namespace mdb2sql {
             }
         };
 
-        // The count of all columns, then the first ones, each with its value and what would be written.
-        QString textoInteirosLargos(const QList<InteiroLargo>& largos) {
-            constexpr qsizetype kColunasMostradas = 5;
-            qint64 quantos = 0;
-            QStringList linhas;
-            for (const InteiroLargo& largo : largos) {
-                quantos += largo.quantos;
-                if (linhas.size() < kColunasMostradas) {
-                    // No-break spaces: a value and its limit stay on one line.
-                    linhas.append(QStringLiteral("%1.%2\n%3\u00A0\u2192\u00A0%4")
-                                      .arg(largo.tabela, largo.coluna, largo.valor)
-                                      .arg(limiteInt64(largo.valor)));
-                }
-            }
-            if (const qsizetype resto = largos.size() - kColunasMostradas; resto > 0) {
-                linhas.append(resto == 1 ? QStringLiteral("e mais 1 coluna")
-                                         : QStringLiteral("e mais %1 colunas").arg(resto));
-            }
-            const QString frase =
-                quantos == 1 ? QStringLiteral("O SQLite aceita inteiros de até 64 bits. 1 valor não cabe:")
-                             : QStringLiteral("O SQLite aceita inteiros de até 64 bits. %1 valores não cabem:")
-                                   .arg(formatarNumeroMilhar(quantos));
-            return frase + QStringLiteral("\n\n") + linhas.join(QLatin1Char('\n'));
-        }
-
     } // namespace
 
-    JanelaPrincipal::JanelaPrincipal(bool temaEscuroInicial, QWidget* pai)
-        : QMainWindow(pai), temaEscuro_(temaEscuroInicial) {
+    JanelaPrincipal::JanelaPrincipal(std::optional<tema::Modo> modo, QWidget* pai)
+        : QMainWindow(pai), prefs_(lerPreferencias()), modoAtual_(modo.value_or(prefs_.modo)) {
+        Idioma::instancia().definir(prefs_.lingua);
+        carregarTextosDoQt();
         setAcceptDrops(true);
         resize(tema::larguraJanelaPadrao, tema::alturaJanelaPadrao);
         atualizarTituloJanela();
@@ -251,17 +111,17 @@ namespace mdb2sql {
         barraTopo->setSpacing(tema::espacoGrupo);
         caminho_ = new CampoCaminho;
         caminho_->setObjectName(QStringLiteral("campoCaminho"));
-        caminho_->setAccessibleName(QStringLiteral("Caminho do banco de dados"));
+        comNome(caminho_, "path.name");
+        comDica(caminho_, "tip.open_path");
         caminho_->setFixedHeight(tema::alturaControle);
-        caminho_->setPlaceholderText(
-            QStringLiteral("Arquivo do banco (.accdb, .mdb, .sqlite, .duckdb)"));
-        botaoAbrir_ = new QPushButton(QStringLiteral("Abrir..."));
+        comFundo(caminho_, "path.hint");
+        botaoAbrir_ = comDica(comTexto(new QPushButton, "button.open"), "tip.open");
         botaoAbrir_->setObjectName(QStringLiteral("botaoAbrir"));
         botaoAbrir_->setFixedHeight(tema::alturaControle);
         botaoAbrir_->setMinimumWidth(tema::larguraBotaoComum());
-        botaoExportar_ = new QPushButton(QStringLiteral("Exportar..."));
+        botaoExportar_ = comDica(comTexto(new QPushButton, "button.export"), "tip.export");
         botaoExportar_->setObjectName(QStringLiteral("botaoExportarTopo"));
-        botaoExportar_->setAccessibleName(QStringLiteral("Exportar dados"));
+        comNome(botaoExportar_, "export.tip_name");
         botaoExportar_->setFixedHeight(tema::alturaControle);
         botaoExportar_->setMinimumWidth(tema::larguraBotaoComum());
         botaoExportar_->setEnabled(false);
@@ -274,12 +134,13 @@ namespace mdb2sql {
         abas_ = new QTabWidget;
         abas_->setObjectName(QStringLiteral("abasPrincipais"));
         abas_->tabBar()->setDrawBase(false); // the 1 px line under the tabs is the border of the pane (Tema.h)
-        abas_->addTab(criarAbaDados(), QStringLiteral("Dados"));
-        abas_->addTab(criarAbaSchema(), QStringLiteral("Schema"));
-        abas_->addTab(criarAbaSql(), QStringLiteral("SQL"));
         painelTermos_ = new PainelPesquisaAvancada;
         painelTermos_->setObjectName(QStringLiteral("painelPesquisaAvancada"));
-        abas_->addTab(painelTermos_, QStringLiteral("Pesquisa Avançada"));
+        for (const auto& [aba, chave] : {std::pair{criarAbaDados(), "tab.data"}, {criarAbaSchema(), "tab.schema"},
+                                         {criarAbaSql(), "tab.sql"}, {static_cast<QWidget*>(painelTermos_), "tab.terms"}}) {
+            const int indice = abas_->addTab(aba, QString());
+            traduzir(abas_, [this, indice, chave] { abas_->setTabText(indice, t(chave)); });
+        }
 
         auto* areaPrincipal = new QWidget;
         auto* layoutArea = new QVBoxLayout(areaPrincipal);
@@ -323,21 +184,38 @@ namespace mdb2sql {
         layoutStatus->setContentsMargins(tema::paddingStatusEsq, tema::paddingStatusY,
                                          tema::paddingStatusDir, tema::paddingStatusY);
         layoutStatus->setSpacing(tema::espacoStatus);
-        botaoLogStatus_ = new BotaoAngulo(QStringLiteral("Mostrar ou ocultar log"));
+        botaoLogStatus_ = new BotaoAngulo("log.toggle_tip");
         botaoLogStatus_->setObjectName(QStringLiteral("botaoLogStatus"));
-        mensagemStatus_ = new RotuloElidido(kNenhumBancoAberto.toString());
+        mensagemStatus_ = new RotuloElidido(t("status.empty"));
         mensagemStatus_->setObjectName(QStringLiteral("mensagemStatus"));
-        rotuloMotorStatus_ = new QLabel;
+        rotuloMotorStatus_ = comDica(new QLabel, "status.reader_tip");
         rotuloMotorStatus_->setObjectName(QStringLiteral("rotuloMotorStatus"));
         layoutStatus->addWidget(botaoLogStatus_);
         layoutStatus->addWidget(mensagemStatus_, 1);
         botaoCancelar_ = new QToolButton;
         botaoCancelar_->setObjectName(QStringLiteral("botaoCancelarTrabalho"));
-        botaoCancelar_->setText(QStringLiteral("Cancelar"));
-        botaoCancelar_->setToolTip(QStringLiteral("Cancelar a abertura ou a exportação"));
+        comTexto(botaoCancelar_, "button.cancel");
+        comDica(botaoCancelar_, "job.cancel_tip");
         botaoCancelar_->setFixedHeight(tema::tamanhoBotaoLogStatus);
         botaoCancelar_->hide();
+        rotuloOcultas_ = new QLabel;
+        rotuloOcultas_->setObjectName(QStringLiteral("rotuloOcultas"));
+        rotuloOcultas_->hide();
+        escCancela_ = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+        escCancela_->setObjectName(QStringLiteral("escCancela"));
+        escCancela_->setEnabled(false);
+        connect(escCancela_, &QShortcut::activated, this, &JanelaPrincipal::perguntarSeCancelaAbertura);
+        barraEspera_ = criarBarraDeEspera();
+        barraEspera_->setObjectName(QStringLiteral("barraEspera"));
+        barraEspera_->setFixedWidth(tema::larguraBarraEspera);
+        barraEspera_->hide();
+        rotuloNaoLidos_ = comDica(new QLabel, "log.unread_tip");
+        rotuloNaoLidos_->setObjectName(QStringLiteral("rotuloNaoLidos"));
+        rotuloNaoLidos_->hide();
+        layoutStatus->addWidget(barraEspera_);
         layoutStatus->addWidget(botaoCancelar_);
+        layoutStatus->addWidget(rotuloNaoLidos_);
+        layoutStatus->addWidget(rotuloOcultas_);
         layoutStatus->addWidget(rotuloMotorStatus_);
         layoutWrapStatus->addWidget(caixaStatus);
         raiz->addWidget(wrapStatus);
@@ -346,405 +224,43 @@ namespace mdb2sql {
         montarMenus();
 
         conectarSinais();
+        painelTermos_->definirPreferencias(lerPreferenciasPesquisa());
+        painelTermos_->definirLinhasNaTela([this] { return linhasPorPagina(painelTermos_->gradeResultado()); });
+        painelTermos_->gradeResultado()->viewport()->installEventFilter(this);
+        mostrarNulos();
+        connect(abas_, &QTabWidget::currentChanged, this, &JanelaPrincipal::contarOcultas);
+        connect(painelTermos_->colunas(), &ColunasDaGrade::mudou, this, &JanelaPrincipal::contarOcultas);
+        for (QTableView* grade : {gradeDados_, gradeSchema_, gradeSql_, painelTermos_->gradeResultado()}) {
+            grade->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(grade, &QTableView::customContextMenuRequested, this,
+                    [this, grade](const QPoint& pos) { abrirMenuCelula(grade, pos); });
+        }
         atualizarDicaFiltro();
         atualizarControlesPaginacao();
         atualizarAcoesExportacao();
         listaTabelas_->setFocus();
+        connect(&Idioma::instancia(), &Idioma::mudou, this, &JanelaPrincipal::retraduzir);
     }
 
-    void JanelaPrincipal::montarMenus() {
-        menuBar()->setFixedHeight(tema::alturaBarraMenu);
-
-        // 1. Arquivo (matches Python/Go/Rust/Zig top-level menu structure)
-        QMenu* menuArquivo = menuBar()->addMenu(QStringLiteral("&Arquivo"));
-        acaoAbrir_ = menuArquivo->addAction(QStringLiteral("&Abrir..."), QKeySequence::Open);
-        acaoAbrir_->setObjectName(QStringLiteral("acaoAbrir"));
-        connect(acaoAbrir_, &QAction::triggered, this, &JanelaPrincipal::escolherArquivo);
-
-        acaoReabrir_ = menuArquivo->addAction(QStringLiteral("&Reabrir"), QKeySequence::Refresh);
-        acaoReabrir_->setObjectName(QStringLiteral("acaoReabrir"));
-        acaoReabrir_->setEnabled(false);
-        connect(acaoReabrir_, &QAction::triggered, this, &JanelaPrincipal::reabrirBanco);
-
-        menuArquivo->addSeparator();
-        acaoSalvarSqlite_ = menuArquivo->addAction(
-            QStringLiteral("Salvar &como..."), QKeySequence(QStringLiteral("Ctrl+Shift+S")));
-        acaoSalvarSqlite_->setObjectName(QStringLiteral("acaoSalvarSqlite"));
-        acaoSalvarSqlite_->setEnabled(false);
-        connect(acaoSalvarSqlite_, &QAction::triggered, this, &JanelaPrincipal::salvarBanco);
-
-        menuExportar_ = menuArquivo->addMenu(QStringLiteral("E&xportar"));
-        acaoExportarTabelaCsv_ =
-            menuExportar_->addAction(QStringLiteral("Tabela atual (CSV / Excel / DuckDB)..."));
-        acaoExportarTabelaCsv_->setObjectName(QStringLiteral("acaoExportarTabelaCsv"));
-        acaoExportarTabelaCsv_->setEnabled(false);
-        connect(acaoExportarTabelaCsv_, &QAction::triggered, this,
-                &JanelaPrincipal::exportarTabelaAtualCsv);
-
-        acaoExportarSqlCsv_ =
-            menuExportar_->addAction(QStringLiteral("Resultado do SQL (CSV / Excel / DuckDB)..."));
-        acaoExportarSqlCsv_->setObjectName(QStringLiteral("acaoExportarSqlCsv"));
-        acaoExportarSqlCsv_->setEnabled(false);
-        connect(acaoExportarSqlCsv_, &QAction::triggered, this,
-                &JanelaPrincipal::exportarSqlAtualCsv);
-
-        menuExportar_->addSeparator();
-        acaoExportarBancoXlsx_ =
-            menuExportar_->addAction(QStringLiteral("Banco inteiro (Excel .xlsx)..."));
-        acaoExportarBancoXlsx_->setObjectName(QStringLiteral("acaoExportarBancoXlsx"));
-        acaoExportarBancoXlsx_->setEnabled(false);
-        connect(acaoExportarBancoXlsx_, &QAction::triggered, this,
-                [this] { exportarBanco(QStringLiteral("Excel"), QStringLiteral("xlsx")); });
-
-        acaoExportarBancoDuckDb_ =
-            menuExportar_->addAction(QStringLiteral("Banco inteiro (DuckDB .duckdb)..."));
-        acaoExportarBancoDuckDb_->setObjectName(QStringLiteral("acaoExportarBancoDuckDb"));
-        acaoExportarBancoDuckDb_->setEnabled(false);
-        connect(acaoExportarBancoDuckDb_, &QAction::triggered, this,
-                [this] { exportarBanco(QStringLiteral("DuckDB"), QStringLiteral("duckdb")); });
-
-        acaoExportarPastaCsv_ =
-            menuExportar_->addAction(QStringLiteral("Todas as tabelas em CSV (um arquivo por tabela)..."));
-        acaoExportarPastaCsv_->setObjectName(QStringLiteral("acaoExportarPastaCsv"));
-        acaoExportarPastaCsv_->setEnabled(false);
-        connect(acaoExportarPastaCsv_, &QAction::triggered, this,
-                &JanelaPrincipal::exportarBancoPastaCsvMenu);
-
-        botaoExportar_->setMenu(menuExportar_);
-
-        menuArquivo->addSeparator();
-        acaoFechar_ = menuArquivo->addAction(QStringLiteral("&Fechar"), QKeySequence::Close);
-        acaoFechar_->setObjectName(QStringLiteral("acaoFechar"));
-        acaoFechar_->setEnabled(false);
-        connect(acaoFechar_, &QAction::triggered, this, &JanelaPrincipal::fecharBanco);
-
-        menuArquivo->addSeparator();
-        QAction* acaoSair = menuArquivo->addAction(QStringLiteral("Sa&ir"), QKeySequence::Quit);
-        connect(acaoSair, &QAction::triggered, this, &QWidget::close);
-        addAction(acaoSair);
-
-        // 2. Editar
-        QMenu* menuEditar = menuBar()->addMenu(QStringLiteral("&Editar"));
-        QAction* acaoCopiarCelula =
-            menuEditar->addAction(QStringLiteral("&Copiar valor"), QKeySequence::Copy);
-        acaoCopiarCelula->setObjectName(QStringLiteral("acaoCopiarCelula"));
-        connect(acaoCopiarCelula, &QAction::triggered, this, &JanelaPrincipal::copiarCelulaAtiva);
-
-        QAction* acaoCopiarLinha = menuEditar->addAction(QStringLiteral("Copiar &linha"));
-        connect(acaoCopiarLinha, &QAction::triggered, this,
-                [this] { copiarLinhaAtiva(false); });
-
-        QAction* acaoCopiarLinhaCab =
-            menuEditar->addAction(QStringLiteral("Copiar linha com &cabeçalho"));
-        connect(acaoCopiarLinhaCab, &QAction::triggered, this,
-                [this] { copiarLinhaAtiva(true); });
-
-        QAction* acaoCopiarLog = menuEditar->addAction(QStringLiteral("Copiar todo o &Log"));
-        connect(acaoCopiarLog, &QAction::triggered, painelLog_, &PainelLog::copiarTudo);
-
-        menuEditar->addSeparator();
-        QAction* acaoPesquisar =
-            menuEditar->addAction(QStringLiteral("&Pesquisar"), QKeySequence::Find);
-        connect(acaoPesquisar, &QAction::triggered, this, &JanelaPrincipal::focarBuscaDados);
-
-        acaoLimparFiltros_ = menuEditar->addAction(QStringLiteral("&Limpar filtros"));
-        acaoLimparFiltros_->setObjectName(QStringLiteral("acaoLimparFiltros"));
-        acaoLimparFiltros_->setEnabled(false);
-        connect(acaoLimparFiltros_, &QAction::triggered, this,
-                &JanelaPrincipal::limparFiltrosAtivos);
-
-        // 3. Exibir
-        QMenu* menuExibir = menuBar()->addMenu(QStringLiteral("E&xibir"));
-        const QStringList nomesAbas = {
-            QStringLiteral("&Dados"),
-            QStringLiteral("&Schema"),
-            QStringLiteral("S&QL"),
-            QStringLiteral("Pesquisa &Avançada"),
-        };
-        for (int i = 0; i < nomesAbas.size(); ++i) {
-            QAction* acaoAba = menuExibir->addAction(nomesAbas.at(i));
-            acaoAba->setObjectName(QStringLiteral("acaoAba_%1").arg(i));
-            connect(acaoAba, &QAction::triggered, this,
-                    [this, i] { abas_->setCurrentIndex(i); });
+    // The texts made from the state of the window; the fixed ones follow the language by themselves (Textos.h).
+    void JanelaPrincipal::retraduzir() {
+        atualizarDicaFiltro();
+        atualizarDicaBusca();
+        atualizarBarraFiltros();
+        atualizarRodapeDados();
+        mostrarEsquema();
+        mostrarMotor();
+        mostrarNulos();
+        contarOcultas();
+        if (!trabalhando()) {
+            mostrarArquivoAberto();
         }
-
-        menuExibir->addSeparator();
-        QMenu* menuLinhas = menuExibir->addMenu(QStringLiteral("Linhas"));
-        auto* grupoLinhas = new QActionGroup(this);
-        grupoLinhas->setExclusive(true);
-        acoesLinhas_.clear();
-        for (int i = 0; i < seletorLinhas_->count(); ++i) {
-            QAction* acaoLim = menuLinhas->addAction(seletorLinhas_->itemText(i));
-            acaoLim->setObjectName(QStringLiteral("acaoLinhas_%1").arg(seletorLinhas_->itemText(i)));
-            acaoLim->setCheckable(true);
-            acaoLim->setChecked(i == seletorLinhas_->currentIndex());
-            grupoLinhas->addAction(acaoLim);
-            acoesLinhas_.append(acaoLim);
-            connect(acaoLim, &QAction::triggered, this,
-                    [this, i] { seletorLinhas_->setCurrentIndex(i); });
-        }
-
-        menuExibir->addSeparator();
-        acaoExecutarSql_ = menuExibir->addAction(QStringLiteral("&Executar SQL"));
-        acaoExecutarSql_->setObjectName(QStringLiteral("acaoExecutarSql"));
-        acaoExecutarSql_->setEnabled(false);
-        connect(acaoExecutarSql_, &QAction::triggered, this, [this] {
-            abas_->setCurrentIndex(2);
-            executarConsultaSql();
-        });
-
-        acaoExecutarTermos_ =
-            menuExibir->addAction(QStringLiteral("Pesquisar termos"));
-        acaoExecutarTermos_->setObjectName(QStringLiteral("acaoExecutarTermos"));
-        acaoExecutarTermos_->setEnabled(painelTermos_->podeExecutarPesquisa());
-        connect(painelTermos_, &PainelPesquisaAvancada::disponibilidadePesquisaAlterada,
-                acaoExecutarTermos_, &QAction::setEnabled);
-        connect(acaoExecutarTermos_, &QAction::triggered, this, [this] {
-            abas_->setCurrentIndex(3);
-            painelTermos_->executarPesquisa();
-        });
-
-        menuExibir->addSeparator();
-        acaoToggleLog_ = menuExibir->addAction(QStringLiteral("&Log"));
-        acaoToggleLog_->setObjectName(QStringLiteral("acaoToggleLog"));
-        acaoToggleLog_->setCheckable(true);
-        acaoToggleLog_->setChecked(false);
-        connect(acaoToggleLog_, &QAction::toggled, this,
-                &JanelaPrincipal::definirVisibilidadeLog);
-
-        // 4. Configurações
-        QMenu* menuConfig = menuBar()->addMenu(QStringLiteral("&Configurações"));
-        QMenu* menuTema = menuConfig->addMenu(QStringLiteral("&Tema"));
-        auto* grupoTema = new QActionGroup(this);
-        grupoTema->setExclusive(true);
-        QAction* acaoClaro = menuTema->addAction(QStringLiteral("&Claro"));
-        acaoClaro->setCheckable(true);
-        acaoClaro->setChecked(!temaEscuro_);
-        grupoTema->addAction(acaoClaro);
-        connect(acaoClaro, &QAction::triggered, this, [this] { alternarTema(false); });
-        QAction* acaoEscuro = menuTema->addAction(QStringLiteral("&Escuro"));
-        acaoEscuro->setCheckable(true);
-        acaoEscuro->setChecked(temaEscuro_);
-        grupoTema->addAction(acaoEscuro);
-        connect(acaoEscuro, &QAction::triggered, this, [this] { alternarTema(true); });
-
-        // 5. Ajuda
-        QMenu* menuAjuda = menuBar()->addMenu(QStringLiteral("Aj&uda"));
-        QAction* acaoSobre = menuAjuda->addAction(QStringLiteral("&Sobre o mdb2sql"));
-        acaoSobre->setObjectName(QStringLiteral("acaoSobre"));
-        connect(acaoSobre, &QAction::triggered, this, &JanelaPrincipal::mostrarSobre);
     }
 
-    QWidget* JanelaPrincipal::criarPainelTabelas() {
-        auto* painel = new QWidget;
-        painel->setMinimumWidth(tema::larguraMinPainelTabelas);
-        auto* layout = new QVBoxLayout(painel);
-        layout->setContentsMargins(0, tema::espacoGrupo - tema::espacoCurto, 0, 0);
-        layout->setSpacing(tema::espacoCurto);
-
-        filtroTabelas_ = new QLineEdit;
-        filtroTabelas_->setObjectName(QStringLiteral("filtroTabelas"));
-        filtroTabelas_->setAccessibleName(QStringLiteral("Filtrar tabelas"));
-        filtroTabelas_->setFixedHeight(tema::alturaControle);
-        filtroTabelas_->setClearButtonEnabled(true);
-
-        modeloTabelas_ = new ModeloListaTabelas(this);
-        proxyTabelas_ = new QSortFilterProxyModel(this);
-        proxyTabelas_->setSourceModel(modeloTabelas_);
-        proxyTabelas_->setFilterKeyColumn(ModeloListaTabelas::ColunaNome);
-        proxyTabelas_->setFilterRole(ModeloListaTabelas::FiltroRole);
-        proxyTabelas_->setSortRole(ModeloListaTabelas::OrdenacaoRole);
-
-        listaTabelas_ = new ListaTabelas;
-        listaTabelas_->setObjectName(QStringLiteral("listaTabelas"));
-        listaTabelas_->setAccessibleName(QStringLiteral("Lista de tabelas"));
-        listaTabelas_->setModel(proxyTabelas_);
-        listaTabelas_->setItemDelegate(new DelegadoDicaTexto(listaTabelas_));
-        listaTabelas_->setRootIsDecorated(false);
-        listaTabelas_->setAlternatingRowColors(true);
-        listaTabelas_->setUniformRowHeights(true);
-        listaTabelas_->setTextElideMode(Qt::ElideNone);
-        listaTabelas_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-        listaTabelas_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        listaTabelas_->setSelectionBehavior(QAbstractItemView::SelectRows);
-        listaTabelas_->setSortingEnabled(true);
-        listaTabelas_->sortByColumn(ModeloListaTabelas::ColunaNome, Qt::AscendingOrder);
-        listaTabelas_->header()->setSortIndicatorShown(false);
-        connect(listaTabelas_->header(), &QHeaderView::sectionClicked, this,
-                [this](int) { listaTabelas_->header()->setSortIndicatorShown(true); });
-        listaTabelas_->header()->setFixedHeight(tema::alturaCabecalhoGrade);
-        listaTabelas_->header()->setHighlightSections(false);
-        listaTabelas_->header()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-        listaTabelas_->header()->setStretchLastSection(false);
-        listaTabelas_->header()->setSectionResizeMode(ModeloListaTabelas::ColunaNome,
-                                                      QHeaderView::Fixed);
-        listaTabelas_->header()->setSectionResizeMode(ModeloListaTabelas::ColunaLinhas,
-                                                      QHeaderView::ResizeToContents);
-
-        layout->addWidget(filtroTabelas_);
-        layout->addWidget(listaTabelas_, 1);
-        return painel;
-    }
-
-    QWidget* JanelaPrincipal::criarAbaDados() {
-        auto* aba = new QWidget;
-        auto* layout = new QVBoxLayout(aba);
-        layout->setContentsMargins(0, tema::espacoGrupo, 0, 0);
-        layout->setSpacing(tema::espacoGrupo);
-
-        // Wrapping search + rows bar matching Go/Rust/Python (never truncates search at 720 px).
-        auto* controles = new LayoutFluxo(tema::espacoBarraFluxoH, tema::espacoBarraFluxoV);
-
-        buscaDados_ = new QLineEdit;
-        buscaDados_->setObjectName(QStringLiteral("buscaDados"));
-        buscaDados_->setAccessibleName(QStringLiteral("Pesquisar na tabela atual"));
-        buscaDados_->setClearButtonEnabled(true);
-        buscaDados_->setMinimumWidth(tema::larguraMinBuscaDados);
-        buscaDados_->setFixedHeight(tema::alturaBuscaDados);
-        buscaDados_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        buscaDados_->setPlaceholderText(QStringLiteral("Pesquisar na tabela atual"));
-
-        timerBusca_ = new QTimer(this);
-        timerBusca_->setSingleShot(true);
-        timerBusca_->setInterval(atrasoBusca);
-
-        auto* grupoLinhas = new QWidget;
-        auto* layoutLinhas = new QHBoxLayout(grupoLinhas);
-        layoutLinhas->setContentsMargins(0, 0, 0, 0);
-        layoutLinhas->setSpacing(tema::espacoCurto);
-        auto* rotuloLinhas = new QLabel(QStringLiteral("Linhas"));
-        seletorLinhas_ = new tema::ComboLimpo;
-        seletorLinhas_->setObjectName(QStringLiteral("seletorLinhas"));
-        seletorLinhas_->setAccessibleName(QStringLiteral("Linhas por página"));
-        seletorLinhas_->setFixedHeight(tema::alturaControle);
-        seletorLinhas_->setMinimumWidth(tema::larguraMinSeletorLinhas);
-        for (const int n : kOpcoesTamanhoPagina) {
-            seletorLinhas_->addItem(QString::number(n), n);
-        }
-        seletorLinhas_->setCurrentIndex(1); // 100
-        layoutLinhas->addWidget(rotuloLinhas);
-        layoutLinhas->addWidget(seletorLinhas_);
-
-        controles->addWidget(buscaDados_);
-        controles->addWidget(grupoLinhas);
-        layout->addLayout(controles);
-
-        // Active filters strip (hidden when no filter is active).
-        barraFiltros_ = new QWidget;
-        auto* layoutFiltros = new QHBoxLayout(barraFiltros_);
-        layoutFiltros->setContentsMargins(0, 0, 0, 0);
-        layoutFiltros->setSpacing(tema::espacoGrupo);
-        textoFiltros_ = new RotuloElidido;
-        botaoLimparFiltros_ = new QPushButton(QStringLiteral("Limpar filtros"));
-        botaoLimparFiltros_->setObjectName(QStringLiteral("botaoLimparFiltros"));
-        layoutFiltros->addWidget(textoFiltros_, 1);
-        layoutFiltros->addWidget(botaoLimparFiltros_);
-        barraFiltros_->setVisible(false);
-        layout->addWidget(barraFiltros_);
-
-        modeloDados_ = new ModeloPaginaTabela(this);
-        gradeDados_ = new tema::GradeDados;
-        gradeDados_->setObjectName(QStringLiteral("gradeDados"));
-        gradeDados_->setAccessibleName(QStringLiteral("Tabela de dados"));
-        gradeDados_->setModel(modeloDados_);
-        configurarGradePadrao(gradeDados_);
-        gradeDados_->horizontalHeader()->setSectionsClickable(true);
-        gradeDados_->horizontalHeader()->setSortIndicatorShown(false);
-        gradeDados_->setContextMenuPolicy(Qt::CustomContextMenu);
-
-        // Footer with row range on the left and compact ◀ ▶ pagination on the right (as Go/Rust/Python).
-        auto* barraRodape = new QHBoxLayout;
-        barraRodape->setContentsMargins(0, 0, 0, 0);
-        barraRodape->setSpacing(tema::espacoMinimo);
-        rodapeDados_ = new RotuloElidido;
-        rodapeDados_->setObjectName(QStringLiteral("rodapeDados"));
-        const auto fonteSetas = QFont(QLatin1StringView(tema::fonteSetas));
-        botaoAnterior_ = new QPushButton(QStringLiteral("\u25C0"));
-        botaoAnterior_->setFont(fonteSetas);
-        botaoAnterior_->setObjectName(QStringLiteral("botaoPaginaAnterior"));
-        botaoAnterior_->setAccessibleName(QStringLiteral("Página anterior"));
-        botaoAnterior_->setToolTip(QStringLiteral("Página anterior"));
-        botaoAnterior_->setFixedSize(tema::larguraBotaoPagina, tema::alturaBotaoPagina);
-        botaoProxima_ = new QPushButton(QStringLiteral("\u25B6"));
-        botaoProxima_->setFont(fonteSetas);
-        botaoProxima_->setObjectName(QStringLiteral("botaoProximaPagina"));
-        botaoProxima_->setAccessibleName(QStringLiteral("Próxima página"));
-        botaoProxima_->setToolTip(QStringLiteral("Próxima página"));
-        botaoProxima_->setFixedSize(tema::larguraBotaoPagina, tema::alturaBotaoPagina);
-        barraRodape->addWidget(rodapeDados_, 1);
-        barraRodape->addWidget(botaoAnterior_);
-        barraRodape->addWidget(botaoProxima_);
-
-        auto* gradeERodape = new QVBoxLayout;
-        gradeERodape->setSpacing(tema::espacoMinimo);
-        gradeERodape->addWidget(gradeDados_, 1);
-        gradeERodape->addLayout(barraRodape);
-        layout->addLayout(gradeERodape, 1);
-        return aba;
-    }
-
-    QWidget* JanelaPrincipal::criarAbaSchema() {
-        auto* aba = new QWidget;
-        auto* layout = new QVBoxLayout(aba);
-        layout->setContentsMargins(0, tema::espacoGrupo, 0, 0);
-        layout->setSpacing(tema::espacoGrupo);
-
-        modeloSchema_ = new ModeloPaginaTabela(this);
-        gradeSchema_ = new QTableView;
-        gradeSchema_->setObjectName(QStringLiteral("gradeSchema"));
-        gradeSchema_->setAccessibleName(QStringLiteral("Estrutura da tabela"));
-        gradeSchema_->setModel(modeloSchema_);
-        configurarGradePadrao(gradeSchema_);
-        gradeSchema_->setStyleSheet(QStringLiteral("QTableView::item { padding: 0 %1px; }"
-                                                   "QHeaderView::section:horizontal { padding: 3px 11px; }")
-                                        .arg(tema::paddingCelulaSchemaX));
-        layout->addWidget(gradeSchema_, 1);
-        return aba;
-    }
-
-    QWidget* JanelaPrincipal::criarAbaSql() {
-        auto* aba = new QWidget;
-        auto* layout = new QVBoxLayout(aba);
-        layout->setContentsMargins(0, tema::espacoGrupo, 0, 0);
-        layout->setSpacing(tema::espacoGrupo);
-
-        editorSql_ = new QPlainTextEdit;
-        editorSql_->setObjectName(QStringLiteral("editorSql"));
-        editorSql_->setAccessibleName(QStringLiteral("Editor de consulta SQL"));
-        editorSql_->setPlaceholderText(QStringLiteral("SELECT * FROM ..."));
-        editorSql_->setToolTip(QStringLiteral("Somente leitura; Ctrl+Enter executa"));
-        editorSql_->setFixedHeight(tema::alturaEditorSql);
-        editorSql_->document()->setDocumentMargin(0);
-
-        auto* barraSql = new QHBoxLayout;
-        barraSql->setSpacing(tema::espacoGrupo);
-        botaoExecutarSql_ = new QPushButton(QStringLiteral("Executar"));
-        botaoExecutarSql_->setObjectName(QStringLiteral("botaoExecutarSql"));
-        botaoExecutarSql_->setFixedHeight(tema::alturaControle);
-        botaoExecutarSql_->setMinimumWidth(tema::larguraBotaoComum());
-        botaoExecutarSql_->setEnabled(false);
-        rodapeSql_ = new RotuloElidido;
-        barraSql->addWidget(botaoExecutarSql_);
-        barraSql->addWidget(rodapeSql_, 1);
-
-        modeloSql_ = new ModeloPaginaTabela(this);
-        gradeSql_ = new QTableView;
-        gradeSql_->setObjectName(QStringLiteral("gradeSql"));
-        gradeSql_->setAccessibleName(QStringLiteral("Resultado SQL"));
-        gradeSql_->setModel(modeloSql_);
-        configurarGradePadrao(gradeSql_);
-
-        layout->addWidget(editorSql_);
-        layout->addLayout(barraSql);
-        layout->addWidget(gradeSql_, 1);
-
-        auto* atalhoRet = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Return")), editorSql_,
-                                        nullptr, nullptr, Qt::WidgetShortcut);
-        connect(atalhoRet, &QShortcut::activated, this, &JanelaPrincipal::executarConsultaSql);
-        auto* atalhoEnt = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Enter")), editorSql_,
-                                        nullptr, nullptr, Qt::WidgetShortcut);
-        connect(atalhoEnt, &QShortcut::activated, this, &JanelaPrincipal::executarConsultaSql);
-        return aba;
+    void JanelaPrincipal::mostrarArquivoAberto() {
+        mostrarMensagem(caminhoAtual_.isEmpty() ? t("status.empty") : textoBancoAberto(caminhoAtual_, modeloTabelas_->rowCount()),
+                        NivelLog::Info);
+        atualizarAlertas();
     }
 
     void JanelaPrincipal::conectarSinais() {
@@ -755,6 +271,11 @@ namespace mdb2sql {
         connect(painelLog_, &PainelLog::recolher, this, [this] { definirVisibilidadeLog(false); });
         connect(caminho_, &QLineEdit::returnPressed, this,
                 [this] { abrirBanco(caminho_->text().trimmed()); });
+        connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
+            if (modoAtual_ == tema::Modo::Sistema) {
+                tema::aplicar(*qApp, modoAtual_); // Windows changed between light and dark
+            }
+        });
 
         connect(filtroTabelas_, &QLineEdit::textChanged, this, [this](const QString& txt) {
             // Hiding the open table in the list neither closes it nor opens its neighbor.
@@ -779,26 +300,26 @@ namespace mdb2sql {
                 });
 
         connect(buscaDados_, &QLineEdit::textChanged, this, [this] { timerBusca_->start(); });
-        connect(timerBusca_, &QTimer::timeout, this, [this] {
-            deslocamentoAtual_ = 0;
-            solicitarPaginaAtual();
-        });
+        connect(buscaDados_, &QLineEdit::textEdited, this, [this] { voltarParaLista_->setVisible(false); });
+        connect(buscaDados_, &QLineEdit::returnPressed, this, &JanelaPrincipal::procurar); // at once
+        connect(timerBusca_, &QTimer::timeout, this, &JanelaPrincipal::procurar);
         connect(seletorLinhas_, &QComboBox::currentIndexChanged, this, [this](int indice) {
             if (indice >= 0 && indice < acoesLinhas_.size()) {
                 acoesLinhas_.at(indice)->setChecked(true);
             }
             deslocamentoAtual_ = 0;
             solicitarPaginaAtual();
+            painelTermos_->atualizarLinhasNaTela();
         });
         connect(botaoAnterior_, &QPushButton::clicked, this, [this] {
-            const int lim = seletorLinhas_->currentData().toInt();
-            deslocamentoAtual_ = std::max<qint64>(0, deslocamentoAtual_ - lim);
+            deslocamentoAtual_ = std::max<qint64>(0, deslocamentoAtual_ - linhasPorPagina(gradeDados_));
             solicitarPaginaAtual();
         });
         connect(botaoProxima_, &QPushButton::clicked, this, [this] {
-            const int lim = seletorLinhas_->currentData().toInt();
-            if (deslocamentoAtual_ + lim < totalFiltradoAtual_) {
-                deslocamentoAtual_ += lim;
+            // Right after the last row on the screen, the marked ones on top aside.
+            const qint64 seguinte = deslocamentoAtual_ + modeloDados_->pagina().linhasDaConsulta;
+            if (seguinte < totalFiltradoAtual_) {
+                deslocamentoAtual_ = seguinte;
                 solicitarPaginaAtual();
             }
         });
@@ -807,24 +328,45 @@ namespace mdb2sql {
 
         connect(gradeDados_->horizontalHeader(), &QHeaderView::sectionClicked, this,
                 &JanelaPrincipal::aoCabecalhoClicado);
-        connect(gradeDados_, &QTableView::customContextMenuRequested, this,
-                &JanelaPrincipal::abrirMenuCelula);
         connect(botaoExecutarSql_, &QPushButton::clicked, this,
                 &JanelaPrincipal::executarConsultaSql);
         connect(editorSql_, &QPlainTextEdit::textChanged, this,
                 &JanelaPrincipal::atualizarAcoesSql);
         connect(painelTermos_, &PainelPesquisaAvancada::etapasPesquisaSolicitada, this,
                 [this](const QList<EtapaPesquisaTermos>& etapas, const QString& tabelaRestrita) {
+                    controlador_.cancelarPesquisaTermos(); // one at a time
+                    encerrarAndamento(andamentoTermos_);
+                    andamentoTermos_ = new CaixaAndamento(this, t("terms.run"), t("terms.running"), [this] {
+                        painelTermos_->cancelarPesquisa();
+                        avisar(t("terms.cancelled"), NivelLog::Aviso);
+                    });
                     controlador_.pesquisarEtapasTermos(etapas, tabelaRestrita);
                 });
-        connect(painelTermos_, &PainelPesquisaAvancada::pesquisaCancelada, this,
-                [this] { controlador_.cancelarPesquisaTermos(); });
-        connect(painelTermos_, &PainelPesquisaAvancada::exportacaoTabelaSolicitada, this,
-                &JanelaPrincipal::exportarTermosTabela);
-        connect(painelTermos_, &PainelPesquisaAvancada::exportacaoCsvSolicitada, this,
-                &JanelaPrincipal::exportarTermosCsv);
-        connect(painelTermos_, &PainelPesquisaAvancada::exportacaoMultiplasPaginasSolicitada, this,
-                &JanelaPrincipal::exportarTermosMultiplasPaginas);
+        connect(painelTermos_, &PainelPesquisaAvancada::pesquisaCancelada, this, [this] {
+            controlador_.cancelarPesquisaTermos();
+            encerrarAndamento(andamentoTermos_);
+        });
+        connect(&controlador_, &ControladorBanco::progressoTermos, this, [this](int atual, int total, const QString& tabela) {
+            if (andamentoTermos_) {
+                andamentoTermos_->avancar(atual, total,
+                                          t("terms.progress").arg(formatarNumeroMilhar(atual), formatarNumeroMilhar(total), tabela));
+            }
+        });
+        connect(painelTermos_, &PainelPesquisaAvancada::achadasSolicitadas, this, [this](const QString& tabela) {
+            controlador_.lerAchadas(painelTermos_->etapasDoResultado(), tabela);
+        });
+        connect(&controlador_, &ControladorBanco::achadasLidas, this, [this](const PaginaDados& pagina, const QString& erro) {
+            if (erro.isEmpty()) {
+                painelTermos_->receberAchadas(pagina);
+            } else {
+                avisar(t("status.table_error").arg(erro), NivelLog::Erro);
+            }
+        });
+        connect(painelTermos_, &PainelPesquisaAvancada::copiado, this, [this](const QString& aviso) { avisar(aviso, NivelLog::Info); });
+        connect(painelLog_, &PainelLog::copiado, this, [this] { avisar(t("copied.log"), NivelLog::Info); });
+        connect(&controlador_, &ControladorBanco::temporariosRemovidos, this, [this](int quantos) {
+            registrar(tq("log.stale_removed", quantos), NivelLog::Info);
+        });
 
         // Async signals from worker controller.
         connect(&controlador_, &ControladorBanco::progressoConversao, this,
@@ -847,6 +389,13 @@ namespace mdb2sql {
                 &JanelaPrincipal::aoEsquemaCarregado);
         connect(&controlador_, &ControladorBanco::erroEsquema, this,
                 &JanelaPrincipal::aoErroEsquema);
+        connect(&controlador_, &ControladorBanco::tabelasAchadas, this,
+                &JanelaPrincipal::aoTabelasAchadas);
+        connect(&controlador_, &ControladorBanco::tabelaNaoLida, this, [this](const QString& tabela, const QString& erro) {
+            registrar(QStringLiteral("%1: %2").arg(tabela, erro), nivelDaNaoLida(tabela)); // the list, or the file, has no rows of it
+        });
+        connect(painelTermos_, &PainelPesquisaAvancada::disponibilidadePesquisaAlterada, this,
+                &JanelaPrincipal::atualizarAcoesExportacao);
         connect(&controlador_, &ControladorBanco::sqlExecutado, this,
                 &JanelaPrincipal::aoSqlExecutado);
         connect(&controlador_, &ControladorBanco::erroSql, this, &JanelaPrincipal::aoErroSql);
@@ -860,7 +409,7 @@ namespace mdb2sql {
 
     void JanelaPrincipal::closeEvent(QCloseEvent* evento) {
         if (fecharAposSalvar_) {
-            mensagemStatus_->setText(QStringLiteral("Aguarde a conclusão do salvamento."));
+            mostrarMensagem(t("save.wait"), NivelLog::Info);
             evento->ignore();
             return;
         }
@@ -869,10 +418,10 @@ namespace mdb2sql {
         }
         if (exportacaoEmAndamento_) {
             const QString texto =
-                QStringLiteral("Sair cancela a exportação de %1.").arg(destinoEmAndamento_);
-            if (perguntar(this, {.titulo = QStringLiteral("Exportação em andamento"),
+                t("export.run_text").arg(destinoEmAndamento_);
+            if (perguntar(this, {.titulo = t("export.run_title"),
                                  .texto = texto,
-                                 .botoes = {QStringLiteral("Voltar"), QStringLiteral("Sair")},
+                                 .botoes = {t("button.back"), t("button.exit")},
                                  .larguraDeSaida = true}) != 1) {
                 evento->ignore();
                 return;
@@ -889,10 +438,10 @@ namespace mdb2sql {
         // Only the exit asks about the converted Access file; canceling the save dialog asks again.
         while (conversaoNaoSalva_) {
             const int resposta = perguntar(
-                this, {.titulo = QStringLiteral("Banco não salvo"),
-                       .texto = QStringLiteral("Salvar o SQLite convertido de %1 antes de sair?")
+                this, {.titulo = t("converted.title"),
+                       .texto = t("exit.text")
                                     .arg(QFileInfo(caminhoAtual_).completeBaseName()),
-                       .botoes = {QStringLiteral("Salvar"), QStringLiteral("Voltar"), QStringLiteral("Sair")},
+                       .botoes = {t("button.save"), t("button.back"), t("button.exit")},
                        .padrao = 2,
                        .escape = 1,
                        .botoesAEsquerda = 1,
@@ -919,16 +468,6 @@ namespace mdb2sql {
         ajustarLarguraLista();
     }
 
-    // As wide as the longest name, from 262 px to 35% of the window, until the user drags the divider.
-    void JanelaPrincipal::ajustarLarguraLista() {
-        if (listaArrastada_) {
-            return;
-        }
-        const int maximo = std::max(tema::larguraPainelTabelas, width() * tema::porcentoMaxPainelTabelas / 100);
-        const int largura = std::clamp(listaTabelas_->larguraNecessaria(), tema::larguraPainelTabelas, maximo);
-        divisorLista_->setSizes({largura, divisorLista_->width() - largura - divisorLista_->handleWidth()});
-    }
-
     void JanelaPrincipal::dragEnterEvent(QDragEnterEvent* evento) {
         if (!trabalhando() && evento->mimeData()->hasUrls() &&
             !evento->mimeData()->urls().isEmpty()) {
@@ -944,17 +483,7 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::escolherArquivo() {
-        const QString downloads =
-            QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-        const QString arquivo = QFileDialog::getOpenFileName(
-            this, QStringLiteral("Abrir banco de dados"),
-            QFileInfo(downloads).isDir() ? downloads : QDir::homePath(),
-            QStringLiteral(
-                "Bancos suportados (*.accdb *.mdb *.duckdb *.ddb *.sqlite *.sqlite3 *.db *.db3);;"
-                "Access (*.accdb *.mdb);;"
-                "DuckDB (*.duckdb *.ddb);;"
-                "SQLite (*.sqlite *.sqlite3 *.db *.db3);;"
-                "Todos os arquivos (*)"));
+        const QString arquivo = QFileDialog::getOpenFileName(this, t("dialog.open"), pastaDeAbrir(prefs_), t("filter.open"));
         if (!arquivo.isEmpty()) {
             abrirBanco(arquivo);
         }
@@ -971,30 +500,43 @@ namespace mdb2sql {
         aberturaEmAndamento_ = true;
         caminho_->setText(QDir::toNativeSeparators(caminho));
         atualizarAcoesExportacao();
-        const QString texto = QStringLiteral("Abrindo: %1").arg(QFileInfo(caminho).fileName());
-        mensagemStatus_->setText(texto);
-        painelLog_->registrar(QStringLiteral("INFO"), texto);
-        controlador_.abrirBanco(caminho);
+        mostrarEspera(true);
+        avisar(t("status.loading").arg(QFileInfo(caminho).fileName()), NivelLog::Info);
+        versaoPedida_ = versaoDoArquivo(caminho);
+        lidoDe_ = conversaoSalva(caminho);
+        controlador_.abrirBanco(caminho, lidoDe_);
+    }
+
+    void JanelaPrincipal::perguntarSeCancelaAbertura() {
+        if (perguntar(this, {.titulo = t("dialog.open"),
+                             .texto = t("dialog.cancel_open").arg(QFileInfo(caminho_->text()).fileName()),
+                             .botoes = {t("button.yes"), t("button.no")},
+                             .padrao = 1,
+                             .escape = 1}) == 0 &&
+            aberturaEmAndamento_) { // it may have ended while the question was open
+            cancelarTrabalho();
+        }
     }
 
     void JanelaPrincipal::cancelarTrabalho() {
         if (exportacaoEmAndamento_) {
             exportacaoCancelada_ = true;
-            mensagemStatus_->setText(QStringLiteral("Cancelando..."));
+            mostrarMensagem(t("export.cancelling"), NivelLog::Info);
             controlador_.cancelarExportacao();
             return;
         }
         if (!aberturaEmAndamento_) {
             return;
         }
-        const QString texto = QStringLiteral("Abertura cancelada: %1")
+        const QString texto = t("status.open_cancelled")
                                   .arg(QFileInfo(caminho_->text()).fileName());
         controlador_.cancelarAbertura();
-        retomarBancoAnterior(texto, QStringLiteral("AVISO"));
+        retomarBancoAnterior(texto, NivelLog::Aviso);
     }
 
-    void JanelaPrincipal::retomarBancoAnterior(const QString& mensagem, const QString& nivel) {
+    void JanelaPrincipal::retomarBancoAnterior(const QString& mensagem, NivelLog nivel) {
         aberturaEmAndamento_ = false;
+        mostrarEspera(false);
         atualizarAcoesExportacao();
         if (!caminhoAtual_.isEmpty()) {
             // What the previous file was still loading ended with the failed or canceled open.
@@ -1003,9 +545,15 @@ namespace mdb2sql {
             if (!tabelaAtual_.isEmpty()) {
                 controlador_.carregarEsquema(tabelaAtual_);
             }
+            if (listaNaTela() && !achadas_) {
+                procurar();
+            }
+            if (sqlRodando_) {
+                controlador_.executarSql(sqlEmExecucao_, linhasPorPagina(gradeSql_));
+            }
+            painelTermos_->cancelarPesquisa();
         }
-        mensagemStatus_->setText(mensagem);
-        painelLog_->registrar(nivel, mensagem);
+        avisar(mensagem, nivel);
     }
 
     void JanelaPrincipal::reabrirBanco() {
@@ -1017,7 +565,7 @@ namespace mdb2sql {
             return;
         }
         registrarDescarte();
-        const QString fechado = QStringLiteral("%1 fechado").arg(QFileInfo(caminhoAtual_).fileName());
+        const QString fechado = t("status.closed").arg(QFileInfo(caminhoAtual_).fileName());
         controlador_.fecharBanco();
         caminhoAtual_.clear();
         conversaoNaoSalva_ = false;
@@ -1031,22 +579,22 @@ namespace mdb2sql {
         atualizarDicaFiltro();
         atualizarTituloJanela();
         caminho_->clear();
-        rotuloMotorStatus_->clear();
-        mensagemStatus_->setText(fechado);
-        painelLog_->registrar(QStringLiteral("INFO"), fechado);
+        motorAtual_.clear();
+        mostrarMotor();
+        avisar(fechado, NivelLog::Info);
     }
 
     void JanelaPrincipal::registrarDescarte() {
         if (conversaoNaoSalva_) {
-            painelLog_->registrar(QStringLiteral("INFO"),
-                                  QStringLiteral("SQLite convertido de %1 descartado")
-                                      .arg(QFileInfo(caminhoAtual_).fileName()));
+            registrar(t("log.discarded").arg(QFileInfo(caminhoAtual_).fileName()), NivelLog::Info);
         }
     }
 
-    void JanelaPrincipal::limparVista() {
+    void JanelaPrincipal::limparVista(bool mesmoArquivo) {
         tabelaAtual_.clear();
-        buscaDados_->setPlaceholderText(QStringLiteral("Pesquisar na tabela atual"));
+
+        controlador_.cancelarSql();
+        sqlRodando_ = false;
         sqlEmExecucao_.clear();
         ultimaSqlExecutada_.clear();
         colunaOrdem_.clear();
@@ -1054,207 +602,82 @@ namespace mdb2sql {
         deslocamentoAtual_ = 0;
         totalFiltradoAtual_ = 0;
         filtrosAtivos_.clear();
-        modeloDados_->limpar();
-        modeloSchema_->limpar();
+        mostrarEspera(false); // the page that was loading is of the file that is gone
+        limparAchadas();
+        limparMarcas();
+        consultaNaTela_ = {};
+        // F5: the hidden columns and the widths stay for the same table.
+        colunasDados_->trocarLinhas(mesmoArquivo, [this] { modeloDados_->limpar(); });
+        colunasSchema_->trocarLinhas(mesmoArquivo, [this] { modeloSchema_->limpar(); });
         modeloSql_->limpar();
+        esquemaAtual_.clear();
+        if (!mesmoArquivo) {
+            tabelaNaGrade_.clear();
+            tabelaNoSchema_.clear();
+        }
         painelTermos_->definirTabelaAtual({});
+        atualizarDicaBusca();
         rodapeDados_->clear();
         rodapeSql_->clear();
     }
 
-    QString JanelaPrincipal::pedirDestino(const QString& titulo, const QString& nomeSugerido,
-                                          const QString& filtros, const QString& extPadrao) {
-        // The save dialog starts in the folder of the open file, as in the other stacks.
-        const QString sugestao = QFileInfo(caminhoAtual_).absoluteDir().filePath(nomeSugerido);
-        QString filtroEscolhido;
-        const QString escolhido =
-            QFileDialog::getSaveFileName(this, titulo, sugestao, filtros, &filtroEscolhido);
-        return confirmarDestinoNormalizado(this, escolhido, filtroEscolhido, extPadrao);
+    void JanelaPrincipal::mostrarMensagem(const QString& texto, NivelLog nivel) {
+        const QString alerta = nivel == NivelLog::Erro    ? QStringLiteral("erro")
+                               : nivel == NivelLog::Aviso ? QStringLiteral("aviso")
+                                                          : QString();
+        mensagemStatus_->setText(texto);
+        if (mensagemStatus_->property("alerta").toString() != alerta) {
+            mensagemStatus_->setProperty("alerta", alerta);
+            mensagemStatus_->style()->unpolish(mensagemStatus_); // the style sheet chooses the color again
+            mensagemStatus_->style()->polish(mensagemStatus_);
+        }
     }
 
-    void JanelaPrincipal::iniciarExportacao(const QString& destino, const QString& acao) {
-        exportacaoEmAndamento_ = true;
-        exportacaoCancelada_ = false;
-        destinoEmAndamento_ = QFileInfo(destino).fileName();
-        acaoEmAndamento_ = acao;
-        atualizarAcoesExportacao();
-        mensagemStatus_->setText(QStringLiteral("%1 %2").arg(acao, destinoEmAndamento_));
+    void JanelaPrincipal::registrar(const QString& texto, NivelLog nivel) {
+        painelLog_->registrar(nivel, texto);
+        atualizarAlertas();
     }
 
-    bool JanelaPrincipal::salvarBanco() {
-        if (caminhoAtual_.isEmpty() || trabalhando()) {
-            return false;
-        }
-        const QString destino =
-            pedirDestino(QStringLiteral("Salvar como SQLite, DuckDB ou Excel (arquivos .mdb e .accdb não podem ser gravados)"),
-                         QFileInfo(caminhoAtual_).completeBaseName() + QStringLiteral(".sqlite"),
-                         QStringLiteral("SQLite (*.sqlite *.db);;"
-                                        "DuckDB (*.duckdb);;"
-                                        "Excel (*.xlsx);;"
-                                        "Todos os arquivos (*)"));
-        if (destino.isEmpty()) {
-            return false;
-        }
-        iniciarExportacao(destino, QStringLiteral("Salvando em"));
-        controlador_.salvarCopiaSqlite(destino);
-        return true;
+    void JanelaPrincipal::avisar(const QString& texto, NivelLog nivel) {
+        mostrarMensagem(texto, nivel);
+        registrar(texto, nivel);
     }
 
-    void JanelaPrincipal::exportarTabelaAtualCsv() {
-        if (tabelaAtual_.isEmpty() || trabalhando()) {
-            return;
+    // With the Log hidden, the last unread error (or else warning) stays in the status bar, and how many there are.
+    void JanelaPrincipal::atualizarAlertas() {
+        const QStringList& erros = painelLog_->naoLidos(NivelLog::Erro);
+        const QStringList& avisos = painelLog_->naoLidos(NivelLog::Aviso);
+        const qsizetype quantos = erros.size() + avisos.size();
+        rotuloNaoLidos_->setText(QStringLiteral("(%1)").arg(quantos));
+        rotuloNaoLidos_->setVisible(quantos > 0);
+        if (!erros.isEmpty()) {
+            mostrarMensagem(erros.constLast(), NivelLog::Erro);
+        } else if (!avisos.isEmpty()) {
+            mostrarMensagem(avisos.constLast(), NivelLog::Aviso);
         }
-        ConsultaPagina consulta = montarConsultaAtual();
-        if (!consulta.busca.trimmed().isEmpty() || !consulta.filtros.isEmpty()) {
-            const QString n = formatarNumeroMilhar(totalFiltradoAtual_);
-            const bool uma = totalFiltradoAtual_ == 1;
-            const QString texto = uma ? QStringLiteral("Exportar a tabela inteira ou só a %1 linha encontrada?")
-                                      : QStringLiteral("Exportar a tabela inteira ou só as %1 linhas encontradas?");
-            const QString achadas = uma ? QStringLiteral("Só a %1 linha encontrada")
-                                        : QStringLiteral("Só as %1 linhas encontradas");
-            const int resposta = perguntar(
-                this, {.titulo = QStringLiteral("Exportar"),
-                       .texto = texto.arg(n),
-                       .botoes = {QStringLiteral("Tabela inteira"), achadas.arg(n), QStringLiteral("Cancelar")},
-                       .escape = 2});
-            if (resposta == 2) {
-                return;
-            }
-            if (resposta == 0) {
-                consulta.busca.clear();
-                consulta.filtros.clear();
-            }
-        }
-        const QString destino = pedirDestino(QStringLiteral("Exportar tabela atual"),
-                                             nomesArquivosCsv({tabelaAtual_}).constFirst(),
-                                             QString::fromUtf8(kFiltrosTabela));
-        if (destino.isEmpty()) {
-            return;
-        }
-        iniciarExportacao(destino);
-        controlador_.exportarTabelaCsv(consulta, destino);
     }
 
-    void JanelaPrincipal::exportarSqlAtualCsv() {
-        const QString sql = ultimaSqlExecutada_.trimmed();
-        if (caminhoAtual_.isEmpty() || sql.isEmpty() || trabalhando()) {
-            return;
-        }
-        const QString destino =
-            pedirDestino(QStringLiteral("Exportar resultado SQL"), QStringLiteral("consulta.csv"),
-                         QString::fromUtf8(kFiltrosTabela));
-        if (destino.isEmpty()) {
-            return;
-        }
-        iniciarExportacao(destino);
-        controlador_.exportarSqlCsv(sql, destino);
+    void JanelaPrincipal::mostrarEspera(bool esperando) {
+        timerEspera_->stop();
+        escCancela_->setEnabled(aberturaEmAndamento_); // the only wait it cancels
+        barraEspera_->setRange(0, 0);
+        barraEspera_->setVisible(esperando || aberturaEmAndamento_);
     }
 
-    void JanelaPrincipal::exportarBanco(const QString& formato, const QString& extensao) {
-        if (caminhoAtual_.isEmpty() || trabalhando()) {
-            return;
+    void JanelaPrincipal::encerrarAndamento(QPointer<CaixaAndamento>& caixa) {
+        if (caixa) {
+            std::exchange(caixa, nullptr)->encerrar();
         }
-        const QString destino = pedirDestino(
-            QStringLiteral("Exportar banco inteiro para %1").arg(formato),
-            QFileInfo(caminhoAtual_).completeBaseName() + QLatin1Char('.') + extensao,
-            QStringLiteral("%1 (*.%2);;Todos os arquivos (*)").arg(formato, extensao), extensao);
-        if (destino.isEmpty()) {
-            return;
-        }
-        iniciarExportacao(destino);
-        controlador_.exportarBancoArquivo(destino);
-    }
-
-    void JanelaPrincipal::exportarBancoPastaCsvMenu() {
-        if (caminhoAtual_.isEmpty() || trabalhando()) {
-            return;
-        }
-        const QString pasta = QFileDialog::getExistingDirectory(
-            this, QStringLiteral("Escolher pasta para os arquivos CSV"),
-            QFileInfo(caminhoAtual_).absolutePath());
-        if (pasta.isEmpty()) {
-            return;
-        }
-        QStringList tabelas;
-        for (const EntradaCatalogo& entrada : modeloTabelas_->entradas()) {
-            tabelas.append(entrada.nome);
-        }
-        const QStringList arquivos = nomesArquivosCsv(tabelas);
-        const auto existentes =
-            std::count_if(arquivos.cbegin(), arquivos.cend(), [&pasta](const QString& nome) {
-                return QFileInfo::exists(QDir(pasta).filePath(nome));
-            });
-        if (existentes > 0 &&
-            perguntar(this, {.titulo = QStringLiteral("Exportar"),
-                             .texto = existentes == 1
-                                          ? QStringLiteral("1 arquivo já existe nesta pasta. Substituir?")
-                                          : QStringLiteral("%1 arquivos já existem nesta pasta. Substituir?")
-                                                .arg(existentes),
-                             .botoes = {QStringLiteral("Sim"), QStringLiteral("Não")},
-                             .padrao = 1,
-                             .escape = 1}) != 0) {
-            return;
-        }
-        iniciarExportacao(pasta);
-        controlador_.exportarBancoPastaCsv(pasta);
-    }
-
-    void JanelaPrincipal::exportarTermosTabela(const QString& tabela) {
-        const QString destino = pedirDestinoTermos(tabela);
-        if (destino.isEmpty()) {
-            return;
-        }
-        iniciarExportacao(destino);
-        controlador_.exportarTermosTabela(painelTermos_->etapasAtivas(), tabela, destino);
-    }
-
-    void JanelaPrincipal::exportarTermosCsv(const PaginaDados& pagina) {
-        const QString destino =
-            pagina.colunas.isEmpty() ? QString() : pedirDestinoTermos(pagina.tabela);
-        if (destino.isEmpty()) {
-            return;
-        }
-        iniciarExportacao(destino);
-        controlador_.exportarPaginaCsv(pagina, destino);
-    }
-
-    QString JanelaPrincipal::pedirDestinoTermos(const QString& tabela) {
-        if (trabalhando()) {
-            return {};
-        }
-        const QString base = tabela.isEmpty() ? QStringLiteral("pesquisa") : tabela;
-        return pedirDestino(QStringLiteral("Exportar Pesquisa Avançada"),
-                            nomesArquivosCsv({base + QStringLiteral("_termos")}).constFirst(),
-                            QString::fromUtf8(kFiltrosTabela));
-    }
-
-    void JanelaPrincipal::exportarTermosMultiplasPaginas(
-        const QList<QPair<QString, PaginaDados>>& abas) {
-        if (abas.isEmpty() || trabalhando()) {
-            return;
-        }
-        const QString destino =
-            pedirDestino(QStringLiteral("Exportar marcadas (%1 tabelas)").arg(abas.size()),
-                         QFileInfo(caminhoAtual_).completeBaseName() +
-                             QStringLiteral("_marcadas.xlsx"),
-                         QStringLiteral("Excel (*.xlsx);;"
-                                        "DuckDB (*.duckdb);;"
-                                        "SQLite (*.sqlite *.db);;"
-                                        "Todos os arquivos (*)"));
-        if (destino.isEmpty()) {
-            return;
-        }
-        iniciarExportacao(destino);
-        controlador_.exportarPaginasXlsx(abas, destino);
-    }
-
-    void JanelaPrincipal::alternarTema(bool escuro) {
-        temaEscuro_ = tema::aplicar(*qApp, escuro ? tema::Modo::Escuro : tema::Modo::Claro);
     }
 
     void JanelaPrincipal::definirVisibilidadeLog(bool visivel) {
         if (painelLog_) {
             painelLog_->setVisible(visivel);
+            if (visivel) {
+                painelLog_->marcarLidos();
+                erroSql_.clear();
+            }
+            atualizarAlertas();
         }
         if (acaoToggleLog_ && acaoToggleLog_->isChecked() != visivel) {
             acaoToggleLog_->setChecked(visivel);
@@ -1264,100 +687,6 @@ namespace mdb2sql {
                 botaoLogStatus_->setChecked(visivel);
             }
         }
-    }
-
-    bool JanelaPrincipal::obterSelecaoGradeAtiva(const ModeloPaginaTabela** modelo,
-                                                 QModelIndex* indice) const {
-        const int aba = abas_->currentIndex();
-        if (aba == 3) {
-            return painelTermos_ && painelTermos_->obterSelecaoResultado(modelo, indice);
-        }
-        const QTableView* grade = nullptr;
-        const ModeloPaginaTabela* alvo = nullptr;
-        if (aba == 0) {
-            grade = gradeDados_;
-            alvo = modeloDados_;
-        } else if (aba == 1) {
-            grade = gradeSchema_;
-            alvo = modeloSchema_;
-        } else if (aba == 2) {
-            grade = gradeSql_;
-            alvo = modeloSql_;
-        }
-        if (!grade || !alvo) {
-            return false;
-        }
-        const QModelIndex idx = grade->currentIndex();
-        if (!idx.isValid()) {
-            return false;
-        }
-        if (modelo) {
-            *modelo = alvo;
-        }
-        if (indice) {
-            *indice = idx;
-        }
-        return true;
-    }
-
-    void JanelaPrincipal::copiarCelulaAtiva() const {
-        if (QWidget* foco = QApplication::focusWidget()) {
-            if (auto* ed = qobject_cast<QLineEdit*>(foco)) {
-                if (ed->hasSelectedText()) {
-                    ed->copy();
-                }
-                return;
-            }
-            if (auto* pe = qobject_cast<QPlainTextEdit*>(foco)) {
-                if (pe->textCursor().hasSelection()) {
-                    pe->copy();
-                }
-                return;
-            }
-        }
-        const ModeloPaginaTabela* modelo = nullptr;
-        QModelIndex idx;
-        if (!obterSelecaoGradeAtiva(&modelo, &idx) || !modelo) {
-            return;
-        }
-        const int colDados = modelo->colunaMarcaHabilitada() ? (idx.column() - 1) : idx.column();
-        if (colDados < 0) {
-            return;
-        }
-        if (QClipboard* cb = QApplication::clipboard()) {
-            cb->setText(modelo->textoCelulaBruto(idx.row(), colDados));
-        }
-    }
-
-    void JanelaPrincipal::copiarLinhaAtiva(bool comCabecalho) const {
-        const ModeloPaginaTabela* modelo = nullptr;
-        QModelIndex idx;
-        if (!obterSelecaoGradeAtiva(&modelo, &idx) || !modelo) {
-            return;
-        }
-        QString texto = modelo->linhaComoTsv(idx.row());
-        if (comCabecalho) {
-            texto = modelo->cabecalhoComoTsv() + QLatin1Char('\n') + texto;
-        }
-        if (QClipboard* cb = QApplication::clipboard()) {
-            cb->setText(texto);
-        }
-    }
-
-    void JanelaPrincipal::focarBuscaDados() {
-        abas_->setCurrentIndex(0);
-        buscaDados_->setFocus();
-        buscaDados_->selectAll();
-    }
-
-    void JanelaPrincipal::limparFiltrosAtivos() {
-        if (filtrosAtivos_.isEmpty()) {
-            return;
-        }
-        filtrosAtivos_.clear();
-        deslocamentoAtual_ = 0;
-        atualizarBarraFiltros();
-        solicitarPaginaAtual();
     }
 
     void JanelaPrincipal::mostrarSobre() {
@@ -1374,36 +703,39 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::aoProgressoConversao(int atual, int total, const QString& tabela) {
-        mensagemStatus_->setText(QStringLiteral("Convertendo %1: tabela %2 de %3 (%4)")
-                                     .arg(QFileInfo(caminho_->text()).fileName())
-                                     .arg(atual)
-                                     .arg(total)
-                                     .arg(tabela));
-    }
-
-    void JanelaPrincipal::aoProgressoExportacao(int /*atual*/, int /*total*/, const QString& item) {
-        mensagemStatus_->setText(QStringLiteral("%1 %2: %3").arg(acaoEmAndamento_, destinoEmAndamento_, item));
+        mostrarMensagem(t("status.converting")
+                            .arg(QFileInfo(caminho_->text()).fileName(), QString::number(atual),
+                                 QString::number(total), tabela),
+                        NivelLog::Info);
+        definirAndamento(barraEspera_, atual, total);
     }
 
     void JanelaPrincipal::aoOrigemBancoAtualizada(bool ehConvertido, const QString& caminhoEfetivo) {
         registrarDescarte(); // the converted file of the previous database is gone
         conversaoNaoSalva_ = ehConvertido;
         if (ehConvertido) {
-            painelLog_->registrar(
-                QStringLiteral("INFO"),
-                QStringLiteral("Banco Access convertido em temporário: %1").arg(caminhoEfetivo));
+            registrar(t("log.temporary").arg(caminhoEfetivo), NivelLog::Info);
+        } else if (!lidoDe_.isEmpty() && mesmoCaminho(lidoDe_, caminhoEfetivo)) {
+            const bool duckdb = formatoDoArquivo(lidoDe_) == FormatoArquivo::DuckDb;
+            registrar(t("log.reused").arg(QFileInfo(caminho_->text()).fileName(),
+                                          duckdb ? QStringLiteral("DuckDB") : QStringLiteral("SQLite"), QDir::toNativeSeparators(lidoDe_)),
+                      NivelLog::Info);
         }
     }
 
     void JanelaPrincipal::aoMotorAberto(const QString& descricaoMotor) {
-        if (descricaoMotor.isEmpty()) {
-            rotuloMotorStatus_->clear();
-            return;
+        motorAtual_ = descricaoMotor;
+        motorConverteu_ = conversaoNaoSalva_;
+        mostrarMotor();
+        if (!motorAtual_.isEmpty()) {
+            registrar(rotuloMotorStatus_->text(), NivelLog::Info);
         }
-        const QString texto = QStringLiteral("Aberto via %1").arg(descricaoMotor) +
-                              (conversaoNaoSalva_ ? QStringLiteral(", convertido para SQLite") : QString());
-        rotuloMotorStatus_->setText(texto);
-        painelLog_->registrar(QStringLiteral("INFO"), texto);
+    }
+
+    void JanelaPrincipal::mostrarMotor() {
+        rotuloMotorStatus_->setText(
+            motorAtual_.isEmpty() ? QString()
+                                  : t(motorConverteu_ ? "status.reader_converted" : "status.reader").arg(motorAtual_));
     }
 
     void JanelaPrincipal::aoBancoAberto(const QString& caminho,
@@ -1417,23 +749,21 @@ namespace mdb2sql {
         caminhoAtual_ = caminho;
         caminho_->setText(QDir::toNativeSeparators(caminho)); // a late cancel had put the previous path back
         aberturaEmAndamento_ = false;
-        limparVista();
+        versaoAtual_ = versaoPedida_;
+        limparVista(mesmoBanco);
         if (!mesmoBanco) {
             filtroTabelas_->clear();
             buscaDados_->blockSignals(true);
             buscaDados_->clear();
             buscaDados_->blockSignals(false);
             timerBusca_->stop();
+            definirEscopo(prefs_.soTabelaAtual);
         }
         painelTermos_->limpar();
         painelTermos_->definirBancoAberto(true);
 
         modeloTabelas_->definirEntradas(entradas);
-        int nomeMaisLongo = 0;
-        for (const EntradaCatalogo& e : entradas) {
-            nomeMaisLongo = std::max(nomeMaisLongo, listaTabelas_->fontMetrics().horizontalAdvance(e.nome));
-        }
-        listaTabelas_->definirNomeMaisLongo(nomeMaisLongo + tema::respiroNomeTabela);
+        ajustarNomeMaisLongo();
         listaArrastada_ = listaArrastada_ && mesmoBanco;
         ajustarLarguraLista();
         atualizarAcoesSql();
@@ -1442,9 +772,10 @@ namespace mdb2sql {
         atualizarDicaFiltro();
         atualizarTituloJanela();
 
-        const QString aberto = textoBancoAberto(caminho, static_cast<int>(entradas.size()));
-        mensagemStatus_->setText(aberto);
-        painelLog_->registrar(QStringLiteral("INFO"), aberto);
+        avisar(textoBancoAberto(caminho, static_cast<int>(entradas.size())), NivelLog::Info);
+        if (entradas.isEmpty()) {
+            rodapeDados_->setText(t("status.no_tables"));
+        }
         if (modeloTabelas_->entradaPorNome(tabelaAnterior)) {
             abrirTabela(tabelaAnterior);
             filtrosAtivos_ = filtrosAnteriores;
@@ -1457,392 +788,29 @@ namespace mdb2sql {
         } else if (proxyTabelas_->rowCount() > 0) {
             listaTabelas_->setCurrentIndex(proxyTabelas_->index(0, 0));
         }
+        if (procurandoEmTodas()) {
+            procurar(); // F5 with the list on the screen: made again from the file read now
+        }
     }
 
     void JanelaPrincipal::aoErroBanco(const QString& mensagem) {
-        retomarBancoAnterior(QStringLiteral("Não foi possível abrir o arquivo: %1").arg(mensagem),
-                             QStringLiteral("ERRO"));
-    }
-
-    void JanelaPrincipal::aoContagemAtualizada(const QString& tabela, bool ok, qint64 linhas,
-                                               const QString& erro) {
-        modeloTabelas_->atualizarContagem(tabela, ok, linhas, erro);
-        if (!ok && !erro.isEmpty()) {
-            painelLog_->registrar(
-                QStringLiteral("AVISO"),
-                QStringLiteral("Falha ao contar '%1': %2").arg(tabela, erro));
-        }
-    }
-
-    void JanelaPrincipal::marcarNaLista(const QString& nome) {
-        QModelIndex alvo;
-        for (int linha = 0; !nome.isEmpty() && linha < proxyTabelas_->rowCount(); ++linha) {
-            const QModelIndex idx = proxyTabelas_->index(linha, 0);
-            if (idx.data(ModeloListaTabelas::NomeTabelaRole).toString() == nome) {
-                alvo = idx;
-                break;
-            }
-        }
-        sincronizandoLista_ = true;
-        if (alvo.isValid()) {
-            listaTabelas_->setCurrentIndex(alvo);
-        } else {
-            listaTabelas_->selectionModel()->clear();
-        }
-        sincronizandoLista_ = false;
-    }
-
-    void JanelaPrincipal::abrirTabela(const QString& nome) {
-        if (nome.isEmpty() || nome == tabelaAtual_) {
-            return;
-        }
-        restaurandoVista_ = false;
-        tabelaAtual_ = nome;
-        buscaDados_->setPlaceholderText(QStringLiteral("Pesquisar na tabela atual %1").arg(nome));
-        painelTermos_->definirTabelaAtual(tabelaAtual_);
-        colunaOrdem_.clear();
-        ordemDesc_ = false;
-        deslocamentoAtual_ = 0;
-        filtrosAtivos_.clear();
-        atualizarBarraFiltros();
-        atualizarAcoesExportacao();
-        solicitarPaginaAtual();
-        controlador_.carregarEsquema(tabelaAtual_);
-    }
-
-    ConsultaPagina JanelaPrincipal::montarConsultaAtual() const {
-        ConsultaPagina req;
-        req.tabela = tabelaAtual_;
-        req.limite = seletorLinhas_->currentData().toInt();
-        if (req.limite <= 0) {
-            req.limite = kLimitePaginaPadrao;
-        }
-        req.deslocamento = deslocamentoAtual_;
-        req.busca = buscaDados_->text();
-        req.colunaOrdem = colunaOrdem_;
-        req.ordemDesc = ordemDesc_;
-        req.filtros = filtrosAtivos_;
-        return req;
-    }
-
-    void JanelaPrincipal::solicitarPaginaAtual() {
-        if (tabelaAtual_.isEmpty()) {
-            return;
-        }
-        controlador_.carregarPagina(montarConsultaAtual());
-    }
-
-    void JanelaPrincipal::aoPaginaCarregada(const PaginaDados& pagina) {
-        totalFiltradoAtual_ = pagina.totalFiltrado;
-        deslocamentoAtual_ = pagina.deslocamento;
-        restaurandoVista_ = false;
-        modeloDados_->definirPagina(pagina);
-        tema::ajustarColunasPorTexto(gradeDados_);
-        // By name: after F5 the column may be in another place.
-        const auto ordenada = static_cast<int>(pagina.colunas.indexOf(colunaOrdem_));
-        QHeaderView* cabecalho = gradeDados_->horizontalHeader();
-        cabecalho->setSortIndicatorShown(ordenada >= 0);
-        cabecalho->setSortIndicator(ordenada,
-                                    ordemDesc_ ? Qt::DescendingOrder : Qt::AscendingOrder);
-        atualizarControlesPaginacao();
-
-        const qint64 n = pagina.linhas.size();
-        const bool filtrada = !filtrosAtivos_.isEmpty() || !buscaDados_->text().trimmed().isEmpty();
-        gradeDados_->setProperty(tema::propAvisoVazio, filtrada ? QStringLiteral("Nenhuma linha corresponde.")
-                                                                : QStringLiteral("Esta tabela não tem linhas."));
-        QString texto;
-        if (n == 0) {
-            texto = QStringLiteral("%1: mostrando 0 de 0 linhas").arg(pagina.tabela);
-        } else if (n == 1) {
-            texto = QStringLiteral("%1: linha %2 de %3")
-                        .arg(pagina.tabela, formatarNumeroMilhar(deslocamentoAtual_ + 1),
-                             formatarNumeroMilhar(totalFiltradoAtual_));
-        } else {
-            texto = QStringLiteral("%1: linhas %2 a %3 de %4")
-                        .arg(pagina.tabela, formatarNumeroMilhar(deslocamentoAtual_ + 1),
-                             formatarNumeroMilhar(deslocamentoAtual_ + n),
-                             formatarNumeroMilhar(totalFiltradoAtual_));
-        }
-        if (filtrada) {
-            texto += totalFiltradoAtual_ == 1 ? QStringLiteral(" encontrada") : QStringLiteral(" encontradas");
-        }
-        rodapeDados_->setText(texto);
-    }
-
-    void JanelaPrincipal::aoErroPagina(const QString& tabela, const QString& mensagem) {
-        if (std::exchange(restaurandoVista_, false) &&
-            (!filtrosAtivos_.isEmpty() || !colunaOrdem_.isEmpty())) {
-            // F5 on a file that lost the filtered or sorted column: the table opens without them.
-            filtrosAtivos_.clear();
-            colunaOrdem_.clear();
-            atualizarBarraFiltros();
-            solicitarPaginaAtual();
-            return;
-        }
-        modeloDados_->limpar();
-        totalFiltradoAtual_ = 0;
-        atualizarControlesPaginacao();
-        rodapeDados_->setText(QStringLiteral("%1: erro ao carregar").arg(tabela));
-        mensagemStatus_->setText(QStringLiteral("Erro ao carregar a tabela: %1").arg(mensagem));
-    }
-
-    void JanelaPrincipal::aoEsquemaCarregado(const QString& tabela,
-                                             const QList<ColunaEsquema>& colunas) {
-        const bool temPk = std::any_of(colunas.cbegin(), colunas.cend(),
-                                       [](const ColunaEsquema& c) { return c.chavePrimaria > 0; });
-        PaginaDados pag;
-        pag.tabela = tabela;
-        pag.colunas = {QStringLiteral("Coluna"), QStringLiteral("Tipo"),
-                       QStringLiteral("Aceita nulo")};
-        pag.ehNumerica = {false, false, false};
-        if (temPk) {
-            pag.colunas.append(QStringLiteral("Chave primária"));
-            pag.ehNumerica.append(true);
-        }
-        for (const ColunaEsquema& c : colunas) {
-            QVariantList linha{c.nome, c.tipo,
-                               c.naoNulo ? QStringLiteral("Não") : QStringLiteral("Sim")};
-            if (temPk) {
-                linha.append(c.chavePrimaria > 0 ? QVariant(c.chavePrimaria) : QVariant());
-            }
-            pag.linhas.append(std::move(linha));
-        }
-        pag.totalFiltrado = pag.linhas.size();
-        modeloSchema_->definirPagina(std::move(pag));
-        tema::ajustarColunasPorTexto(gradeSchema_, 0, tema::paddingCelulaSchemaX);
-    }
-
-    void JanelaPrincipal::aoErroEsquema(const QString& /*tabela*/, const QString& mensagem) {
-        modeloSchema_->limpar();
-        mensagemStatus_->setText(QStringLiteral("Erro ao carregar a tabela: %1").arg(mensagem));
-    }
-
-    void JanelaPrincipal::executarConsultaSql() {
-        const QString sql = editorSql_->toPlainText().trimmed();
-        if (caminhoAtual_.isEmpty() || sql.isEmpty()) {
-            return;
-        }
-        sqlEmExecucao_ = sql;
-        rodapeSql_->setText(QStringLiteral("Executando SQL"));
-        controlador_.executarSql(sql, limiteLinhasSql);
-    }
-
-    void JanelaPrincipal::aoSqlExecutado(const PaginaDados& pagina, qint64 duracaoMs) {
-        ultimaSqlExecutada_ = sqlEmExecucao_;
-        atualizarAcoesExportacao();
-        const qint64 n = pagina.linhas.size();
-        const bool trunc = pagina.truncado;
-        modeloSql_->definirPagina(pagina);
-        tema::ajustarColunasPorTexto(gradeSql_);
-        const QString linhas = trunc ? QStringLiteral("%1+ linhas").arg(formatarNumeroMilhar(n))
-                                     : pluralizar(n, QStringLiteral("linha"), QStringLiteral("linhas"));
-        const QString resumo = QStringLiteral("%1, %2").arg(
-            linhas, pluralizar(pagina.colunas.size(), QStringLiteral("coluna"), QStringLiteral("colunas")));
-        rodapeSql_->setText(resumo);
-        painelLog_->registrar(QStringLiteral("INFO"), QStringLiteral("SQL: %1 em %2 ms").arg(resumo, formatarNumeroMilhar(duracaoMs)));
-    }
-
-    void JanelaPrincipal::aoErroSql(const QString& mensagem) {
-        ultimaSqlExecutada_.clear();
-        atualizarAcoesExportacao();
-        modeloSql_->limpar();
-        const QString texto = QStringLiteral("Erro na consulta SQL: %1").arg(mensagem);
-        rodapeSql_->setText(texto);
-        mensagemStatus_->setText(texto);
-        painelLog_->registrar(QStringLiteral("ERRO"), texto);
+        retomarBancoAnterior(t("status.open_failed").arg(mensagem), NivelLog::Erro);
     }
 
     void JanelaPrincipal::aoTermosPesquisados(const ResultadoPesquisaTermos& resultado,
                                               qint64 duracaoMs) {
+        encerrarAndamento(andamentoTermos_);
         painelTermos_->aplicarResultado(resultado, duracaoMs);
-        for (const QString& aviso : resultado.avisos) {
-            painelLog_->registrar(QStringLiteral("AVISO"), aviso);
-        }
-    }
-
-    bool JanelaPrincipal::regravarComEscolha(const QString& destino) {
-        const QList<InteiroLargo> largos = controlador_.inteirosSemEscolha();
-        if (largos.isEmpty() || exportacaoCancelada_) {
-            return false;
-        }
-        const int resposta = perguntar(
-            this, {.titulo = QStringLiteral("Inteiro fora do limite do SQLite"),
-                   .texto = textoInteirosLargos(largos),
-                   .botoes = {QStringLiteral("Gravar o maior valor"), QStringLiteral("Gravar como texto"),
-                              QStringLiteral("Cancelar")},
-                   .escape = 2});
-        if (resposta == 2) {
-            exportacaoCancelada_ = true;
-            return false;
-        }
-        iniciarExportacao(destino, acaoEmAndamento_);
-        controlador_.repetirExportacao(resposta == 0 ? EscolhaInteiro::MaiorValor
-                                                     : EscolhaInteiro::Texto);
-        return true;
-    }
-
-    void JanelaPrincipal::aoExportacaoConcluida(const QString& destino, bool ok,
-                                                const QString& erro) {
-        if (!ok && regravarComEscolha(destino)) {
-            return;
-        }
-        concluirExportacao(QStringLiteral("exportado para"), destino, ok, erro);
-    }
-
-    void JanelaPrincipal::aoCopiaSqliteSalva(const QString& destino, bool ok,
-                                             const QString& erro) {
-        if (!ok && regravarComEscolha(destino)) {
-            return;
-        }
-        conversaoNaoSalva_ = conversaoNaoSalva_ && !ok; // saved in any of the formats
-        concluirExportacao(QStringLiteral("salvo em"), destino, ok, erro);
-        if (std::exchange(fecharAposSalvar_, false) && ok) {
-            close();
-        }
-    }
-
-    void JanelaPrincipal::concluirExportacao(const QString& verbo, const QString& destino, bool ok,
-                                             const QString& erro) {
-        exportacaoEmAndamento_ = false;
         atualizarAcoesExportacao();
-        QString texto = QStringLiteral("%1 %2 %3").arg(rotuloFormatoDestino(destino), verbo, destino);
-        QString nivel = QStringLiteral("INFO");
-        if (!ok && std::exchange(exportacaoCancelada_, false)) {
-            texto = QStringLiteral("Exportação cancelada: %1 não foi gravado").arg(destinoEmAndamento_);
-            // Canceled in the question about the integers: an error, not the wish of the user (owner, 28/12).
-            nivel = controlador_.inteirosSemEscolha().isEmpty() ? QStringLiteral("AVISO")
-                                                                : QStringLiteral("ERRO");
-        } else if (!ok) {
-            texto = QStringLiteral("Falha na exportação: %1").arg(erro);
-            nivel = QStringLiteral("ERRO");
-        } else if (!erro.isEmpty()) {
-            texto += QStringLiteral(" (%1)").arg(erro); // a notice, such as cells cut at Excel's limit
-            nivel = QStringLiteral("AVISO");
-        }
-        mensagemStatus_->setText(texto);
-        painelLog_->registrar(nivel, texto);
-        if (std::exchange(fecharAposCancelar_, false)) {
-            close();
+        for (qsizetype i = 0; i < resultado.avisos.size(); ++i) {
+            registrar(resultado.avisos.at(i), nivelDaNaoLida(resultado.tabelasDosAvisos.value(i)));
         }
     }
 
-    void JanelaPrincipal::aoCabecalhoClicado(int secao) {
-        const QStringList& cols = modeloDados_->pagina().colunas;
-        if (secao < 0 || secao >= static_cast<int>(cols.size())) {
-            return;
-        }
-        const QString col = cols.at(secao);
-        // Ascending, descending and, on the third click, the order of the table.
-        const bool mesma = colunaOrdem_ == col;
-        colunaOrdem_ = mesma && ordemDesc_ ? QString() : col;
-        ordemDesc_ = mesma && !ordemDesc_;
-        deslocamentoAtual_ = 0;
-        solicitarPaginaAtual();
-    }
-
-    void JanelaPrincipal::abrirMenuCelula(const QPoint& pos) {
-        const QModelIndex idx = gradeDados_->indexAt(pos);
-        if (!idx.isValid()) {
-            return;
-        }
-        const int r = idx.row();
-        const int c = idx.column();
-        const QStringList& cols = modeloDados_->pagina().colunas;
-        if (c < 0 || c >= static_cast<int>(cols.size())) {
-            return;
-        }
-        const QString coluna = cols.at(c);
-        const bool ehNulo = idx.data(ModeloPaginaTabela::EhNuloRole).toBool();
-        const QVariant valorBruto = idx.data(ModeloPaginaTabela::ValorBrutoRole);
-        const QString textoCelula = modeloDados_->textoCelulaBruto(r, c);
-        const QString textoLinha = modeloDados_->linhaComoTsv(r);
-        const QString tabela = tabelaAtual_; // the page may change while the menu is open
-        // Only a text has quotes: ativo = true, valor = 1.50, nome = 'A1'.
-        const bool ehTexto = valorBruto.typeId() == QMetaType::QString && !modeloDados_->pagina().ehNumerica.value(c);
-        const QString rotulo = ehTexto ? QStringLiteral("'%1'").arg(textoCelula) : textoCelula;
-
-        QMenu menu(this);
-        QAction* acaoFiltrar = menu.addAction(QStringLiteral("Filtrar por este valor"));
-        QAction* acaoCopiarCelula = menu.addAction(QStringLiteral("Copiar valor"));
-        QAction* acaoCopiarLinha = menu.addAction(QStringLiteral("Copiar linha"));
-
-        QAction* escolhida = menu.exec(gradeDados_->viewport()->mapToGlobal(pos));
-        if (escolhida == acaoFiltrar && tabela == tabelaAtual_) {
-            filtrosAtivos_.removeIf(
-                [&coluna](const FiltroValor& f) { return f.coluna == coluna; });
-            filtrosAtivos_.append({coluna, valorBruto, rotulo, ehNulo});
-            deslocamentoAtual_ = 0;
-            atualizarBarraFiltros();
-            solicitarPaginaAtual();
-        } else if (escolhida == acaoCopiarCelula) {
-            QApplication::clipboard()->setText(textoCelula);
-        } else if (escolhida == acaoCopiarLinha) {
-            QApplication::clipboard()->setText(textoLinha);
-        }
-    }
-
-    void JanelaPrincipal::atualizarBarraFiltros() {
-        const bool temFiltros = !filtrosAtivos_.isEmpty();
-        if (acaoLimparFiltros_) {
-            acaoLimparFiltros_->setEnabled(temFiltros);
-        }
-        if (!temFiltros) {
-            barraFiltros_->setVisible(false);
-            textoFiltros_->clear();
-            return;
-        }
-        QStringList partes;
-        for (const FiltroValor& f : filtrosAtivos_) {
-            const QString rotulo = f.rotulo.isEmpty() ? f.valor.toString() : f.rotulo;
-            partes.append(f.ehNulo ? QStringLiteral("%1 IS NULL").arg(f.coluna)
-                                   : QStringLiteral("%1 = %2").arg(f.coluna, rotulo));
-        }
-        textoFiltros_->setText(QStringLiteral("Filtros: %1").arg(partes.join(QStringLiteral("  |  "))));
-        barraFiltros_->setVisible(true);
-    }
-
-    void JanelaPrincipal::atualizarControlesPaginacao() {
-        const int lim = std::max(1, seletorLinhas_->currentData().toInt());
-        botaoAnterior_->setEnabled(!tabelaAtual_.isEmpty() && deslocamentoAtual_ > 0);
-        botaoProxima_->setEnabled(!tabelaAtual_.isEmpty() &&
-                                  deslocamentoAtual_ + lim < totalFiltradoAtual_);
-    }
-
-    void JanelaPrincipal::atualizarDicaFiltro() {
-        filtroTabelas_->setPlaceholderText(
-            (modeloTabelas_->rowCount() == 1 ? QStringLiteral("Filtrar %1 tabela")
-                                             : QStringLiteral("Filtrar %1 tabelas"))
-                .arg(formatarNumeroMilhar(modeloTabelas_->rowCount())));
-    }
-
-    void JanelaPrincipal::atualizarAcoesSql() {
-        const bool podeSql =
-            !caminhoAtual_.isEmpty() && editorSql_ && !editorSql_->toPlainText().trimmed().isEmpty();
-        if (botaoExecutarSql_) {
-            botaoExecutarSql_->setEnabled(podeSql);
-        }
-        if (acaoExecutarSql_) {
-            acaoExecutarSql_->setEnabled(podeSql);
-        }
-    }
-
-    void JanelaPrincipal::atualizarAcoesExportacao() {
-        const bool aberto = !caminhoAtual_.isEmpty();
-        const bool livre = !trabalhando();
-        const bool pode = aberto && livre;
-        acaoAbrir_->setEnabled(livre);
-        botaoAbrir_->setEnabled(livre);
-        caminho_->setEnabled(livre);
-        botaoCancelar_->setVisible(!livre);
-        acaoReabrir_->setEnabled(pode);
-        acaoFechar_->setEnabled(pode);
-        botaoExportar_->setEnabled(pode);
-        acaoSalvarSqlite_->setEnabled(pode);
-        acaoExportarTabelaCsv_->setEnabled(pode && !tabelaAtual_.isEmpty());
-        acaoExportarSqlCsv_->setEnabled(pode && !ultimaSqlExecutada_.isEmpty());
-        acaoExportarBancoXlsx_->setEnabled(pode);
-        acaoExportarBancoDuckDb_->setEnabled(pode);
-        acaoExportarPastaCsv_->setEnabled(pode);
+    // A table that cannot be read is no news when the list already shows it without a count.
+    NivelLog JanelaPrincipal::nivelDaNaoLida(const QString& nome) const {
+        const EntradaCatalogo* tabela = modeloTabelas_->entradaPorNome(nome);
+        return tabela && tabela->estado == EstadoContagem::Erro ? NivelLog::Info : NivelLog::Aviso;
     }
 
     void JanelaPrincipal::atualizarTituloJanela() {

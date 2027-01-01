@@ -3,7 +3,7 @@
 // e o de antes, com "s." no que e do estado
 import { invoke } from '@tauri-apps/api/core';
 import { tick } from 'svelte';
-import { kept, pageRows, ROW_ID, rowsArea, toggleMarked, toggleShown, withFilter, withIds } from './grid.js';
+import { kept, pageRows, ROW_ID, rowsArea, toggleMarked, toggleShown, withFilter, withIds, withMarks } from './grid.js';
 import { DEFAULT_ROWS, FIT_ROWS } from './menus.js';
 import { termsShare } from './state.svelte.js';
 
@@ -125,27 +125,25 @@ export function attachData(s) {
       // so a ultima carga solta: uma antiga que termina depois nao reabilita ◀ ▶ nem tira a espera da nova
       if (req === loadReq) {
         s.waiting = '';
-        s.busy = false;
+        s.busy = s.sqlRunning;
       }
     }
   }
 
   // linhas marcadas de uma tabela (lista vazia tira a tabela do Map e desliga "So as marcadas")
   function setMarks(table, list) {
-    const next = new Map(s.marks);
-    if (list.length) next.set(table, list);
-    else next.delete(table);
-    s.marks = next;
+    s.marks = withMarks(s.marks, table, list);
     if (!list.length && table === s.selectedTable) s.onlyMarked = false;
   }
 
   // caixa da linha, Espaco na linha da celula escolhida, menu da celula e Editar > Marcar ou desmarcar linha. Sem
-  // rowid (view) a identidade e texto e a marcada entra no fim: a tabela e relida para elas voltarem na ordem dela
+  // rowid (view) a identidade e texto e a marcada entra no fim: a tabela e relida para elas voltarem na ordem dela. A marca e
+  // da tabela das linhas na tela (columnsOf), como no Python: com outra ainda chegando ia para a linha de mesmo numero dela
   function toggleMark(row) {
-    s.setMarks(s.selectedTable, toggleMarked(s.markedRows, row));
-    if (typeof row[ROW_ID] !== 'number') s.openTable(s.selectedTable);
+    s.setMarks(s.columnsOf, toggleMarked(s.markedRows, row));
+    if (typeof row[ROW_ID] !== 'number' && s.columnsOf === s.selectedTable) s.openTable(s.selectedTable);
   }
-  const unmarkAll = () => s.setMarks(s.selectedTable, []);
+  const unmarkAll = () => s.setMarks(s.columnsOf, []);
 
   // lista de tabelas: setas, Home e End trocam a tabela aberta
   async function tableKey(event) {
@@ -207,7 +205,7 @@ export function attachData(s) {
         s.showError(err, 'status.error');
       }
     } finally {
-      s.busy = false;
+      s.busy = s.sqlRunning;
     }
   }
 
@@ -311,7 +309,7 @@ export function attachData(s) {
   // menu da celula da aba Dados, depois de copiar: marcar a linha, exportar as marcadas, desmarcar todas
   let dataExtra = $derived([
     { label: s.t('edit.mark'), run: s.toggleMark },
-    { label: s.t('marks.export'), off: !s.canExport('marked'), items: s.exportItems('marked', ['csv', 'xlsx']) },
+    { label: s.t('marks.export'), off: !s.canExport('marked'), items: s.exportItems('marked', ['csv', 'xlsx', 'sqlite', 'duckdb']) },
     { label: s.t('edit.unmarkAll'), off: !s.markedRows.length, run: s.unmarkAll },
   ]);
 

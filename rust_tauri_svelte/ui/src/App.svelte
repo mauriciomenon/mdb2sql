@@ -127,6 +127,7 @@
           t={s.t} fmt={s.fmt} bind:termsText={s.termsText} termsKeydown={s.termsKeydown} inputLines={s.inputLines} bind:match={s.match} termsScope={s.termsScope} sameWidth={s.sameWidth} clearTerms={s.clearTerms} termsResult={s.termsResult} runTerms={s.runTerms} canRunTerms={s.canRunTerms} termsKey={s.termsKey}
           termsValues={s.termsValues} termsTable={s.termsTable} openTermsTable={s.openTermsTable} termsPage={s.termsPage} termsWaiting={s.termsWaiting} bind:grid={s.grid} bind:cell={s.cell} nullText={s.nullText} showStatus={s.showStatus} showError={s.showError} termsExtra={s.termsExtra} hiding={s.hiding('terms')}
           openPrefs={s.openPrefs} openMenu={s.openMenu} toggleMenu={s.toggleMenu} canExport={s.canExport} commands={s.commands} run={s.run} bind:subPath={s.subPath} copyTermHits={s.copyTermHits} startExport={s.startExport} copyNotFound={s.copyNotFound} showHow={s.showHow}
+          hasSteps={s.termsSteps.length > 0} steps={s.shownSteps} target={s.termsTarget} setTarget={s.setTermsTarget} canBack={s.canBackTerms} back={s.backTerms} takeStep={s.takeStep} marked={s.termsMarked} toggleMark={s.toggleTermsMark} onlyMarked={s.termsOnlyMarked} setOnlyMarked={s.setTermsOnlyMarked} unmarkAll={s.unmarkTerms}
         />
       {:else if !s.selectedTable}
         <p class="empty">{s.t('data.noTable')}</p>
@@ -144,7 +145,7 @@
     </main>
   </div>
 
-  <StatusBar t={s.t} logOpen={s.logOpen} setLog={s.setLog} copyLog={s.copyLog} log={s.log} logText={s.logText} headline={s.headline} unread={s.unread} hidden={s.hiddenIn(s.tab)} source={s.source} converted={s.readConverted} openStatusMenu={s.openStatusMenu} opening={s.opening} openWork={s.openWork} cancelOpen={s.cancelOpen} waiting={s.waiting || s.termsWaiting} busy={s.busy} />
+  <StatusBar t={s.t} logOpen={s.logOpen} setLog={s.setLog} copyLog={s.copyLog} clearLog={s.clearLog} log={s.log} logText={s.logText} headline={s.headline} unread={s.unread} hidden={s.hiddenIn(s.tab)} source={s.source} converted={s.readConverted} openStatusMenu={s.openStatusMenu} opening={s.opening} openWork={s.openWork} cancelOpen={s.cancelOpen} waiting={s.waiting || s.termsWaiting} busy={s.busy} />
 
   {#if s.contextMenu?.table}
     {@const text = s.t(s.favorites.has(s.contextMenu.table) ? 'fav.remove' : 'fav.add')}

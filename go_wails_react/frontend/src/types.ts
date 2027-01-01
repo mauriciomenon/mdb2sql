@@ -2,7 +2,7 @@
 import type { Lang } from './i18n';
 
 export type Row = Record<string, unknown>;
-export type Column = { name: string; type: string; null: string; decl?: string }; // decl: the type shown (Go: ColumnSchema)
+export type Column = { name: string; type: string; null: string; decl?: string; key?: number }; // decl: the type shown; key: its position in the primary key (a DuckDB file: always 1), 0 = not in it (Go: ColumnSchema)
 export type Theme = 'system' | 'light' | 'dark';
 export type View = 'data' | 'schema' | 'sql' | 'terms';
 export type Scope = 'table' | 'all'; // Data tab search and Terms tab: the open table or all tables
@@ -12,16 +12,30 @@ export type Ignore = { blank: boolean; dash: boolean };
 export type TermPrefs = { match: Match; scope: Scope; ignoreBlank: boolean; ignoreDash: boolean };
 export type TableHits = { table: string; rows: number };
 export type MenuName = 'file' | 'edit' | 'exportBar' | 'view' | 'settings' | 'help' | 'termsOut' | 'sqlTpl';
-export type QueryResult = { columns: string[]; rows: Row[]; more: boolean; decimal?: string[] };
+export type QueryResult = { columns: string[]; rows: Row[]; more: boolean; decimal?: string[]; ms?: number }; // ms: the time of a SQL tab query
 export type Progress = { done: number; total: number; label: string };
-// answer of a term search (Go: backend.TermsResult): the terms searched, in pasted order, and where each one is
+// one search of the steps of "In results" (Go: backend.TermStep): what Go needs, and as the screen keeps it: the text of
+// the box, the lines it ignored and the table searched ('' = all; every step looks where the first one did)
+export type StepTerms = { terms: string[]; contains: boolean };
+export type TermStep = StepTerms & { text: string; ignore: Ignore; only: string };
+// answer of a term search (Go: backend.TermsResult): the terms searched, in pasted order, and where each one is; before:
+// the earlier steps it searched in (none: a new search)
 export type TermsResult = {
   terms: string[];
   repeated: number;
   hits: { term: string; table: string; rows: number }[];
   tables: TableHits[];
   notFound: string[];
+  before?: StepTerms[];
+  marks?: Record<string, Row[]>; // ExportTerms: only these rows of each table
 };
+// marked rows (Data tab, Advanced Search): per table, the key of each marked row (rowKey) and the row as Go sent it
+export type Marks = Record<string, Map<string, Row>>;
+// what an export wrote (Go: backend.Written), "" the box cancelled: count are rows (one table or result) or tables; cut,
+// the texts cut at the limit of an Excel cell
+export type Written = { path: string; count: number; rows: boolean; cut: number };
+// "all, or only the n ...?" before an export or a copy: the catalog keys of its title, text and two answers; false = all
+export type AskSome = { title: string; text: string; all: string; some: string; count: number; resolve: (some: boolean | null) => void };
 // the running job: a file being opened, an export or save (what = its name; leaving the app asks first; file = the file it
 // writes, from Go; save = File > Save) or a term search; switched: the file opened is already the open one (no Cancel)
 export type Job = { kind: 'load' | 'export' | 'terms'; text: string; what?: string; file?: string; save?: boolean; switched?: boolean };
@@ -93,17 +107,20 @@ declare global {
           GetBootstrap?: () => Promise<Bootstrap>;
           GetAppInfo?: () => Promise<AppInfo>;
           RunQuery?: (query: string, limit: number) => Promise<QueryResult>;
-          SaveDatabase?: (saveAs: boolean) => Promise<string>;
-          ExportTable?: (table: string, format: string, filters: Filter[], search: string) => Promise<string>;
-          ExportQuery?: (query: string, format: string) => Promise<string>;
+          SaveDatabase?: (saveAs: boolean) => Promise<Written>;
+          ExportTable?: (table: string, format: string, filters: Filter[], search: string, sortColumn: string, sortDesc: boolean) => Promise<Written>;
+          ExportQuery?: (query: string, format: string) => Promise<Written>;
+          ExportDatabase?: (format: string) => Promise<Written>;
           MarkedRows?: (table: string, marks: Row[]) => Promise<Row[]>;
-          ExportMarked?: (table: string, format: string, marks: Row[]) => Promise<string>;
-          ExportSchema?: (table: string, format: string) => Promise<string>;
-          ExportAllCSV?: () => Promise<string>;
-          ExportSearch?: (search: string, tables: string[]) => Promise<string>;
+          ExportMarked?: (table: string, format: string, marks: Row[]) => Promise<Written>;
+          ExportSchema?: (table: string, format: string) => Promise<Written>;
+          ExportAllCSV?: () => Promise<Written>;
+          ExportSearch?: (search: string, tables: string[]) => Promise<Written>;
           SearchTerms?: (lines: string[], contains: boolean, table: string, ignoreBlank: boolean, ignoreDash: boolean) => Promise<TermsResult>;
+          SearchSteps?: (before: StepTerms[], lines: string[], contains: boolean, table: string, ignoreBlank: boolean, ignoreDash: boolean) => Promise<TermsResult>;
           TermRows?: (table: string, terms: string[], contains: boolean, limit: number) => Promise<QueryResult>;
-          ExportTerms?: (res: TermsResult, contains: boolean, format: string) => Promise<string>;
+          StepRows?: (before: StepTerms[], table: string, terms: string[], contains: boolean, limit: number, marks: Row[]) => Promise<QueryResult>;
+          ExportTerms?: (res: TermsResult, contains: boolean, format: string) => Promise<Written>;
           CancelJob?: () => Promise<void>;
           ReplaceAnswer?: (yes: boolean) => Promise<void>;
           WideAnswer?: (choice: string) => Promise<void>;

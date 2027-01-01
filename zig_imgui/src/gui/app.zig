@@ -26,6 +26,7 @@ const terms_tab = @import("terms_tab.zig");
 const jobs = @import("jobs.zig");
 const actions = @import("actions.zig");
 const state = @import("state.zig");
+const Marks = dbm.marks.Marks;
 const Msg = status.Msg;
 const PrefsWindow = dialogs.PrefsWindow;
 const plainEnter = widgets.plainEnter;
@@ -61,8 +62,13 @@ const ListPick = struct { table: usize, term: [256:0]u8, scope: settings.SearchS
 pub const ExitAsk = enum { export_running, unsaved };
 // Arquivo > Salvar (pasta do original) e Salvar como... (ultima pasta em que o usuario salvou ou exportou)
 pub const SaveMode = enum { save, save_as };
-// Exportar a tabela com busca ou filtro: a tabela inteira ou so as linhas encontradas
-pub const ExportScope = enum { whole, found };
+// Exportar a tabela com busca ou filtro: a tabela inteira ou so as linhas encontradas; o resultado da Pesquisa Avancada com
+// linhas marcadas (exportar e Copiar Dados): todas as encontradas (whole) ou so as marcadas
+pub const ExportScope = enum { whole, found, marked };
+// O que espera essa resposta na Pesquisa Avancada
+pub const MarkedAsk = union(enum) { copy, report: ExportKind };
+// Um clique nas etapas da Pesquisa Avancada: Voltar, a linha da etapa (editar) ou o x dela (tirar)
+pub const StepAsk = union(enum) { back, edit: usize, remove: usize };
 
 pub const App = struct {
     gpa: std.mem.Allocator,
@@ -149,9 +155,8 @@ pub const App = struct {
     want_filter: ?struct { col: usize, value: ?[]u8 } = null, // novo filtro pedido (valor do gpa; null = NULL)
     want_unfilter: ?usize = null, // remover o filtro de indice N
     want_clear_filters: bool = false,
-    // Linhas marcadas (item 31), por tabela (indice em db.table_names), enquanto o arquivo estiver aberto: a identidade
-    // de cada linha (rowid ou md5 da linha, do gpa). Mudam so sem trabalho rodando (o pedido le a lista).
-    marks: []std.ArrayList([]const u8) = &.{},
+    // Linhas marcadas (item 31), por tabela, enquanto o arquivo estiver aberto (o pedido em andamento tem copias: worker.Slot)
+    marks: Marks = .{},
     data_key: ?query.RowKey = null, // identidade de linha da tabela aberta
     marked_top: usize = 0, // as primeiras linhas de `data` sao as marcadas
     only_marked: bool = false, // Exibir > So as linhas marcadas (a caixa "So as marcadas")
@@ -168,6 +173,19 @@ pub const App = struct {
 
     // Aba Termos (item 32)
     terms_text: []u8 = &.{}, // a caixa (terms_box_size + 1 bytes do gpa, terminada em 0)
+    terms_box: c_int = 0, // outro texto posto na caixa pelo programa: outro ID, o ImGui le o texto de novo (boxChanged)
+    focus_terms: bool = false, // o foco na caixa dos termos no proximo quadro
+    steps: dbm.steps.Steps = .{}, // as etapas ja pesquisadas e o alvo Nova pesquisa | No resultado
+    want_step: ?StepAsk = null, // Voltar ou um clique na linha de uma etapa
+    // as linhas marcadas das achadas, separadas das da aba Dados; "So as marcadas" desta grade e o que ela mostra de fato
+    term_marks: Marks = .{},
+    terms_only_marked: bool = false,
+    terms_shown_only: bool = false,
+    want_term_mark: ?usize = null, // marcar ou desmarcar esta linha da grade das achadas
+    want_term_unmark: bool = false, // desmarcar todas as desta tabela
+    ask_terms: ?MarkedAsk = null, // pergunta aberta: todas as encontradas ou so as marcadas
+    copy_scope: ?ExportScope = null, // a resposta dela, usada pelo proximo Copiar Dados
+    terms_wrap_h: f32 = 0, // o que o resumo e a contagem das achadas quebraram de linha no ultimo quadro (janela estreita)
     terms_counted: [2]usize = .{ 0, 0 }, // termos sem os repetidos e os repetidos da caixa (refeito ao editar)
     terms_share: [3]f32 = .{ 1, 1, 1 }, // dono 13/12: os pesos de pesquisa, achou e nao achou (as divisorias)
     sql_box_h: f32 = 100, // dono 13/12: a caixa do SQL (px a 100%), a divisoria embaixo dela a estica
@@ -214,8 +232,9 @@ pub const App = struct {
     want_export: ?ExportKind = null, // abre o dialogo de salvar e dispara a exportacao
     ask_export: ?ExportKind = null, // pergunta aberta: tabela inteira ou so as linhas encontradas
     export_scope: ?ExportScope = null, // resposta, usada pelo proximo startExport
-    // pasta de exportacao com arquivos que ja existem: a pergunta Substituir? aberta; o Sim exporta para replace_dir
-    ask_replace: ?struct { kind: ExportKind, count: usize } = null,
+    // pasta de exportacao com arquivos que ja existem: a pergunta Substituir? aberta; o Sim exporta para replace_dir, com a
+    // resposta da outra pergunta (scope)
+    ask_replace: ?struct { kind: ExportKind, count: usize, scope: ?ExportScope } = null,
     // inteiros que nao cabem no SQLite (dono 28/12): a pergunta aberta e a resposta, com que o update recomeca a gravacao
     ask_wide: ?dbm.exporter.Wide = null,
     want_wide: ?dbm.exporter.WideChoice = null,
@@ -277,6 +296,7 @@ pub const App = struct {
     pub const folderFiles = exporting.folderFiles;
     pub const exportItems = exporting.exportItems;
     pub const drawExportScope = exporting.drawExportScope;
+    pub const drawTermsMarked = exporting.drawTermsMarked;
     pub const drawReplace = exporting.drawReplace;
     pub const drawWide = exporting.drawWide;
 
@@ -327,7 +347,7 @@ pub const App = struct {
         hidden: std.ArrayList([]const u8) = .empty, // do gpa: as colunas ocultas pelo nome, como a ordem (PR 32)
         sort_name: []const u8 = "", // do gpa: a ordem pelo nome da coluna, que pode mudar de lugar no disco (PR 32)
         sort_desc: bool = false,
-        // as ocultas do Schema (as 3 colunas fixas, pela posicao): ficam no F5 com as larguras dele, como as da aba
+        // as ocultas do Schema (as colunas fixas, pela posicao): ficam no F5 com as larguras dele, como as da aba
         // Dados (15/12, as 4)
         schema_hidden: @FieldType(GridSel, "hidden") = .empty,
         // a medida pendente de cada grade (outra tabela ou idioma sem a grade desenhada ainda): o F5 a mantem
@@ -350,7 +370,16 @@ pub const App = struct {
     pub const resetMarks = state.resetMarks;
     pub const marksOf = state.marksOf;
     pub const editMarks = state.editMarks;
+    pub const editTermMarks = state.editTermMarks;
+    pub const resetTermMarks = state.resetTermMarks;
     pub const clearTerms = state.clearTerms;
+    pub const clearSteps = state.clearSteps;
+    pub const dropSteps = state.dropSteps;
+    pub const searchTerms = state.searchTerms;
+    pub const changeSteps = state.changeSteps;
+    pub const pickTarget = state.pickTarget;
+    pub const boxChanged = state.boxChanged;
+    pub const termsTable = state.termsTable;
     pub const countTerms = state.countTerms;
     pub const hasTermsReport = state.hasTermsReport;
     pub const termsButtons = state.termsButtons;
@@ -404,6 +433,7 @@ pub const App = struct {
         app.drawProgress();
         app.drawExit();
         app.drawExportScope();
+        app.drawTermsMarked();
         app.drawReplace();
         app.drawWide();
         app.drawCancelOpen();
@@ -521,6 +551,11 @@ pub const App = struct {
         ig.igPopStyleColor(2);
         if (box) app.drawStatus();
         ig.igEndChild();
+        if (status.copied) |what| {
+            status.copied = null;
+            var cb: [96]u8 = undefined;
+            app.status.setText(false, dbm.screen.copiedText(&cb, what));
+        }
     }
 
     fn drawContent(app: *App) void {
@@ -550,17 +585,13 @@ pub const App = struct {
             defer ig.igEndTabItem();
             app.tab = .schema;
             if (app.schema) |*g| {
-                // cabecalhos no idioma da tela (o Grid guarda os nomes em ingles)
-                const cols = [_][:0]const u8{ tr("schema_column"), tr("schema_type"), tr("schema_null") };
-                var shown = g.*;
-                shown.columns = &cols;
                 // um pouco mais de espaco entre as colunas (so o horizontal das celulas, +6 px de cada lado nos 5 das
                 // outras grades: dono 10/12)
                 const pad = ig.igGetStyle().*.CellPadding;
                 ig.igPushStyleVar_Vec2(ig.ImGuiStyleVar_CellPadding, .{ .x = px(5 + 6), .y = pad.y });
                 // a tabela no titulo da caixa Colunas, como na aba Dados (dono 14/12: o menu do cabecalho em toda grade)
                 const table = if (app.selected) |i| (if (i < app.db.table_names.len) app.db.table_names[i] else "") else "";
-                _ = drawGrid("##schema", &shown, null, &app.schema_sel, null, .plain, &app.prefs, table, 0, null, 1);
+                _ = drawGrid("##schema", g, null, &app.schema_sel, null, .plain, &app.prefs, table, 0, null, 1);
                 ig.igPopStyleVar(1);
             }
         }

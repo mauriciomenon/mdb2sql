@@ -88,11 +88,11 @@ func TestPerfAccessOpen(t *testing.T) {
 				m.QueryTable(list[0], 100, "")
 				t1 := time.Now()
 				tmp := t.TempDir()
-				if err := m.ExportDatabase(context.Background(), "sqlite", filepath.Join(tmp, "e.sqlite"), noProgress); err != nil {
+				if _, err := m.ExportDatabase(context.Background(), "sqlite", filepath.Join(tmp, "e.sqlite"), noProgress); err != nil {
 					t.Fatal(err)
 				}
 				t2 := time.Now()
-				if err := m.ExportDatabase(context.Background(), "duckdb", filepath.Join(tmp, "e.duckdb"), noProgress); err != nil {
+				if _, err := m.ExportDatabase(context.Background(), "duckdb", filepath.Join(tmp, "e.duckdb"), noProgress); err != nil {
 					t.Fatal(err)
 				}
 				t3 := time.Now()

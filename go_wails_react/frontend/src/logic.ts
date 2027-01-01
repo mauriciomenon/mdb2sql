@@ -1,6 +1,6 @@
 // Rules without React: constants, terms, TSV copy, filters, the About lines, progress, log and status lines
 import { groupDigits, LANGS, translate, type T } from './i18n';
-import type { AppInfo, Filter, Ignore, LogEntry, Match, Progress, Row, Scope, TableHits, Theme, View } from './types';
+import type { AppInfo, Filter, Ignore, LogEntry, Marks, Match, Progress, Row, Scope, TableHits, Theme, View } from './types';
 
 export const ROW_LIMITS = [50, 100, 500, 1000]; // more would render too many cells (130-column tables)
 // "Fit to window" (owner 15/12, 1.5.4): the rows that fit whole in the grid; never sent to Go (pageRows). The Rows
@@ -60,13 +60,17 @@ export function widestText(texts: string[]): string {
   return best;
 }
 export const VIEWS: View[] = ['data', 'schema', 'sql', 'terms']; // tab order
-export const TABLE_FORMATS = ['csv', 'xlsx']; // Export > ... > CSV... / Excel (.xlsx)...
-export const REPORT_FORMATS = ['xlsx', 'csv', 'sqlite', 'duckdb']; // Export > Term search report
+// the formats of the Export items, in menu order: Current table, Marked rows and SQL result; the two schemas; Advanced
+// Search report; Whole database
+export const TABLE_FORMATS = ['csv', 'xlsx', 'sqlite', 'duckdb'];
+export const SCHEMA_FORMATS = ['csv', 'xlsx'];
+export const REPORT_FORMATS = ['xlsx', 'csv', 'sqlite', 'duckdb'];
+export const DATABASE_FORMATS = ['xlsx', 'sqlite', 'duckdb'];
 export const WIDE_SHOWN = 5; // columns listed in the question about integers beyond SQLite's 64 bits
 // standard 22: every button of the top bar and of the Advanced Search has the size of the longest of their texts in the
 // 3 languages (Sized), never the size of its own text
 export const SAME_BUTTONS = LANGS.flatMap((l) =>
-  ['top.open', 'top.export', 'terms.clear', 'terms.search', 'terms.preferences', 'terms.copyRows', 'terms.save', 'status.copy', 'sql.templates', 'sql.run'].map((k) => translate(l, k)),
+  ['top.open', 'top.export', 'terms.clear', 'btn.back', 'terms.search', 'terms.preferences', 'terms.copyRows', 'terms.save', 'status.copy', 'sql.templates', 'sql.run'].map((k) => translate(l, k)),
 );
 // SQL tab templates (1.5.0), the same SQL in the 4 versions: 7 read-only queries with the open table {t} and its
 // first column {c}. CAST(... AS VARCHAR): ILIKE on a numeric column is a Binder Error in DuckDB. No JOIN, SELECT only
@@ -133,6 +137,13 @@ export const favoritesFirst = (tables: string[], favorites: Set<string>) => [
 // What tells a row apart from the others of its table: the engine's rowid when Go sent one, else all its values (rows
 // equal in every value are then marked together)
 export const rowKey = (row: Row, columns: string[]) => (ROWID in row ? `#${row[ROWID]}` : JSON.stringify(columns.map((c) => row[c] ?? null)));
+// the marked rows of a table, as Go takes them; and the marks of a table with row marked or, if it was, unmarked
+export const markedRows = (marks: Marks, table: string): Row[] => [...(marks[table]?.values() ?? [])];
+export function withMark(marks: Marks, table: string, key: string, row: Row): Marks {
+  const next = new Map(marks[table]);
+  if (!next.delete(key)) next.set(key, row);
+  return { ...marks, [table]: next };
+}
 
 // The lines of the terms box; the line break at the end of a paste from Excel does not start one more line
 // the lines of the box (CRLF, LF or CR, as in the other three); the line break at the end of an Excel paste starts no
@@ -149,7 +160,7 @@ export function parseTerms(text: string, ignore: Ignore = { blank: true, dash: t
   for (const line of termLines(text)) {
     const term = line.trim();
     if ((ignore.blank && !term) || (ignore.dash && term === '-')) continue;
-    const key = normalizeText(term) || term; // once per line (PR 35); only an accent mark is its own key (PR 35 C)
+    const key = termKey(term); // once per line (PR 35)
     if (seen.has(key)) repeated++;
     else {
       seen.add(key);
@@ -158,6 +169,8 @@ export function parseTerms(text: string, ignore: Ignore = { blank: true, dash: t
   }
   return { terms, repeated };
 }
+// what tells two terms apart, as the search compares them; only an accent mark is its own key (PR 35 C)
+export const termKey = (term: string) => normalizeText(term) || term;
 
 // The lines of the About dialog, the same in the 4 versions (standard 18b), in this order, technical text only; then
 // the GitHub / GitLab links (REPOS). Version from wails.json, commit and date written by the build, runtimes read now.

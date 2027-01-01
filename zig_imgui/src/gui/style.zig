@@ -138,6 +138,17 @@ pub const icon_box: f32 = 16;
 pub const icon_pen: f32 = 1.5;
 pub const hint_column: f32 = 16;
 pub const rule_column: f32 = 12;
+// As etapas no alto da caixa dos termos (1.5.11), px a 100%, as do Python: a linha de cada uma, a caixa do x, a folga entre o
+// texto e ela, meia diagonal e o traco do x; e o minimo das regras da caixa vazia embaixo delas e da contagem ao lado dos
+// botoes
+pub const step_line: f32 = 24;
+pub const step_x: f32 = 18;
+pub const step_x_gap: f32 = 6;
+pub const step_x_ink: f32 = 3.5;
+pub const step_x_pen: f32 = 1.4;
+pub const step_x_round: f32 = 3;
+pub const rules_room: f32 = 54;
+pub const count_min: f32 = 160;
 
 // Erro em vermelho, aviso em ambar (mensagens e barra de baixo)
 pub fn errorColor() [3]f32 {

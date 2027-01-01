@@ -1,26 +1,26 @@
-# MDB2SQL (Go + Wails + React) 1.5.10
+# MDB2SQL (Go + Wails + React) 1.5.11
 
 Program to open, browse and convert databases: Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`,
 `.sqlite3`, `.db`) and DuckDB (`.duckdb`). Access files open without Microsoft Access or any driver installed
 (mdbtools is inside the program) and are converted once to a SQLite file, which you can keep. It lists the
 tables, shows data and schema, searches the whole table, runs SQL, and exports the whole database to SQLite,
-DuckDB or Excel, or one table / one query result to CSV or Excel. It never changes the file it opens.
+DuckDB or Excel, and one table, its marked rows or a query result to these and to CSV. It never changes the file it opens.
 Portuguese (Brazil) (default), English and Spanish.
 
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `go_wails_react-v1.5.10`. Windows 11, 64-bit, three files with the same program (`<commit>` in the names is the
+Release `go_wails_react-v1.5.11`. Windows 11, 64-bit, three files with the same program (`<commit>` in the names is the
 first 12 characters of the commit of the build):
 
 | File | What it is | When to use |
 | --- | --- | --- |
-| `mdb2sql-1.5.10-<commit>-w11-amd64-go-wails-react.exe` | single executable, nothing to install | copy anywhere and double-click |
-| `mdb2sql-1.5.10-<commit>-w11-amd64-go-wails-react.zip` | folder with `mdb2sql.exe`, `LEIAME.txt` and `LICENSE` | unzip to a folder (USB stick, shared drive) |
-| `mdb2sql-1.5.10-<commit>-w11-amd64-go-wails-react-installer.exe` | NSIS installer: `Program Files\Mauricio Menon\MDB2SQL`, Start menu and desktop shortcuts, uninstaller | permanent install; asks for administrator rights |
+| `mdb2sql-1.5.11-<commit>-w11-amd64-go-wails-react.exe` | single executable, nothing to install | copy anywhere and double-click |
+| `mdb2sql-1.5.11-<commit>-w11-amd64-go-wails-react.zip` | folder with `mdb2sql.exe`, `LEIAME.txt` and `LICENSE` | unzip to a folder (USB stick, shared drive) |
+| `mdb2sql-1.5.11-<commit>-w11-amd64-go-wails-react-installer.exe` | NSIS installer: `Program Files\Mauricio Menon\MDB2SQL`, Start menu and desktop shortcuts, uninstaller | permanent install; asks for administrator rights |
 
-Debian 13 (trixie), amd64: release `go_wails_react-v1.5.10` also includes the `.deb` package (command
+Debian 13 (trixie), amd64: release `go_wails_react-v1.5.11` also includes the `.deb` package (command
 `mdb2sql-go-wails-react`, menu entry) and the `.zip` folder, built with `go_wails_react\build_debian_amd64_wsl.ps1`.
 
 Debian runtime libraries (the `.deb` declares them; for the `.zip`: `sudo apt install libgtk-3-0t64
@@ -70,9 +70,11 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
     box. The default is All tables
     (Settings > Default search scope changes it). Opening another file empties the search and the table list filter
     and returns to that default. The Advanced Search has its own default (Settings > Preferences...), All tables at first.
-  - Schema: column names, types and nullability (Yes/No).
+  - Schema: column names, types and nullability (Yes/No); of a table with a primary key also Primary key, the position
+    of each column in it (a DuckDB file keeps no order: 1 in each).
   - SQL: any DuckDB SQL over the open database (the field starts empty); Run or Ctrl+Enter. A query that runs
-    fine takes an earlier SQL error off the status bar.
+    fine takes an earlier SQL error off the status bar, and the Log tells its rows, columns and time ("SQL: 2 rows, 3
+    columns in 12 ms").
   - Advanced Search: search a pasted list of terms across tables (see section below).
   - Only the Data tab has the search bar, as Python; Ctrl+F in another tab goes back to it.
 - Click a cell; Ctrl+C copies the value. Right-click a cell: Filter by this value, Clear filters, Copy value,
@@ -81,10 +83,11 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
   exports are the same either way.
 - Filter by a value: a `WHERE column = value` (`IS NULL` for a NULL cell) in the database query; filters on
   several columns add up (AND) and show as removable chips. With the search or a filter on, exporting the current
-  table asks: the whole table or only the rows found.
+  table asks: the whole table or only the rows found. The file has the order of the grid: the one chosen on a column
+  header or, without it, the one of the table.
 - Columns: one checkbox per column, a field to filter the list; "Show all" and "Hide all" act on the
   listed columns only, and one column always stays visible. Right-click a column header in any grid (Data, Schema,
-  SQL, Advanced Search; the same menu in the 4 versions): Size column to fit, Size all columns to fit, Hide this
+  SQL, Advanced Search; the same menu in the 5 versions): Size column to fit, Size all columns to fit, Hide this
   column, Columns, Show all columns, then the columns with a check mark (a click shows or hides one; the last visible
   one stays). Dragging the right edge of a header resizes the column; fit returns it to its content. Each grid keeps
   its hidden columns and widths until it shows another table or result (F5 keeps them; another language starts the
@@ -93,7 +96,8 @@ the dialog lists Access, SQLite and DuckDB files), by dropping the file on the w
 - Status bar: the last message, or the last unread error or warning while the log is collapsed (click: opens
   the log; right-click > Copy, in a menu that opens above the click, inside the window), and the reader used
   ("Opened via mdbtools, converted to SQLite", "Opened via SQLite"...). The arrow at its left opens and closes the
-  Log and stays there, pointing down, while the Log is open; the Log opens at its newest line.
+  Log and stays there, pointing down, while the Log is open; the Log opens at its newest line. Copy all copies its text
+  and Clear erases it.
 
 Menus (every button has a menu item):
 
@@ -102,9 +106,12 @@ Menus (every button has a menu item):
   as SQLite, DuckDB or Excel (one sheet per table); Save as... starts in the last folder saved or exported to.
   .mdb and .accdb files cannot be written.
 - Export > (the same list under the Export... button; what does not apply now is disabled): Current table, Marked
-  rows, Current table schema, Database schema (each CSV or Excel), All tables to CSV (one file per table, in a
-  folder), SQL result (CSV or Excel, `query.csv`), All-tables search result (Excel), Advanced Search report (Excel,
-  CSV, SQLite or DuckDB). All with progress and Cancel; a failed export leaves no half file.
+  rows and SQL result (CSV, Excel, SQLite or DuckDB; the last two with one table, named as the table, or `query`),
+  Current table schema (as the Schema tab shows it), Database schema (each CSV or Excel), All tables to CSV (one file per table, in a folder),
+  All-tables search result (Excel), Advanced Search report (Excel, CSV, SQLite or DuckDB) and Whole database (Excel,
+  SQLite or DuckDB: a copy; it does not count as Save, so a converted Access file is still not saved). All with progress
+  and Cancel; a failed export leaves no half file. At the end the status bar says how many rows or tables were exported
+  and, as a warning, how many texts were cut at the limit of an Excel cell.
 - Edit: Copy value Ctrl+C, Copy row, Copy row with header, Copy the whole log, Search Ctrl+F, Filter
   by this value, Clear filters, Mark or unmark row (Space), Unmark all rows.
 - View: Data, Schema, SQL, Advanced Search, Rows (50/100/500/1000/Fit to window), Columns, Search in (Current
@@ -131,7 +138,10 @@ search, filter or Rows goes back to the first page.
 Marked rows (Data tab): a box at the start of each row (also Space and the menus); the marked rows of a table stay
 on top of the grid, in table order, on every page, whatever the search or filter; "Only marked" under the grid shows
 only them. A row is told apart by the engine's rowid (DuckDB and SQLite tables, Access converted to SQLite); a view
-has none: there all the values of the row count, so equal rows are marked together.
+has none: there all the values of the row count (binary values and lists too), so equal rows are marked together. The grid of the Advanced Search has
+the same boxes, with marks of its own for each table found: the rows stay in their place, "Only marked" reads the marked
+ones again from the file (also those past Rows), Unmark all beside it unmarks the table on screen, New search takes the marks out, and In results, Back and a step edited or
+taken out keep the ones of the rows still found.
 
 Advanced Search tab: one line above the box: Exact | Contains (the mode of this search, the same as in Preferences...) and, at the right, "One term per line; Ctrl+Enter new line" and a ? in a circle
 that opens "How the search compares" (the rules and the examples); the empty box shows the two modes side by side, the
@@ -144,15 +154,23 @@ The term reads as a number with a decimal point and commas of thousands, or with
 thousands; a thousands mark only stands between groups of 3 digits. So "216" and "216,0" find 216 and 216.0 (never
 2160), "0,1" and "0.1" find 0.1, "1234.5" and "1.234,5" find 1234.5; the text "1,234" is found only by "1,234". The
 tab, top to bottom: the box of the terms (Enter searches, Ctrl+Enter starts a new line) and the line under it (the
-input lines at the left, Clear and Search at the right); the result: the summary (it ends with the mode it was
+input lines at the left; New search | In results, Clear, Back and Search at the right); the result: the summary (it ends with the mode it was
 searched in, "(Exact)" or "(Contains)"), the tables found and their rows (the
 columns of the table as they are, each row once, in the order of the first term that finds it); then Preferences... at
 the left and Export... (the report: one sheet, table or CSV file per table found, with those rows), Copy Data and Save
-(the report in Excel) at the right; the terms not found with Copy under them at the right. Preferences... sets, for
+(the report in Excel) at the right, which ask "All found" or "Only the N marked" when there are marked rows; the terms not
+found with Copy under them at the right. Preferences... sets, for
 the next searches while the program is open: Term matching (Exact / Contains; the tip of each option says what
 it compares), Search in (Current table / All tables) and Input lines (Ignore blank lines, Ignore lines with only "-":
 " - " is skipped, "ITEM-1" stays; unchecked, a blank line is a term that finds empty cells and "-" is a term like any
 other). The defaults (Exact, All tables, both boxes checked) are in Settings > Preferences... > Advanced Search.
+
+In results searches only the rows already found, in the tables of the first search: a row stays when every step finds it.
+The earlier steps show as lines on top of the box ("1. U9A, turbina (+3 terms) · Exact", all the terms in the tip): a click
+puts the step back in the box to edit, the × takes it out, and the other steps are searched again. Back takes out the last
+step. New search starts over. A cancelled search leaves the result that was on the screen; after a step was edited, taken
+out or undone with Back, there is none to leave, as it was of the steps before. F5 and another file give the
+list of the first step back to the box and take out the steps and the result; Clear takes out all.
 
 Opening Access: the progress window counts the tables; Cancel (or Esc) stops it. The table list and the first table appear when the
 conversion ends.
@@ -196,11 +214,13 @@ come with GTK, so the X server is the only part that can be missing.
   tables open normally; the export of the whole file stops with an error.
 - mdbtools 1.0.1 exports an Access zero-length text ("") as NULL; the ODBC reader keeps "".
 - The grid shows at most 1000 rows; search, filters and exports cover every row.
-- Excel dates before 1900 are written as text; cells longer than 32,767 characters are cut by Excel; numbers
-  above 15 significant digits lose precision in Excel.
+- Excel dates before 1900 are written as text; texts longer than 32,767 characters, the limit of an Excel cell, are cut
+  there (the last message counts them); numbers above 15 significant digits lose precision in Excel.
+- The result of `EXPLAIN` or `PRAGMA` in the SQL tab goes only to CSV or Excel. A repeated column name of a SQL result
+  gets `_2`, `_3`... on the grid and in SQLite and DuckDB files, upper and lower case taken as equal; CSV and Excel keep it.
 - Messages that come from the database engines themselves (an error in a SQL typed in the SQL tab) stay in
   English.
-- Arch, macOS and BSD builds are not offered in 1.5.10.
+- Arch, macOS and BSD builds are not offered in 1.5.11.
 
 ---
 

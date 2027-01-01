@@ -57,7 +57,8 @@ function App() {
   const { theme, toggleFavorite, view, viewName, addLog, fail, failAs, applyTermPrefs } = app;
   const { loadTable, markCount, markList, searchAll, save, anyModal, dialogOpen, closeDatabase, loadDatabase } = app;
   const { openPath, quit, reload, focusSearch, askReplace, askWide, escJob } = app;
-  useEffect(() => setSel(null), [view]); // Edit > Copy... never copies a cell of another tab
+  // Edit > Copy... and Space never take a cell of another tab, nor of the table the Advanced Search showed before
+  useEffect(() => setSel(null), [view, view === 'terms' && app.termGrid]);
 
   const opener = useRef<HTMLElement | null>(null); // the focus before a menu took it: Esc gives it back (the 4)
   useEffect(() => {

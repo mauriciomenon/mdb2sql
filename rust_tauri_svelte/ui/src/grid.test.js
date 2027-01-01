@@ -126,6 +126,13 @@ test('term search outcome: tables with hits, terms not found in pasted order, to
   assert.deepEqual(termsOutcome(['x'], []), { tables: [], notFound: ['x'], found: 0, rows: 0 });
 });
 
+// 1.5.11, em etapas (as listas uma depois da outra: x, acao | AÇÃO, y): o termo repetido noutra etapa conta uma vez, como no
+// Python (active_terms, not_found); a tabela que so passou pela primeira (0 linhas) fica de fora
+test('term search outcome in steps: a term of two steps counts once, a table with 0 rows is left out', () => {
+  const hits = [{ ord: 0, table: 'A', count: 0 }, { ord: 0, table: 'B', count: 0 }, { ord: 3, table: 'B', count: 2 }];
+  assert.deepEqual(termsOutcome(['x', 'acao', 'AÇÃO', 'y'], hits), { tables: [{ table: 'B', count: 2 }], notFound: ['acao'], found: 2, rows: 2 });
+});
+
 // Copiar as linhas encontradas: cabecalho e linhas separados por TAB, sem linha a mais (nem no fim)
 test('found rows are copied with the header and no extra line', () => {
   const rows = [{ Termo: 'A', id: 1, name: 'x\ty' }, { Termo: 'B', id: 2, name: null }];

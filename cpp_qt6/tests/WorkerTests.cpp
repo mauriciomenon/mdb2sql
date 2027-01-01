@@ -204,6 +204,35 @@ private slots:
         QVERIFY(spyErrSql.wait(5000));
         QVERIFY(!spyErrSql.at(0).at(0).toString().isEmpty());
     }
+
+    // DuckDB stops the query that runs when another one is asked for, or when it is canceled: nothing waits for it.
+    void sqlLongoParaQuandoOutroComeca() {
+        QTemporaryDir dir;
+        const QString banco = dir.filePath(QStringLiteral("longo.duckdb"));
+        mdb2sql::testes::criarBancoDuck(banco, QStringLiteral("CREATE TABLE t AS SELECT 7 AS n"));
+        mdb2sql::ControladorBanco ctrl;
+        QSignalSpy spyAberto(&ctrl, &mdb2sql::ControladorBanco::bancoAberto);
+        QSignalSpy spySql(&ctrl, &mdb2sql::ControladorBanco::sqlExecutado);
+        QSignalSpy spyErro(&ctrl, &mdb2sql::ControladorBanco::erroSql);
+        QSignalSpy spyPagina(&ctrl, &mdb2sql::ControladorBanco::paginaCarregada);
+        ctrl.abrirBanco(banco);
+        QVERIFY(spyAberto.wait(5000));
+        const QString longo = QString::fromLatin1(mdb2sql::testes::kSqlLongo);
+        for (const int espera : {0, 300}) { // also before the engine has started it
+            ctrl.executarSql(longo);
+            QTest::qWait(espera);
+            ctrl.executarSql(QStringLiteral("SELECT n FROM t"));
+            QVERIFY(spySql.wait(5000));
+            QCOMPARE(spySql.last().at(0).value<mdb2sql::PaginaDados>().linhas.at(0).at(0).toInt(), 7);
+        }
+        ctrl.executarSql(longo);
+        QTest::qWait(300);
+        ctrl.cancelarSql();
+        ctrl.carregarPagina({.tabela = QStringLiteral("t")});
+        QVERIFY(spyPagina.wait(5000));
+        QCOMPARE(spySql.size(), 2);
+        QCOMPARE(spyErro.size(), 0);
+    }
 };
 
 QTEST_GUILESS_MAIN(WorkerTests)

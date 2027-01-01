@@ -142,7 +142,7 @@ func TestRealDB_OpenAllFormats(t *testing.T) {
 				if c.ext == ".accdb" {
 					// the converted data must also go to xlsx
 					out := filepath.Join(t.TempDir(), "a.xlsx")
-					if err := m.ExportDatabase(context.Background(), "xlsx", out, func(int, int, string) {}); err != nil {
+					if _, err := m.ExportDatabase(context.Background(), "xlsx", out, func(int, int, string) {}); err != nil {
 						t.Fatalf("export xlsx: %v", err)
 					}
 				}
@@ -246,7 +246,7 @@ func TestRealDB_NwindCurrencyIsNumeric(t *testing.T) {
 			t.Logf("reader %s", m.Source())
 			check(t, m, "converted")
 			out := filepath.Join(t.TempDir(), "export.sqlite")
-			if err := m.ExportDatabase(context.Background(), "sqlite", out, func(int, int, string) {}); err != nil {
+			if _, err := m.ExportDatabase(context.Background(), "sqlite", out, func(int, int, string) {}); err != nil {
 				t.Fatal(err)
 			}
 			e := NewDBManager()
@@ -277,7 +277,7 @@ func TestRealDB_ExportRoundTrip(t *testing.T) {
 	}
 	for _, format := range []string{"duckdb", "sqlite"} {
 		path := filepath.Join(out, "sample."+format)
-		if err := m.ExportDatabase(context.Background(), format, path, noProgress); err != nil {
+		if _, err := m.ExportDatabase(context.Background(), format, path, noProgress); err != nil {
 			t.Fatalf("%s: %v", format, err)
 		}
 		back := NewDBManager()
@@ -296,7 +296,7 @@ func TestRealDB_ExportRoundTrip(t *testing.T) {
 		back.Close()
 	}
 	xlsx := filepath.Join(out, "sample.xlsx")
-	if err := m.ExportDatabase(context.Background(), "xlsx", xlsx, noProgress); err != nil {
+	if _, err := m.ExportDatabase(context.Background(), "xlsx", xlsx, noProgress); err != nil {
 		t.Fatal(err)
 	}
 	f, err := excelize.OpenFile(xlsx)

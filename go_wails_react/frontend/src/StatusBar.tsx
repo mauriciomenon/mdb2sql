@@ -63,9 +63,10 @@ export function useStatus(app: State) {
     return window.go?.main?.App?.CancelJob?.();
   };
   const copyLog = () => copyText(logLines.map((e) => e.line).join('\r\n'), t('copied.log'));
+  const clearLog = () => setLogLines([]); // the Log is open: nothing in it is unread
   // log collapsed: the most important unread line (error, then warning) takes the status bar
   const shownStatus = statusLine(logLines, logOpen ? logLines.length : readMark, status, error);
-  return { addLog, setStatus, setError, logCount, toggleLog, copyText, fail, failAs, warn, cancelJob, copyLog, shownStatus };
+  return { addLog, setStatus, setError, logCount, toggleLog, copyText, fail, failAs, warn, cancelJob, copyLog, clearLog, shownStatus };
 }
 
 // the Log arrow, drawn as the one of the Python version (owner 10/12): 10 x 6 px, a ~1 px line in the color of its button
@@ -73,7 +74,7 @@ const Chevron = ({ up }: { up?: boolean }) => <svg width="10" height="6" viewBox
 
 // the Log panel (View > Log): the full lines, selectable; its top border drags the height
 export function LogPanel({ app }: { app: AppCtx }) {
-  const { logHeight, logLines, logOpen, setLogHeight, t, copyLog, toggleLog } = app;
+  const { logHeight, logLines, logOpen, setLogHeight, t, copyLog, clearLog, toggleLog } = app;
   // opens and stays at the newest line, as the other 3; a render without a new line leaves the scroll where the user
   // put it (an inline ref ran on every render and pulled the log down while reading; 14/12)
   const logArea = useRef<HTMLTextAreaElement>(null);
@@ -93,9 +94,14 @@ export function LogPanel({ app }: { app: AppCtx }) {
           <div className="log-bar">
             <button className="log-toggle" aria-expanded aria-label={t('log.collapse')} title={t('log.collapse')} onClick={() => toggleLog(false)}><Chevron /></button>
             <h2>{t('log.title')}</h2>
-            <button onClick={copyLog} disabled={logLines.length === 0}>
-              {t('log.copyAll')}
-            </button>
+            <div className="log-actions">
+              <button onClick={copyLog} disabled={logLines.length === 0}>
+                {t('log.copyAll')}
+              </button>
+              <button onClick={clearLog} disabled={logLines.length === 0}>
+                {t('terms.clear')}
+              </button>
+            </div>
           </div>
           {/* read-only text: select with the mouse or Ctrl+A, copy with Ctrl+C */}
           <textarea

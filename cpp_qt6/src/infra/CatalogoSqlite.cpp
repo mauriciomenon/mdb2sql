@@ -1,8 +1,10 @@
 #include "infra/CatalogoSqlite.h"
 
+#include "dominio/Idioma.h"
 #include "infra/ClausulasSql.h"
 #include "infra/Exportador.h"
 #include "infra/GravadorSqlite.h"
+#include "infra/LinhasMarcadas.h"
 
 #include <QAtomicInt>
 #include <QFileInfo>
@@ -62,6 +64,9 @@ namespace mdb2sql {
 
             // BOOLEAN stores 0 and 1: true and false.
             [[nodiscard]] QVariant valor(const QVariant& v) const {
+                if (v.typeId() == QMetaType::QByteArray && v.toByteArray().isNull()) {
+                    return QByteArray(""); // X'': the driver gives a null one, that a filter or an export would write as NULL
+                }
                 const bool inteiro = v.typeId() == QMetaType::LongLong || v.typeId() == QMetaType::Int;
                 if (booleana && inteiro && (v.toLongLong() == 0 || v.toLongLong() == 1)) {
                     return v.toBool();
@@ -76,17 +81,21 @@ namespace mdb2sql {
             int casas;
         };
 
-        // The columns of a SELECT * with their types in the table.
-        QList<ColunaLida> colunasPorNome(const QSqlRecord& rec, const QList<ColunaEsquema>& esquema) {
+        // The columns of a SELECT *, by their place in the table: the driver takes the quotes out of their names, and the row
+        // number that may come after them may have the name of one.
+        QList<ColunaLida> colunasDaTabela(const QSqlRecord& rec, const QList<ColunaEsquema>& esquema) {
             QList<ColunaLida> colunas;
             for (int i = 0; i < rec.count(); ++i) {
-                const auto it = std::find_if(esquema.cbegin(), esquema.cend(),
-                                             [nome = rec.fieldName(i)](const ColunaEsquema& c) { return c.nome == nome; });
                 ColunaEsquema semTipo;
                 semTipo.nome = rec.fieldName(i);
-                colunas.append(ColunaLida(it != esquema.cend() ? *it : semTipo));
+                colunas.append(ColunaLida(esquema.value(i, semTipo)));
             }
             return colunas;
+        }
+
+        // Rows with the same sort value, or found through an index, follow the table. `numero`: numeroDaLinha.
+        QString comDesempate(const QString& orderSql, const QString& numero) {
+            return numero.isEmpty() ? orderSql : (orderSql.isEmpty() ? QStringLiteral(" ORDER BY ") : orderSql + QStringLiteral(", ")) + numero;
         }
 
         // Runtime errors (overflow, malformed JSON, damaged page) arrive while the rows are read.
@@ -161,7 +170,7 @@ namespace mdb2sql {
         erro_.clear();
         const QFileInfo info(caminho);
         if (!info.exists() || !info.isFile()) {
-            erro_ = QStringLiteral("Arquivo não encontrado: %1").arg(caminho);
+            erro_ = t("status.not_found").arg(caminho);
             return false;
         }
         const QString nome =
@@ -230,7 +239,7 @@ namespace mdb2sql {
 
     std::optional<QList<EntradaCatalogo>> CatalogoSqlite::listarEntradas() {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         QSqlDatabase db = QSqlDatabase::database(conexao_, false);
@@ -238,7 +247,7 @@ namespace mdb2sql {
         consulta.setForwardOnly(true);
         if (!consulta.exec(QStringLiteral(
                 "SELECT name, type FROM sqlite_master WHERE type IN ('table','view') "
-                "AND name NOT LIKE 'sqlite_%'"))) {
+                "AND name NOT LIKE 'sqlite~_%' ESCAPE '~'"))) { // without it "_" is any letter: "SQLite Config" went away
             erro_ = textoDoErro(consulta.lastError());
             return std::nullopt;
         }
@@ -254,13 +263,14 @@ namespace mdb2sql {
             erro_ = erro;
             return std::nullopt;
         }
+        ordenarPorNome(lista);
         return lista;
     }
 
     ResultadoContagem CatalogoSqlite::contarTabela(const QString& nome) {
         ResultadoContagem res;
         if (!aberto()) {
-            res.erro = kNenhumBancoAberto.toString();
+            res.erro = t("status.empty");
             return res;
         }
         QSqlDatabase db = QSqlDatabase::database(conexao_, false);
@@ -279,7 +289,7 @@ namespace mdb2sql {
 
     std::optional<QList<ColunaEsquema>> CatalogoSqlite::esquemaTabela(const QString& nome) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         QSqlDatabase db = QSqlDatabase::database(conexao_, false);
@@ -314,31 +324,39 @@ namespace mdb2sql {
         return colunas;
     }
 
-    // The columns of a free SQL, each with its type in the table it comes from; an expression has none.
+    // The columns of a free SQL, each with its type in the table it comes from; an expression has none. The driver only tells
+    // the name of a column in the result: SELECT qtd AS ativo is not the column "ativo" when the driver sees another type in it.
     QList<ColunaEsquema> CatalogoSqlite::colunasDaConsulta(const QSqlRecord& rec) {
-        QHash<QString, QList<ColunaEsquema>> esquemas;
+        struct Origem {
+            QSqlRecord colunas;
+            QList<ColunaEsquema> esquema;
+        };
+        QHash<QString, Origem> origens;
         QList<ColunaEsquema> colunas;
         for (int i = 0; i < rec.count(); ++i) {
-            const QString tabela = rec.field(i).tableName();
-            if (!tabela.isEmpty() && !esquemas.contains(tabela)) {
-                esquemas.insert(tabela, esquemaTabela(tabela).value_or(QList<ColunaEsquema>{}));
+            const QSqlField campo = rec.field(i);
+            const QString tabela = campo.tableName();
+            if (!tabela.isEmpty() && !origens.contains(tabela)) {
+                QSqlQuery q(QSqlDatabase::database(conexao_, false));
+                (void)q.exec(QStringLiteral("SELECT * FROM %1 LIMIT 0").arg(citarIdentificadorSql(tabela)));
+                origens.insert(tabela, {q.record(), esquemaTabela(tabela).value_or(QList<ColunaEsquema>{})});
             }
             ColunaEsquema coluna;
-            coluna.nome = rec.fieldName(i);
-            if (rec.field(i).metaType().id() == QMetaType::Bool) {
+            coluna.nome = campo.name();
+            if (campo.metaType().id() == QMetaType::Bool) {
                 coluna.tipo = QStringLiteral("BOOLEAN"); // the driver knows it also under another name (SELECT ativo AS x)
             }
-            const QList<ColunaEsquema> daTabela = esquemas.value(tabela);
-            const auto achada = std::find_if(daTabela.cbegin(), daTabela.cend(),
-                                             [&coluna](const ColunaEsquema& c) { return c.nome == coluna.nome; });
-            colunas.append(achada != daTabela.cend() ? *achada : coluna);
+            const Origem origem = origens.value(tabela);
+            const int c = origem.colunas.indexOf(campo.name());
+            const bool mesma = c >= 0 && origem.colunas.field(c).metaType() == campo.metaType();
+            colunas.append(mesma ? origem.esquema.value(c, coluna) : coluna);
         }
         return colunas;
     }
 
     std::optional<PaginaDados> CatalogoSqlite::paginaTabela(const ConsultaPagina& req) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         const auto esquema = esquemaTabela(req.tabela);
@@ -351,31 +369,32 @@ namespace mdb2sql {
             return std::nullopt;
         }
 
+        const QString numero = numeroDaLinha(req.tabela, *esquema);
+        std::optional<PaginaDados> marcadas;
+        if (!req.marcadas.isEmpty() || req.soMarcadas) {
+            marcadas = linhasMarcadas(req.tabela, numero, *esquema, req.marcadas);
+            if (!marcadas || req.soMarcadas) {
+                return marcadas;
+            }
+        }
+
         const int limite = limitarTamanhoPagina(req.limite, kLimitePaginaPadrao);
         const qint64 deslocamento = std::max<qint64>(0, req.deslocamento);
         QSqlDatabase db = QSqlDatabase::database(conexao_, false);
 
-        qint64 totalFiltrado = 0;
-        {
-            QSqlQuery qCount(db);
-            qCount.setForwardOnly(true);
-            qCount.prepare(QStringLiteral("SELECT COUNT(*) FROM %1%2")
-                               .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql));
-            for (const QVariant& p : clausulas.parametros) {
-                qCount.addBindValue(p);
-            }
-            if (!qCount.exec() || !qCount.next()) {
-                erro_ = textoDoErro(qCount.lastError());
-                return std::nullopt;
-            }
-            totalFiltrado = qCount.value(0).toLongLong();
+        const ResultadoContagem contagem = contarEncontradas(req);
+        if (!contagem.ok) {
+            erro_ = contagem.erro;
+            return std::nullopt;
         }
+        const qint64 totalFiltrado = contagem.linhas;
 
         QSqlQuery qDados(db);
         qDados.setForwardOnly(true);
         qDados.prepare(
-            QStringLiteral("SELECT * FROM %1%2%3 LIMIT ? OFFSET ?")
-                .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql, clausulas.orderSql));
+            QStringLiteral("SELECT *%4 FROM %1%2%3 LIMIT ? OFFSET ?")
+                .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql, comDesempate(clausulas.orderSql, numero),
+                     numero.isEmpty() ? QString() : QStringLiteral(", ") + numero));
         for (const QVariant& p : clausulas.parametros) {
             qDados.addBindValue(p);
         }
@@ -391,7 +410,7 @@ namespace mdb2sql {
         pagina.totalFiltrado = totalFiltrado;
         pagina.deslocamento = deslocamento;
 
-        QList<ColunaLida> lidas = colunasPorNome(qDados.record(), *esquema);
+        QList<ColunaLida> lidas = colunasDaTabela(qDados.record(), *esquema);
         CursorSqlite linhas(std::move(qDados), std::move(lidas));
         pagina.colunas = linhas.colunas();
         pagina.ehNumerica = linhas.colunasNumericas();
@@ -407,13 +426,98 @@ namespace mdb2sql {
             erro_ = linhas.erro();
             return std::nullopt;
         }
+        preencherChaves(pagina, !numero.isEmpty());
+        pagina.linhasDaConsulta = pagina.linhas.size();
+        if (marcadas) {
+            porMarcadasNoTopo(pagina, *marcadas);
+        }
         return pagina;
+    }
+
+    // The name of the row number in this table; empty in a view, in a WITHOUT ROWID table and when a column took its names.
+    QString CatalogoSqlite::numeroDaLinha(const QString& tabela, const QList<ColunaEsquema>& esquema) const {
+        QSqlQuery q(QSqlDatabase::database(conexao_, false));
+        q.prepare(QStringLiteral("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"));
+        q.addBindValue(tabela);
+        if (!q.exec() || !q.next()) {
+            return {};
+        }
+        for (const QString& nome : {QStringLiteral("rowid"), QStringLiteral("_rowid_"), QStringLiteral("oid")}) {
+            const bool ocupado = std::ranges::any_of(
+                esquema, [&nome](const ColunaEsquema& c) { return c.nome.compare(nome, Qt::CaseInsensitive) == 0; });
+            if (!ocupado) {
+                return q.exec(QStringLiteral("SELECT %1 FROM %2 LIMIT 0").arg(nome, citarIdentificadorSql(tabela))) ? nome : QString();
+            }
+        }
+        return {};
+    }
+
+    std::optional<PaginaDados> CatalogoSqlite::linhasMarcadas(const QString& tabela, const QString& numero,
+                                                              const QList<ColunaEsquema>& esquema, const QSet<qint64>& chaves) {
+        std::optional<PaginaDados> pagina;
+        if (numero.isEmpty()) {
+            pagina = marcadasPorConteudo(*this, tabela, chaves, erro_);
+        } else {
+            QSqlQuery q(QSqlDatabase::database(conexao_, false));
+            q.setForwardOnly(true);
+            if (!q.exec(QStringLiteral("SELECT *, %1 FROM %2 WHERE %1 IN (%3) ORDER BY %1")
+                            .arg(numero, citarIdentificadorSql(tabela), listaDeChaves(chaves)))) {
+                erro_ = textoDoErro(q.lastError());
+                return std::nullopt;
+            }
+            QList<ColunaLida> lidas = colunasDaTabela(q.record(), esquema);
+            CursorSqlite linhas(std::move(q), std::move(lidas));
+            pagina.emplace();
+            pagina->tabela = tabela;
+            pagina->colunas = linhas.colunas();
+            pagina->ehNumerica = linhas.colunasNumericas();
+            pagina->tipos = linhas.tiposDeclarados();
+            while (linhas.proximo()) {
+                QVariantList linha;
+                for (int c = 0; c < pagina->colunas.size(); ++c) {
+                    linha.append(linhas.valor(c));
+                }
+                pagina->linhas.append(std::move(linha));
+            }
+            if (!linhas.erro().isEmpty()) {
+                erro_ = linhas.erro();
+                return std::nullopt;
+            }
+            preencherChaves(*pagina, true);
+        }
+        if (pagina) {
+            pagina->linhasDaConsulta = pagina->totalFiltrado = pagina->linhas.size();
+        }
+        return pagina;
+    }
+
+    ResultadoContagem CatalogoSqlite::contarEncontradas(const ConsultaPagina& consulta) {
+        ResultadoContagem res;
+        const auto esquema = esquemaTabela(consulta.tabela);
+        ClausulasTabela clausulas;
+        if (!esquema || !montarClausulasTabela(consulta, *esquema, false, clausulas, erro_)) {
+            res.erro = erro_;
+            return res;
+        }
+        QSqlQuery q(QSqlDatabase::database(conexao_, false));
+        q.setForwardOnly(true);
+        q.prepare(QStringLiteral("SELECT COUNT(*) FROM %1%2").arg(citarIdentificadorSql(consulta.tabela), clausulas.whereSql));
+        for (const QVariant& p : clausulas.parametros) {
+            q.addBindValue(p);
+        }
+        res.ok = q.exec() && q.next();
+        if (res.ok) {
+            res.linhas = q.value(0).toLongLong();
+        } else {
+            res.erro = textoDoErro(q.lastError());
+        }
+        return res;
     }
 
     std::optional<PaginaDados> CatalogoSqlite::executarSqlSomenteLeitura(const QString& sql,
                                                                          int limite) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return std::nullopt;
         }
         QString motivo;
@@ -438,10 +542,11 @@ namespace mdb2sql {
         }
         QList<bool> tipoDetectado;
         for (int i = 0; i < rec.count(); ++i) {
-            pagina.colunas.append(rec.fieldName(i));
+            pagina.colunas.append(tipadas.at(i).nome);
             pagina.ehNumerica.append(false);
             tipoDetectado.append(false);
         }
+        pagina.colunas = nomesUnicosColunas(pagina.colunas);
         int lidas = 0;
         while (consulta.next()) {
             if (lidas >= maxLinhas) {
@@ -474,18 +579,22 @@ namespace mdb2sql {
     std::unique_ptr<ICursorDados>
     CatalogoSqlite::abrirCursorConsulta(const ConsultaPagina& consulta) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return nullptr;
         }
         const auto esquema = esquemaTabela(consulta.tabela);
         if (!esquema) {
             return nullptr;
         }
+        if (consulta.soMarcadas) {
+            auto marcadas = linhasMarcadas(consulta.tabela, numeroDaLinha(consulta.tabela, *esquema), *esquema, consulta.marcadas);
+            return marcadas ? cursorDaPagina(std::move(*marcadas)) : nullptr;
+        }
         QSqlQuery query;
         if (!abrirConsultaComEsquema(consulta, *esquema, query, nullptr)) {
             return nullptr;
         }
-        QList<ColunaLida> lidas = colunasPorNome(query.record(), *esquema);
+        QList<ColunaLida> lidas = colunasDaTabela(query.record(), *esquema);
         return std::make_unique<CursorSqlite>(std::move(query), std::move(lidas));
     }
 
@@ -511,7 +620,7 @@ namespace mdb2sql {
         if (esquemaOut) {
             *esquemaOut = esq;
         }
-        QList<ColunaLida> lidas = colunasPorNome(query.record(), esq);
+        QList<ColunaLida> lidas = colunasDaTabela(query.record(), esq);
         return std::make_unique<CursorSqlite>(std::move(query), std::move(lidas));
     }
 
@@ -519,13 +628,13 @@ namespace mdb2sql {
                                           QString* erroOut) const {
         if (!aberto()) {
             if (erroOut) {
-                *erroOut = kNenhumBancoAberto.toString();
+                *erroOut = t("status.empty");
             }
             return false;
         }
         if (token.cancelado()) {
             if (erroOut) {
-                *erroOut = QStringLiteral("Operação cancelada.");
+                *erroOut = t("error.cancelled");
             }
             return false;
         }
@@ -544,7 +653,8 @@ namespace mdb2sql {
         outQuery.setForwardOnly(true);
         outQuery.prepare(
             QStringLiteral("SELECT * FROM %1%2%3")
-                .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql, clausulas.orderSql));
+                .arg(citarIdentificadorSql(req.tabela), clausulas.whereSql,
+                     comDesempate(clausulas.orderSql, numeroDaLinha(req.tabela, esquema))));
         for (const QVariant& p : clausulas.parametros) {
             outQuery.addBindValue(p);
         }
@@ -559,7 +669,7 @@ namespace mdb2sql {
     bool CatalogoSqlite::abrirConsultaStreaming(const ConsultaPagina& req, QSqlQuery& outQuery,
                                                 QStringList* colunasOut) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return false;
         }
         const auto esquema = esquemaTabela(req.tabela);
@@ -572,7 +682,7 @@ namespace mdb2sql {
     bool CatalogoSqlite::abrirSqlStreaming(const QString& sql, QSqlQuery& outQuery,
                                            QStringList* colunasOut) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return false;
         }
         QString motivo;
@@ -594,7 +704,7 @@ namespace mdb2sql {
     bool CatalogoSqlite::abrirVarreduraTabela(const QString& tabela, QSqlQuery& outQuery,
                                               QList<ColunaEsquema>* esquemaOut) {
         if (!aberto()) {
-            erro_ = kNenhumBancoAberto.toString();
+            erro_ = t("status.empty");
             return false;
         }
         const auto esquema = esquemaTabela(tabela);

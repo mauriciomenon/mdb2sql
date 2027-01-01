@@ -47,6 +47,7 @@ pub const Progress = struct {
     cancel: std.atomic.Value(bool) = .init(false),
     wide_choice: ?WideChoice = null, // .sqlite: a resposta da pergunta dos inteiros; null: a gravacao para e pergunta
     wide: Wide = .{}, // .sqlite: as colunas da pergunta; a UI le depois de error.WideIntegers
+    tables: u64 = 0, // quantas tabelas foram gravadas (a frase do fim: screen.exportedText)
     // .xlsx: o que o Excel nao comporta e ficou de fora; a UI le depois que o trabalho termina
     cut_cells: u64 = 0, // textos cortados em 32.767 caracteres
     cut_cols: u64 = 0, // colunas alem da 16.384a (somadas por tabela)
@@ -57,6 +58,7 @@ pub const Progress = struct {
     pub fn begin(p: *Progress, total: u64) void {
         p.done.store(0, .monotonic);
         p.total.store(total, .monotonic);
+        p.tables = 0;
         p.cut_cells = 0;
         p.cut_cols = 0;
         p.kept_len = 0;
@@ -77,13 +79,14 @@ pub const Progress = struct {
 };
 
 pub const DbFormat = enum { duckdb, sqlite };
-pub const FileFormat = enum { csv, xlsx };
+pub const FileFormat = enum { csv, xlsx, sqlite, duckdb };
 
 // O que exportar de uma tabela ou do SQL livre
 pub const Select = struct {
     sql: [:0]const u8,
     params: []const []const u8 = &.{},
-    sheet: []const u8, // nome da aba (tabela ou "Query")
+    sheet: []const u8, // nome da aba (tabela ou "query")
+    typed: bool = true, // banco: as colunas sao as da tabela de nome `sheet`, com os tipos do schema dela
 };
 
 // nome so desta exportacao: "<destino>.part" podia ser um arquivo do usuario (download do Firefox) e era apagado
@@ -102,6 +105,12 @@ const out_alias = "mdb2sql_out"; // o arquivo de banco de saida, anexado (ATTACH
 // Troca o destino pelo arquivo pronto (substitui o que existia, ja confirmado no dialogo)
 fn commit(io: Io, part: []const u8, dest: []const u8) !void {
     try Io.Dir.cwd().rename(part, Io.Dir.cwd(), dest, io);
+}
+
+// O fim de uma gravacao: o Cancelar que chega ate aqui ainda vale, e o destino fica como estava
+fn replace(io: Io, part: []const u8, dest: []const u8, progress: *Progress) !void {
+    try progress.check();
+    try commit(io, part, dest);
 }
 
 // Banco inteiro para um arquivo novo .duckdb ou .sqlite (todas as tabelas, com os tipos do DuckDB): um SELECT * por
@@ -131,10 +140,11 @@ fn sqliteSource(db: *const Db) bool {
 // !T: Column names and types of an output table, by the schema (item 20): from a SQLite source, the declared type of
 // each column of `table` (PRAGMA table_info), which keeps DECIMAL(p,s), REAL and BOOLEAN; otherwise the DuckDB type
 // of the query (DESCRIBE). Rows: [name, type].
-fn outputColumns(db: *Db, gpa: std.mem.Allocator, table: ?[]const u8, source: []const u8) !dbm.Grid {
+fn outputColumns(db: *Db, gpa: std.mem.Allocator, table: ?[]const u8, item: Select) !dbm.Grid {
     var sql: std.ArrayList(u8) = .empty;
     defer sql.deinit(gpa);
-    if (sqliteSource(db) and table != null) {
+    const declared = sqliteSource(db) and table != null;
+    if (declared) {
         var inner: std.ArrayList(u8) = .empty;
         defer inner.deinit(gpa);
         try inner.appendSlice(gpa, "SELECT name, type FROM pragma_table_info(");
@@ -143,8 +153,8 @@ fn outputColumns(db: *Db, gpa: std.mem.Allocator, table: ?[]const u8, source: []
         try sql.appendSlice(gpa, "SELECT * FROM sqlite_query('src', ");
         try query.writeLiteral(&sql, gpa, inner.items);
         try sql.appendSlice(gpa, ")");
-    } else try sql.print(gpa, "DESCRIBE {s}", .{source});
-    return db.run(try zsql(&sql, gpa), &.{});
+    } else try sql.print(gpa, "DESCRIBE {s}", .{item.sql});
+    return db.run(try zsql(&sql, gpa), if (declared) &.{} else item.params);
 }
 
 fn isWideInteger(duck: []const u8) bool {
@@ -154,7 +164,7 @@ fn isWideInteger(duck: []const u8) bool {
 
 // Das colunas HUGEINT, UHUGEINT e UBIGINT de `cols` ([nome, tipo]), na ordem delas e numa leitura so: quantos valores
 // nao cabem em 64 bits e o mais longe do limite; null sem coluna dessas (nada se le)
-fn beyondInt64(db: *Db, gpa: std.mem.Allocator, cols: dbm.Grid, source: []const u8) !?dbm.Grid {
+fn beyondInt64(db: *Db, gpa: std.mem.Allocator, cols: dbm.Grid, item: Select) !?dbm.Grid {
     var sql: std.ArrayList(u8) = .empty;
     defer sql.deinit(gpa);
     var name: std.ArrayList(u8) = .empty;
@@ -167,8 +177,8 @@ fn beyondInt64(db: *Db, gpa: std.mem.Allocator, cols: dbm.Grid, source: []const 
             "CASE WHEN max({0s}) > " ++ int64_max ++ " THEN max({0s}) ELSE min({0s}) END", .{name.items});
     };
     if (sql.items.len == 0) return null;
-    try sql.print(gpa, " FROM ({s})", .{source});
-    return try db.run(try zsql(&sql, gpa), &.{});
+    try sql.print(gpa, " FROM ({s})", .{item.sql});
+    return try db.run(try zsql(&sql, gpa), item.params);
 }
 
 // !T: One table of a SQLite output (item 20): created by SQLite itself with the declared type of each column (the
@@ -176,11 +186,12 @@ fn beyondInt64(db: *Db, gpa: std.mem.Allocator, cols: dbm.Grid, source: []const 
 // DECIMAL in the schema and its values are stored as numbers; nothing numeric becomes text, except the integer columns
 // past 64 bits when the user chose the exact text. Without a choice such a column goes to progress.wide and nothing
 // more is written: the tables left are only checked, so that one question lists every column.
-fn copyToSqlite(db: *Db, gpa: std.mem.Allocator, out_table: []const u8, schema_table: ?[]const u8, source: []const u8, progress: *Progress) !void {
-    var cols = try outputColumns(db, gpa, schema_table, source);
+fn copyToSqlite(db: *Db, gpa: std.mem.Allocator, item: Select, schema_table: ?[]const u8, progress: *Progress) !void {
+    const out_table = item.sheet;
+    var cols = try outputColumns(db, gpa, schema_table, item);
     defer cols.deinit();
     const declared = sqliteSource(db) and schema_table != null;
-    var beyond: ?dbm.Grid = if (declared) null else try beyondInt64(db, gpa, cols, source);
+    var beyond: ?dbm.Grid = if (declared) null else try beyondInt64(db, gpa, cols, item);
     defer if (beyond) |*g| g.deinit();
     var at: usize = 0; // a contagem da proxima coluna dessas em `beyond`, seguida do valor
     var limited: std.ArrayList(u8) = .empty; // as que vao no maior valor aceito
@@ -219,17 +230,17 @@ fn copyToSqlite(db: *Db, gpa: std.mem.Allocator, out_table: []const u8, schema_t
     defer sql.deinit(gpa);
     try sql.appendSlice(gpa, "INSERT INTO " ++ out_alias ++ ".main.");
     try query.writeIdent(&sql, gpa, out_table);
-    if (limited.items.len > 0) try sql.print(gpa, " SELECT * REPLACE ({s}) FROM ({s})", .{ limited.items, source }) else try sql.print(gpa, " {s}", .{source});
-    try db.exec(try zsql(&sql, gpa));
+    if (limited.items.len > 0) try sql.print(gpa, " SELECT * REPLACE ({s}) FROM ({s})", .{ limited.items, item.sql }) else try sql.print(gpa, " {s}", .{item.sql});
+    try db.execWith(try zsql(&sql, gpa), item.params);
 }
 
 // !T: The SELECT of a DuckDB output (item 20): from a converted Access file, a column declared REAL (an Access Single,
 // exact in 32 bits) takes back FLOAT, which the DuckDB reader simplified to DOUBLE; from any other SQLite file REAL is a
 // 64-bit double and stays DOUBLE. DECIMAL(p,s) and BOOLEAN keep the type the source gives (the typed view's, only when
 // every stored value fits, db.zig typedViews); the rest as read.
-fn duckSelect(db: *Db, gpa: std.mem.Allocator, sql: *std.ArrayList(u8), schema_table: ?[]const u8, source: []const u8) !void {
-    if (!sqliteSource(db) or schema_table == null) return sql.appendSlice(gpa, source);
-    var cols = try outputColumns(db, gpa, schema_table, source);
+fn duckSelect(db: *Db, gpa: std.mem.Allocator, sql: *std.ArrayList(u8), schema_table: ?[]const u8, item: Select) !void {
+    if (!sqliteSource(db) or schema_table == null) return sql.appendSlice(gpa, item.sql);
+    var cols = try outputColumns(db, gpa, schema_table, item);
     defer cols.deinit();
     try sql.appendSlice(gpa, "SELECT ");
     for (cols.rows, 0..) |r, i| {
@@ -244,7 +255,18 @@ fn duckSelect(db: *Db, gpa: std.mem.Allocator, sql: *std.ArrayList(u8), schema_t
         try sql.appendSlice(gpa, " AS ");
         try query.writeIdent(sql, gpa, name);
     }
-    try sql.print(gpa, " FROM ({s}) q", .{source});
+    try sql.print(gpa, " FROM ({s}) q", .{item.sql});
+}
+
+// As linhas da tabela `table` do arquivo de saida, ainda na transacao
+fn rowsWritten(db: *Db, gpa: std.mem.Allocator, table: []const u8) !u64 {
+    var sql: std.ArrayList(u8) = .empty;
+    defer sql.deinit(gpa);
+    try sql.appendSlice(gpa, "SELECT COUNT(*) FROM " ++ out_alias ++ ".main.");
+    try query.writeIdent(&sql, gpa, table);
+    var g = try db.run(try zsql(&sql, gpa), &.{});
+    defer g.deinit();
+    return std.fmt.parseInt(u64, g.rows[0][0] orelse "0", 10) catch 0;
 }
 
 fn zsql(sql: *std.ArrayList(u8), gpa: std.mem.Allocator) ![:0]const u8 {
@@ -273,14 +295,17 @@ pub fn workbookAll(db: *Db, io: Io, dest: []const u8, progress: *Progress, rows_
         }
         try wb.finish();
     }
-    commit(io, part, dest) catch |e| {
+    replace(io, part, dest, progress) catch |e| {
         deleteQuiet(io, part);
         return e;
     };
+    progress.tables = db.table_names.len;
 }
 
-// Uma consulta (tabela atual ou resultado) para .csv ou .xlsx; devolve as linhas gravadas
+// Uma consulta (tabela atual, linhas marcadas ou resultado) para .csv ou .xlsx, ou para um banco novo com uma tabela so, de
+// nome `sheet`, pelo gravador do relatorio (bundle); devolve as linhas gravadas
 pub fn selection(db: *Db, io: Io, format: FileFormat, sel: Select, dest: []const u8, progress: *Progress, total_hint: u64) !u64 {
+    if (format == .sqlite or format == .duckdb) return writeDatabase(db, io, if (format == .sqlite) .sqlite else .duckdb, &.{sel}, dest, progress);
     progress.begin(total_hint);
     var part_buf: [path_max]u8 = undefined;
     const part = try partPath(io, &part_buf, dest);
@@ -294,8 +319,9 @@ pub fn selection(db: *Db, io: Io, format: FileFormat, sel: Select, dest: []const
             try wb.finish();
         },
         .csv => try writeCsv(db, io, sel, part, progress),
+        .sqlite, .duckdb => unreachable, // acima
     }
-    try commit(io, part, dest);
+    try replace(io, part, dest, progress);
     return progress.done.load(.monotonic) - before;
 }
 
@@ -318,7 +344,8 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
                 for (items) |item| try writeSheets(&wb, db, item, progress, xlsx.max_data_rows);
                 try wb.finish();
             }
-            try commit(io, part, dest);
+            try replace(io, part, dest, progress);
+            progress.tables = items.len;
             return progress.done.load(.monotonic);
         },
         .csv_dir => {
@@ -340,6 +367,7 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
                 try progress.check();
                 try writeCsv(db, io, item, try csvPath(&part_buf, work, f), progress);
             }
+            try progress.check(); // o Cancelar no ultimo arquivo: nenhum foi trocado ainda
             var old_buf: [path_max + 4]u8 = undefined; // + ".old"
             const had = try arena.allocator().alloc(bool, files.len);
             @memset(had, false);
@@ -373,58 +401,69 @@ pub fn bundle(db: *Db, io: Io, format: BundleFormat, items: []const Select, dest
                 try commit(io, try csvPath(&part_buf, work, f), try csvPath(&file_buf, dest, f));
                 placed += 1;
             }
+            progress.tables = items.len;
             return progress.done.load(.monotonic);
         },
         .sqlite, .duckdb => {
-            const gpa = db.gpa;
-            if (format == .sqlite) try db.loadSqlite();
-            const part = try partPath(io, &part_buf, dest);
-            var wal_buf: [path_max + 4]u8 = undefined; // + ".wal"
-            const wal = std.fmt.bufPrint(&wal_buf, "{s}.wal", .{part}) catch unreachable;
-            deleteQuiet(io, part);
-            deleteQuiet(io, wal);
-            var sql: std.ArrayList(u8) = .empty;
-            defer sql.deinit(gpa);
-            try sql.appendSlice(gpa, "ATTACH ");
-            try query.writeLiteral(&sql, gpa, part);
-            try sql.appendSlice(gpa, if (format == .sqlite) " AS " ++ out_alias ++ " (TYPE sqlite)" else " AS " ++ out_alias);
-            try db.exec(try zsql(&sql, gpa));
-            errdefer {
-                db.exec("ROLLBACK") catch {};
-                db.exec("DETACH DATABASE IF EXISTS " ++ out_alias) catch {};
-                deleteQuiet(io, part);
-                deleteQuiet(io, wal);
-            }
-            // todas as tabelas numa transacao so: o arquivo e gravado uma vez no fim (SQLite: sem um commit por tabela)
-            try db.exec("BEGIN TRANSACTION");
-            progress.begin(items.len);
-            for (items) |item| {
-                try progress.check();
-                // os itens do relatorio da Pesquisa Avançada sao as tabelas (as colunas delas, item 19 d): o schema vem
-                // da tabela de mesmo nome
-                const schema_table: ?[]const u8 = if (query.contains(db.table_names, item.sheet)) item.sheet else null;
-                if (format == .sqlite) {
-                    try copyToSqlite(db, gpa, item.sheet, schema_table, item.sql, progress);
-                } else {
-                    sql.clearRetainingCapacity();
-                    try sql.appendSlice(gpa, "CREATE TABLE " ++ out_alias ++ ".main.");
-                    try query.writeIdent(&sql, gpa, item.sheet);
-                    try sql.appendSlice(gpa, " AS ");
-                    try duckSelect(db, gpa, &sql, schema_table, item.sql);
-                    try db.exec(try zsql(&sql, gpa));
-                }
-                progress.add(1);
-            }
-            if (progress.wide.columns > 0) {
-                try progress.check(); // o Cancelar no fim da ultima tabela: cancelada, sem perguntar
-                return error.WideIntegers;
-            }
-            try db.exec("COMMIT");
-            try db.exec("DETACH DATABASE " ++ out_alias);
-            try commit(io, part, dest);
+            _ = try writeDatabase(db, io, if (format == .sqlite) .sqlite else .duckdb, items, dest, progress);
             return items.len;
         },
     }
+}
+
+// Cada item numa tabela de um arquivo SQLite ou DuckDB novo; devolve as linhas da unica tabela (0 com varias: a tela diz
+// quantas tabelas)
+fn writeDatabase(db: *Db, io: Io, format: DbFormat, items: []const Select, dest: []const u8, progress: *Progress) !u64 {
+    var part_buf: [path_max]u8 = undefined;
+    const gpa = db.gpa;
+    if (format == .sqlite) try db.loadSqlite();
+    const part = try partPath(io, &part_buf, dest);
+    var wal_buf: [path_max + 4]u8 = undefined; // + ".wal"
+    const wal = std.fmt.bufPrint(&wal_buf, "{s}.wal", .{part}) catch unreachable;
+    deleteQuiet(io, part);
+    deleteQuiet(io, wal);
+    var sql: std.ArrayList(u8) = .empty;
+    defer sql.deinit(gpa);
+    try sql.appendSlice(gpa, "ATTACH ");
+    try query.writeLiteral(&sql, gpa, part);
+    try sql.appendSlice(gpa, if (format == .sqlite) " AS " ++ out_alias ++ " (TYPE sqlite)" else " AS " ++ out_alias);
+    try db.exec(try zsql(&sql, gpa));
+    errdefer {
+        db.exec("ROLLBACK") catch {};
+        db.exec("DETACH DATABASE IF EXISTS " ++ out_alias) catch {};
+        deleteQuiet(io, part);
+        deleteQuiet(io, wal);
+    }
+    // todas as tabelas numa transacao so: o arquivo e gravado uma vez no fim (SQLite: sem um commit por tabela)
+    try db.exec("BEGIN TRANSACTION");
+    progress.begin(if (items.len > 1) items.len else 0); // uma tabela so: sem total (nada de "0 de 1")
+    for (items) |item| {
+        try progress.check();
+        // os itens do relatorio da Pesquisa Avançada sao as tabelas (as colunas delas, item 19 d): o schema vem
+        // da tabela de mesmo nome
+        const schema_table: ?[]const u8 = if (item.typed and query.contains(db.table_names, item.sheet)) item.sheet else null;
+        if (format == .sqlite) {
+            try copyToSqlite(db, gpa, item, schema_table, progress);
+        } else {
+            sql.clearRetainingCapacity();
+            try sql.appendSlice(gpa, "CREATE TABLE " ++ out_alias ++ ".main.");
+            try query.writeIdent(&sql, gpa, item.sheet);
+            try sql.appendSlice(gpa, " AS ");
+            try duckSelect(db, gpa, &sql, schema_table, item);
+            try db.execWith(try zsql(&sql, gpa), item.params);
+        }
+        progress.add(1);
+    }
+    if (progress.wide.columns > 0) {
+        try progress.check(); // o Cancelar no fim da ultima tabela: cancelada, sem perguntar
+        return error.WideIntegers;
+    }
+    const rows = if (items.len == 1) try rowsWritten(db, gpa, items[0].sheet) else 0;
+    try db.exec("COMMIT");
+    try db.exec("DETACH DATABASE " ++ out_alias);
+    try replace(io, part, dest, progress);
+    progress.tables = items.len;
+    return rows;
 }
 
 // Os testes fazem falhar a volta deste arquivo (nome dado por csvNames) no desfazer da exportacao em pasta
@@ -504,7 +543,7 @@ fn deviceName(name: []const u8) bool {
 }
 
 fn writeCsv(db: *Db, io: Io, sel: Select, path: []const u8, progress: *Progress) !void {
-    var rows = try db.stream(sel.sql, sel.params, .{});
+    var rows = try db.stream(sel.sql, sel.params, .{ .types = true }); // os nomes como vieram no SQL, como no Excel
     defer rows.deinit();
     const file = try Io.Dir.cwd().createFile(io, path, .{});
     defer file.close(io);
@@ -523,7 +562,9 @@ fn writeCsv(db: *Db, io: Io, sel: Select, path: []const u8, progress: *Progress)
         for (0..rows.size) |r| {
             for (0..rows.n_cols) |col| {
                 if (col > 0) try w.writeByte(',');
-                try csv.writeField(w, rows.cell(col, r, &cell_buf));
+                // uma coluna so e NULL: "" como o texto vazio, porque quem le um CSV pula a linha em branco
+                const empty: ?[]const u8 = if (rows.n_cols == 1) "" else null;
+                try csv.writeField(w, rows.cell(col, r, &cell_buf) orelse empty);
             }
             try w.writeAll("\r\n");
         }
@@ -804,6 +845,43 @@ test "cancel leaves no file behind" {
         try t.expectError(error.FileNotFound, Io.Dir.cwd().access(t.io, dbm.tmpPath(&b2, &tmp, name), .{}));
 }
 
+// O Cancelar que chega depois da ultima linha ou tabela: nenhum bloco nem tabela a mais o confere, so a troca do destino
+test "Cancel after the last row or table still counts: every format leaves the old file as it was and nothing beside it" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const src = dbm.tmpPath(&b[0], &tmp, "src.duckdb");
+    var db = dbm.testDb();
+    defer db.close();
+    try db.open(src, false);
+    try db.exec("CREATE TABLE vazia (id INTEGER)");
+    try db.open(":memory:", false);
+    try db.openReadOnly(src);
+    var p: Progress = .{};
+    p.cancel.store(true, .monotonic);
+    const none: Select = .{ .sql = "SELECT 1 AS n WHERE false", .sheet = "query" };
+    for (0..6) |i| {
+        errdefer std.debug.print("case {d}\n", .{i});
+        try tmp.dir.writeFile(t.io, .{ .sub_path = "out.bin", .data = "old" });
+        const out = dbm.tmpPath(&b[1], &tmp, "out.bin");
+        try t.expectError(error.Canceled, switch (i) {
+            0 => selection(&db, t.io, .csv, none, out, &p, 0),
+            1 => selection(&db, t.io, .xlsx, none, out, &p, 0),
+            2 => bundle(&db, t.io, .sqlite, &.{}, out, &p, 0),
+            3 => bundle(&db, t.io, .duckdb, &.{}, out, &p, 0),
+            4 => bundle(&db, t.io, .xlsx, &.{}, out, &p, 0),
+            else => bundle(&db, t.io, .csv_dir, &.{}, std.fs.path.dirname(out).?, &p, 0), // antes de trocar o primeiro arquivo
+        });
+        var old: [8]u8 = undefined;
+        try t.expectEqualStrings("old", try tmp.dir.readFile(t.io, "out.bin", &old));
+    }
+    try t.expectError(error.Canceled, workbookAll(&db, t.io, dbm.tmpPath(&b[1], &tmp, "out.bin"), &p, 100));
+    var folder = try tmp.dir.openDir(t.io, ".", .{ .iterate = true });
+    defer folder.close(t.io);
+    var it = folder.iterate();
+    while (try it.next(t.io)) |e| try t.expect(std.mem.eql(u8, e.name, "src.duckdb") or std.mem.eql(u8, e.name, "out.bin"));
+}
+
 // Excel: o erro do DuckDB (a view nao esta no catalogo dele), como no Python; .duckdb: o do SQLite, como no Rust
 test "412: the export of the whole file stops with an error at the SQLite view over a dropped table (the README says so)" {
     var tmp = t.tmpDir(.{});
@@ -902,10 +980,11 @@ test "1.5.1: the folder export works in its own temporary folder: the user's a.c
     try tmp.dir.writeFile(t.io, .{ .sub_path = "pasta/a.csv.old", .data = "mine" });
     try tmp.dir.writeFile(t.io, .{ .sub_path = "pasta/b.csv.part", .data = "mine" });
     var b1: [256]u8 = undefined;
-    const items = [_]Select{ .{ .sql = "SELECT 1 AS n", .sheet = "a" }, .{ .sql = "SELECT 2 AS n", .sheet = "b" } };
+    const items = [_]Select{ .{ .sql = "SELECT 1 AS n", .sheet = "a" }, .{ .sql = "SELECT NULL AS n", .sheet = "b" } };
     try t.expectEqual(2, try bundle(&db, t.io, .csv_dir, &items, dbm.tmpPath(&b1, &tmp, "pasta"), &p, 0));
     var cbuf: [16]u8 = undefined;
     try t.expectEqualStrings("\xEF\xBB\xBFn\r\n1\r\n", try tmp.dir.readFile(t.io, "pasta/a.csv", &cbuf));
+    try t.expectEqualStrings("\xEF\xBB\xBFn\r\n\"\"\r\n", try tmp.dir.readFile(t.io, "pasta/b.csv", &cbuf)); // nao uma linha em branco
     try t.expectEqualStrings("mine", try tmp.dir.readFile(t.io, "pasta/a.csv.old", &cbuf));
     try t.expectEqualStrings("mine", try tmp.dir.readFile(t.io, "pasta/b.csv.part", &cbuf));
     var folder = try tmp.dir.openDir(t.io, "pasta", .{ .iterate = true });
@@ -1008,10 +1087,30 @@ fn appendRows(db: *Db, out: *std.ArrayList(u8), sql: [:0]const u8) !void {
     try out.append(t.allocator, '\n');
 }
 
+// O banco salvo em SQLite e em DuckDB, lido de volta: as consultas `lite` no primeiro; as colunas, os tipos e as linhas da
+// tabela t no segundo
+fn appendSaved(db: *Db, tmp: *const std.testing.TmpDir, got: *std.ArrayList(u8), lite: []const [:0]const u8) !void {
+    var b: [256]u8 = undefined;
+    var p: Progress = .{};
+    var check = dbm.testDb();
+    defer check.close();
+    const lite_out = dbm.tmpPath(&b, tmp, "out.sqlite");
+    try database(db, t.io, .sqlite, lite_out, &p);
+    try check.openReadOnly(lite_out);
+    try got.appendSlice(t.allocator, "sqlite: ");
+    for (lite) |sql| try appendRows(&check, got, sql);
+    const duck_out = dbm.tmpPath(&b, tmp, "out.duckdb");
+    try database(db, t.io, .duckdb, duck_out, &p);
+    try check.openReadOnly(duck_out);
+    try got.appendSlice(t.allocator, "duckdb: ");
+    try appendRows(&check, got, "SELECT string_agg(column_name || ' ' || data_type, ', ' ORDER BY column_index) FROM duckdb_columns() WHERE database_name = 'src' AND table_name = 't'");
+    try appendRows(&check, got, "SELECT * FROM t ORDER BY id");
+}
+
 test "1.5.1: SQLite columns declared DECIMAL(p,s) and BOOLEAN read with that type: grid, CSV, SQLite and DuckDB exports" {
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
-    var b: [4][256]u8 = undefined;
+    var b: [2][256]u8 = undefined;
     const lite = dbm.tmpPath(&b[0], &tmp, "typed.sqlite");
     var db = dbm.testDb();
     defer db.close();
@@ -1029,20 +1128,10 @@ test "1.5.1: SQLite columns declared DECIMAL(p,s) and BOOLEAN read with that typ
     var cbuf: [256]u8 = undefined;
     try got.print(t.allocator, "csv: {s}\n", .{try Io.Dir.cwd().readFile(t.io, csv_out, &cbuf)});
     // os salvos lidos de volta: SQLite (tipo declarado; tipo guardado e valor de cada celula) e DuckDB
-    const lite_out = dbm.tmpPath(&b[2], &tmp, "out.sqlite");
-    try database(&db, t.io, .sqlite, lite_out, &p);
-    var check = dbm.testDb();
-    defer check.close();
-    try check.openReadOnly(lite_out);
-    try got.appendSlice(t.allocator, "sqlite: ");
-    try appendRows(&check, &got, "SELECT * FROM sqlite_query('src', 'SELECT group_concat(name || '' '' || type, '', '') FROM pragma_table_info(''t'')')");
-    try appendRows(&check, &got, "SELECT * FROM sqlite_query('src', 'SELECT typeof(id) || '':'' || quote(id), typeof(price) || '':'' || quote(price), typeof(ok) || '':'' || quote(ok) FROM t ORDER BY id')");
-    const duck_out = dbm.tmpPath(&b[3], &tmp, "out.duckdb");
-    try database(&db, t.io, .duckdb, duck_out, &p);
-    try check.openReadOnly(duck_out);
-    try got.appendSlice(t.allocator, "duckdb: ");
-    try appendRows(&check, &got, "SELECT string_agg(column_name || ' ' || data_type, ', ' ORDER BY column_index) FROM duckdb_columns() WHERE database_name = 'src' AND table_name = 't'");
-    try appendRows(&check, &got, "SELECT * FROM t ORDER BY id");
+    try appendSaved(&db, &tmp, &got, &.{
+        "SELECT * FROM sqlite_query('src', 'SELECT group_concat(name || '' '' || type, '', '') FROM pragma_table_info(''t'')')",
+        "SELECT * FROM sqlite_query('src', 'SELECT typeof(id) || '':'' || quote(id), typeof(price) || '':'' || quote(price), typeof(ok) || '':'' || quote(ok) FROM t ORDER BY id')",
+    });
     try t.expectEqualStrings("grid: id BIGINT, price DECIMAL(10,2), ok BOOLEAN\n1|1.50|true; 2|-1.00|false; 3|NULL|NULL\n" ++
         "csv: \xEF\xBB\xBFid,price,ok\r\n1,1.50,true\r\n2,-1.00,false\r\n3,,\r\n\n" ++
         "sqlite: id INTEGER, price DECIMAL(10,2), ok BOOLEAN\ninteger:1|real:1.5|integer:1; integer:2|integer:-1|integer:0; integer:3|null:NULL|null:NULL\n" ++
@@ -1052,7 +1141,7 @@ test "1.5.1: SQLite columns declared DECIMAL(p,s) and BOOLEAN read with that typ
 test "1.5.1: a declared DECIMAL or BOOLEAN column keeps its type only when every stored value fits; the others read as before" {
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
-    var b: [4][256]u8 = undefined;
+    var b: [2][256]u8 = undefined;
     const lite = dbm.tmpPath(&b[0], &tmp, "fit.sqlite");
     var db = dbm.testDb();
     defer db.close();
@@ -1079,19 +1168,7 @@ test "1.5.1: a declared DECIMAL or BOOLEAN column keeps its type only when every
         "typeof(c) || '':'' || quote(c), typeof(f) || '':'' || quote(f), typeof(g) || '':'' || quote(g) FROM t ORDER BY id')";
     try got.appendSlice(t.allocator, "source: ");
     try appendRows(&db, &got, cells);
-    const lite_out = dbm.tmpPath(&b[2], &tmp, "out.sqlite");
-    try database(&db, t.io, .sqlite, lite_out, &p);
-    var check = dbm.testDb();
-    defer check.close();
-    try check.openReadOnly(lite_out);
-    try got.appendSlice(t.allocator, "sqlite: ");
-    try appendRows(&check, &got, cells);
-    const duck_out = dbm.tmpPath(&b[3], &tmp, "out.duckdb");
-    try database(&db, t.io, .duckdb, duck_out, &p);
-    try check.openReadOnly(duck_out);
-    try got.appendSlice(t.allocator, "duckdb: ");
-    try appendRows(&check, &got, "SELECT string_agg(column_name || ' ' || data_type, ', ' ORDER BY column_index) FROM duckdb_columns() WHERE database_name = 'src' AND table_name = 't'");
-    try appendRows(&check, &got, "SELECT * FROM t ORDER BY id");
+    try appendSaved(&db, &tmp, &got, &.{cells});
     const stored = "integer:1|real:1.5|real:1.239|integer:1000000|integer:1|integer:2; integer:2|null:NULL|integer:2|integer:3|integer:0|integer:-1\n";
     try t.expectEqualStrings("grid: id BIGINT, a DECIMAL(10,2), b DOUBLE, c DOUBLE, f BOOLEAN, g BIGINT\n1|1.50|1.239|1000000.0|true|2; 2|NULL|2.0|3.0|false|-1\n" ++
         "csv: \xEF\xBB\xBFid,a,b,c,f,g\r\n1,1.50,1.239,1000000.0,true,2\r\n2,,2.0,3.0,false,-1\r\n\n" ++

@@ -22,6 +22,8 @@ const bridge = {
 };
 
 const en = (key, ...args) => translate('en', key, ...args);
+// what an export answers (Go: backend.Written)
+const wrote = (path, count = 1, rows = true, cut = 0) => ({ path, count, rows, cut });
 
 // the style rules of the screen: App.css and the .css of each component (1.4.1 split), in one text
 const readCss = () =>
@@ -1306,11 +1308,11 @@ describe('App IPC flow', () => {
     dialog = await screen.findByRole('dialog', { name: 'Database not saved' });
     SaveDatabase.mockImplementationOnce(async () => {
       pending = '';
-      return 'C:\\data\\DB3.sqlite';
+      return wrote('C:\\data\\DB3.sqlite', 2, false);
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(Exit).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('status').textContent).toBe('Exported sample.duckdb to C:\\data\\DB3.sqlite');
+    expect(screen.getByRole('status').textContent).toBe('Exported 2 tables to C:\\data\\DB3.sqlite');
 
     // Exit: leaves without saving (Go deletes the temporary SQLite); Close asks nothing
     pending = 'DB3.accdb';
@@ -1424,7 +1426,7 @@ describe('App IPC flow', () => {
     const EventsOn = vi.fn((name, cb) => ((on[name] = cb), () => {}));
     let finish;
     const SaveDatabase = vi.fn(() => new Promise((yes, no) => (finish = { yes, no })));
-    const WideAnswer = vi.fn(async (choice) => (choice ? finish.yes('C:\\out\\w.sqlite') : finish.no(new Error('Export cancelled'))));
+    const WideAnswer = vi.fn(async (choice) => (choice ? finish.yes(wrote('C:\\out\\w.sqlite', 1, false)) : finish.no(new Error('Export cancelled'))));
     const Exit = vi.fn(async () => {});
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, SaveDatabase, WideAnswer, Exit, PendingConversion: vi.fn(async () => 'DB3.accdb') } } }, runtime: { EventsOn } });
     render(<App />);
@@ -1453,7 +1455,7 @@ describe('App IPC flow', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(WideAnswer).toHaveBeenLastCalledWith(choice);
       const status = screen.getByRole('status');
-      expect([status.textContent, status.className]).toEqual(choice ? ['Exported sample.duckdb to C:\\out\\w.sqlite', 'status'] : ['Export cancelled: sample.duckdb not written', 'status error']);
+      expect([status.textContent, status.className]).toEqual(choice ? ['Exported 1 table to C:\\out\\w.sqlite', 'status'] : ['Export cancelled: sample.duckdb not written', 'status error']);
     }
     expect(WideAnswer).toHaveBeenCalledTimes(answers.length);
     expect(screen.getByText('Alpha')).toBeInTheDocument();
@@ -1604,13 +1606,13 @@ describe('App IPC flow', () => {
     expect(dialog.textContent).toContain('Exporting to t.csv');
     act(() => goProgress({ done: 10, total: 2, label: 'RANGER_SOACCU' }));
     expect(dialog.textContent).toContain('Exporting to t.csv: RANGER_SOACCU');
-    await act(async () => finish('C:\\out\\t.csv'));
+    await act(async () => finish(wrote('C:\\out\\t.csv')));
     menu('File', /^Save Ctrl\+S/);
     dialog = await screen.findByRole('dialog', { name: 'Save' });
     act(() => fileShown('DB3.sqlite'));
     expect(dialog.textContent).toContain('Saving to DB3.sqlite');
     expect(dialog.textContent).not.toMatch(/Exporting/);
-    await act(async () => finish('C:\\out\\DB3.sqlite'));
+    await act(async () => finish(wrote('C:\\out\\DB3.sqlite', 2, false)));
     expect(LANGS.map((l) => translate(l, 'job.savingTo', 'x'))).toEqual(['Saving to x', 'Salvando em x', 'Guardando en x']);
   });
 
@@ -1886,7 +1888,7 @@ describe('App IPC flow', () => {
     pick('Export...', 'Current table', 'CSV...');
     const progress = await screen.findByRole('dialog', { name: 'Export' });
     expect(sizedBy(within(progress).getByRole('button', { name: 'Cancel' }))).toEqual(of(['job.cancel']));
-    await act(async () => finish('C:\\out\\t.csv'));
+    await act(async () => finish(wrote('C:\\out\\t.csv')));
     // Columns and Settings > Preferences...: no accent on Close / OK
     fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
     const cols = screen.getByRole('dialog', { name: /Columns of/ });
@@ -1990,6 +1992,22 @@ describe('App IPC flow', () => {
     expect(screen.getByRole('button', { name: 'File' })).toBeInTheDocument();
   });
 
+  // owner 31/12: a fourth column with the position in the primary key, empty for the other columns (also with Show NULL on); a table
+  // without a key has three
+  it('shows the primary key in the Schema only when the table has one', async () => {
+    const GetTableSchema = vi.fn(async (table) => ['ID', 'NAME', 'SUB'].map((name, i) => ({ name, type: 'TEXT', null: 'YES', key: table === 'RANGER_SOACCU' ? [2, 0, 1][i] : 0 })));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableSchema, GetBootstrap: vi.fn(async () => ({ showNull: true })) } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getByRole('tab', { name: 'Schema' }));
+    const grid = () => [...document.querySelectorAll('table.schema tr')].map((tr) => [...tr.cells].slice(1).map((c) => c.textContent));
+    expect(grid()).toEqual([['Column', 'Type', 'Nullable', 'Primary key'], ['ID', 'TEXT', 'Yes', '2'], ['NAME', 'TEXT', 'Yes', ''], ['SUB', 'TEXT', 'Yes', '1']]);
+    fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' }));
+    await waitFor(() => expect(grid()[0]).toEqual(['Column', 'Type', 'Nullable']));
+    expect(LANGS.map((l) => translate(l, 'schema.key'))).toEqual(['Primary key', 'Chave primária', 'Clave primaria']);
+  });
+
   it('keeps the session messages in View > Log, selectable, with Copy all; the status bar copies on right-click', async () => {
     const ClipboardSetText = vi.fn(async () => true);
     let goLog;
@@ -2026,6 +2044,31 @@ describe('App IPC flow', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Collapse the log' })[0]);
     expect(screen.queryByRole('textbox', { name: 'Log' })).not.toBeInTheDocument();
     expect(logLine('x', new Date(2026, 0, 2, 3, 4, 5))).toBe('03:04:05  x');
+  });
+
+  // owner 31/12: Clear at the right of Copy all erases the text of the Log and nothing else: the status bar keeps its line and
+  // what comes next is written and, with the Log closed, counted as unread
+  it('clears the text of the Log', async () => {
+    const RunQuery = vi.fn(async () => {
+      throw new Error(ENGINE_ERROR);
+    });
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, RunQuery } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    pick('View', 'Log');
+    const [log, line, buttons] = [screen.getByRole('textbox', { name: 'Log' }), screen.getByRole('status').textContent, [...document.querySelectorAll('.log-actions button')]];
+    expect([log.value, buttons.map((b) => [b.textContent, b.disabled])]).toEqual([expect.stringContaining(line), [['Copy all', false], ['Clear', false]]]);
+    fireEvent.click(buttons[1]);
+    expect([log.value, buttons.map((b) => b.disabled), screen.getByRole('status').textContent]).toEqual(['', [true, true], line]);
+    pick('View', 'Log');
+    fireEvent.click(screen.getByRole('tab', { name: 'SQL' }));
+    fireEvent.change(screen.getByLabelText('SQL'), { target: { value: 'selec 1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+    expect((await screen.findByTitle('1 unread error or warning')).textContent).toBe('1');
+    pick('View', 'Log');
+    expect(screen.getByRole('textbox', { name: 'Log' }).value).toMatch(/^\d\d:\d\d:\d\d {2}Parser Error/);
+    expect(LANGS.map((l) => translate(l, 'terms.clear'))).toEqual(['Clear', 'Limpar', 'Limpiar']);
   });
 
   // owner's "Painel de Log": collapsed when the app opens (standard 18d); arrow and View > Log (no Ctrl+L); collapsed, the
@@ -2274,14 +2317,21 @@ describe('App IPC flow', () => {
     expect(tree('Help')).toEqual(['About mdb2sql']);
     const exportList = [
       'Current table ▸', 'Marked rows ▸', 'Current table schema ▸', 'Database schema ▸', 'All tables to CSV (one file per table)...',
-      'SQL result ▸', 'All-tables search result (Excel)...', 'Advanced Search report ▸',
+      'SQL result ▸', 'All-tables search result (Excel)...', 'Advanced Search report ▸', '--', 'Whole database ▸', // the last one: owner 31/12
     ];
     expect(tree('Export...', 'Export')).toEqual(exportList);
     fireEvent.click(screen.getByRole('button', { name: 'File' }));
     fireEvent.mouseEnter(item('Export'));
     expect(menuTree(screen.getByRole('menu', { name: 'Export' }))).toEqual(exportList);
     fireEvent.mouseEnter(item('Current table'));
-    expect(menuTree(screen.getByRole('menu', { name: 'Current table' }))).toEqual(['CSV...', 'Excel (.xlsx)...']);
+    // owner 31/12: SQLite and DuckDB for one table, the marked rows and the SQL result too, and the whole database here
+    const four = ['CSV...', 'Excel (.xlsx)...', 'SQLite (.sqlite)...', 'DuckDB (.duckdb)...'];
+    expect(menuTree(screen.getByRole('menu', { name: 'Current table' }))).toEqual(four);
+    for (const [name, formats] of [['Current table schema', four.slice(0, 2)], ['Database schema', four.slice(0, 2)], ['Whole database', four.slice(1)]]) {
+      fireEvent.mouseEnter(item(name));
+      expect([name, menuTree(screen.getByRole('menu', { name }))]).toEqual([name, formats]);
+    }
+    expect(LANGS.map((l) => translate(l, 'export.database'))).toEqual(['Whole database', 'Banco inteiro', 'Base de datos entera']);
     fireEvent.click(screen.getByRole('button', { name: 'View' }));
     fireEvent.mouseEnter(item('Rows'));
     expect(menuTree(screen.getByRole('menu', { name: 'Rows' }))).toEqual(['50', '●100', '500', '1000', 'Fit to window']); // 1.5.4 (owner 15/12)
@@ -2313,7 +2363,12 @@ describe('App IPC flow', () => {
     expect(tree('Ajuda')).toEqual(['Sobre o mdb2sql']);
     expect(tree('Exportar...', 'Exportar')).toEqual([
       'Tabela atual ▸', 'Linhas marcadas ▸', 'Schema da tabela atual ▸', 'Schema do banco ▸', 'Todas as tabelas em CSV (um arquivo por tabela)...',
-      'Resultado do SQL ▸', 'Resultado da busca em todas as tabelas (Excel)...', 'Relatório da Pesquisa Avançada ▸',
+      'Resultado do SQL ▸', 'Resultado da busca em todas as tabelas (Excel)...', 'Relatório da Pesquisa Avançada ▸', '--', 'Banco inteiro ▸',
+    ]);
+    pick('Configurações', 'Idioma', 'Español');
+    expect(tree('Exportar...', 'Exportar')).toEqual([
+      'Tabla actual ▸', 'Filas marcadas ▸', 'Schema de la tabla actual ▸', 'Schema de la base de datos ▸', 'Todas las tablas a CSV (un archivo por tabla)...',
+      'Resultado del SQL ▸', 'Resultado de la búsqueda en todas las tablas (Excel)...', 'Informe de la Búsqueda Avanzada ▸', '--', 'Base de datos entera ▸',
     ]);
   });
 
@@ -2507,15 +2562,16 @@ describe('App IPC flow', () => {
   // standard item 28: File > Save and Save as... (Go asks for the file: SQLite, DuckDB or Excel), disabled with nothing
   // open, and the new exports of the list: table and database schema, all tables to CSV, SQL result, All tables search
   it('saves from File > Save and Save as... and runs the exports of the list', async () => {
-    const SaveDatabase = vi.fn(async (saveAs) => (saveAs ? 'D:\\other\\db.xlsx' : 'C:\\data\\db.sqlite'));
-    const ExportSchema = vi.fn(async (table, format) => `C:\\out\\${table || 'db'}_schema.${format}`);
-    const ExportAllCSV = vi.fn(async () => 'C:\\out');
-    const ExportQuery = vi.fn(async () => 'C:\\out\\query.csv');
-    const ExportSearch = vi.fn(async () => 'C:\\out\\db_busca.xlsx');
+    const SaveDatabase = vi.fn(async (saveAs) => (saveAs ? wrote('D:\\other\\db.xlsx', 2, false, 3) : wrote('C:\\data\\db.sqlite', 2, false)));
+    const ExportSchema = vi.fn(async (table, format) => wrote(`C:\\out\\${table || 'db'}_schema.${format}`, 1234));
+    const ExportAllCSV = vi.fn(async () => wrote('C:\\out', 2, false));
+    const ExportDatabase = vi.fn(async (format) => wrote(`C:\\out\\db.${format}`, 2, false, format === 'xlsx' ? 1 : 0));
+    const ExportQuery = vi.fn(async () => wrote('C:\\out\\query.csv'));
+    const ExportSearch = vi.fn(async () => wrote('C:\\out\\db_busca.xlsx', 1, false));
     const SearchAllTables = vi.fn(async () => [{ table: 'RANGER_SOGEN', rows: 3 }]);
-    const RunQuery = vi.fn(async () => ({ columns: ['n'], rows: [{ n: 1 }], more: false }));
+    const RunQuery = vi.fn(async () => ({ columns: ['n'], rows: [{ n: 1 }], more: false, ms: 1234 }));
     global.window = Object.assign(window, {
-      go: { main: { App: { ...bridge, SaveDatabase, ExportSchema, ExportAllCSV, ExportQuery, ExportSearch, SearchAllTables, RunQuery } } },
+      go: { main: { App: { ...bridge, SaveDatabase, ExportSchema, ExportAllCSV, ExportDatabase, ExportQuery, ExportSearch, SearchAllTables, RunQuery } } },
     });
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'File' }));
@@ -2527,14 +2583,29 @@ describe('App IPC flow', () => {
 
     pick('File', 'Save');
     await waitFor(() => expect(SaveDatabase).toHaveBeenLastCalledWith(false));
-    expect(await screen.findByText('Exported sample.duckdb to C:\\data\\db.sqlite')).toBeInTheDocument();
+    expect(await screen.findByText('Exported 2 tables to C:\\data\\db.sqlite')).toBeInTheDocument();
+    // owner 31/12: the engine counts what it wrote and the texts cut at the limit of an Excel cell (a warning, not an error)
+    const status = () => [screen.getByRole('status').textContent, screen.getByRole('status').className];
     pick('File', 'Save as...');
     await waitFor(() => expect(SaveDatabase).toHaveBeenLastCalledWith(true));
     await idle();
+    expect(status()).toEqual(['Exported 2 tables to D:\\other\\db.xlsx (3 texts cut at 32,767 characters, the limit of an Excel cell)', 'status warn']);
+    pick('Export...', 'Whole database', 'Excel (.xlsx)...');
+    await waitFor(() => expect(ExportDatabase).toHaveBeenLastCalledWith('xlsx'));
+    await idle();
+    expect(status()).toEqual(['Exported 2 tables to C:\\out\\db.xlsx (1 text cut at 32,767 characters, the limit of an Excel cell)', 'status warn']);
+    pick('View', 'Log'); // open and closed: the warnings are read
+    pick('View', 'Log');
 
     pick('File', 'Export', 'Current table schema', 'Excel (.xlsx)...');
     await waitFor(() => expect(ExportSchema).toHaveBeenLastCalledWith('RANGER_SOACCU', 'xlsx'));
     await idle();
+    expect(status()).toEqual(['Exported 1,234 rows to C:\\out\\RANGER_SOACCU_schema.xlsx', 'status']);
+    expect(LANGS.map((l) => ['export.doneRows', 'export.doneTables', 'export.xlsxCut'].map((k) => translateN(l, k, 1, 1, 'x') + ' / ' + translateN(l, k, 2, 2, 'x')))).toEqual([
+      ['Exported 1 row to x / Exported 2 rows to x', 'Exported 1 table to x / Exported 2 tables to x', '1 text cut at 32,767 characters, the limit of an Excel cell / 2 texts cut at 32,767 characters, the limit of an Excel cell'],
+      ['1 linha exportada para x / 2 linhas exportadas para x', '1 tabela exportada para x / 2 tabelas exportadas para x', '1 texto cortado em 32.767 caracteres, o limite de uma célula do Excel / 2 textos cortados em 32.767 caracteres, o limite de uma célula do Excel'],
+      ['1 fila exportada a x / 2 filas exportadas a x', '1 tabla exportada a x / 2 tablas exportadas a x', '1 texto cortado en 32.767 caracteres, el límite de una celda de Excel / 2 textos cortados en 32.767 caracteres, el límite de una celda de Excel'],
+    ]);
     pick('Export...', 'Database schema', 'CSV...');
     await waitFor(() => expect(ExportSchema).toHaveBeenLastCalledWith('', 'csv'));
     await idle();
@@ -2558,7 +2629,8 @@ describe('App IPC flow', () => {
     expect(screen.getByRole('tab', { name: 'SQL' })).toHaveAttribute('aria-selected', 'true');
     await screen.findByText(/^1 row, 1 column$/); // 1.5.3: beside Run, as Python, Rust and Zig
     fireEvent.click(screen.getByRole('button', { name: 'Show the log' })); // and in the Log (PR 34)
-    expect(screen.getByRole('textbox', { name: 'Log' }).value).toMatch(/^\d\d:\d\d:\d\d {2}1 row, 1 column$/m);
+    expect(screen.getByRole('textbox', { name: 'Log' }).value).toMatch(/^\d\d:\d\d:\d\d {2}SQL: 1 row, 1 column in 1,234 ms$/m); // owner 31/12: and the time of the query
+    expect(LANGS.map((l) => translate(l, 'log.sql', `${translateN(l, 'sql.rows', 2, 2)}, ${translateN(l, 'sql.columns', 3, 3)}`, 12))).toEqual(['SQL: 2 rows, 3 columns in 12 ms', 'SQL: 2 linhas, 3 colunas em 12 ms', 'SQL: 2 filas, 3 columnas en 12 ms']);
     pick('View', 'Log'); // collapsed again, as before
     // owner 10/12: Ctrl+Enter only in the SQL field (it runs once there); in the other tabs, the path field and the
     // table search it does nothing (PR 32: it never opened the typed path nor searched the table)
@@ -2642,7 +2714,7 @@ describe('App IPC flow', () => {
     const GetTableData = vi.fn(async (_t, _l, _f, search) => all.filter((r) => !search || r.NAME === search));
     const GetRowCount = vi.fn(async (_t, _f, search) => (search ? 1 : all.length));
     const MarkedRows = vi.fn(async (_t, marks) => all.filter((r) => marks.some((m) => m[ROWID] === r[ROWID])));
-    const ExportMarked = vi.fn(async () => 'C:\\out\\RANGER_SOACCU_marcadas.csv');
+    const ExportMarked = vi.fn(async () => wrote('C:\\out\\RANGER_SOACCU_marcadas.csv', 3));
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, GetTableData, GetRowCount, MarkedRows, ExportMarked, GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
     render(<App />);
     openDefault();
@@ -2768,7 +2840,7 @@ describe('App IPC flow', () => {
     const SearchTerms = vi.fn(() => new Promise((resolve) => (answer = resolve)));
     const stat = [{ ID: 1, NAME: 'a' }, { ID: 2, NAME: 'b' }];
     const TermRows = vi.fn(async (table) => ({ columns: ['ID', 'NAME'], rows: table === 'RANGER_SOGEN' ? [{ ID: 7, NAME: 'g' }] : stat, more: false }));
-    const ExportTerms = vi.fn(async () => 'C:\\out\\sample - Advanced Search.xlsx');
+    const ExportTerms = vi.fn(async () => wrote('C:\\out\\sample - Advanced Search.xlsx', 2, false));
     const SetTermMatch = vi.fn(async () => {});
     const SetTermPrefs = vi.fn(async () => {});
     const ClipboardSetText = vi.fn(async () => true);
@@ -2797,7 +2869,7 @@ describe('App IPC flow', () => {
     expect(document.querySelector('.terms-head').firstElementChild).toBe(screen.getByRole('radiogroup', { name: 'Term matching' }));
     expect(translate('pt-BR', 'terms.ruleWhole')).toBe('Exato: a célula inteira é igual ao termo');
     expect(screen.getByRole('button', { name: 'Search' })).not.toHaveAttribute('title');
-    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Exact', 'Contains']); // the mode beside the label; no Current table | All tables in the tab
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Exact', 'Contains', 'New search', 'In results']); // the mode beside the label, the target beside Clear (1.5.11); no Current table | All tables in the tab
     fireEvent.change(box, { target: { value: 'TENSAO\n  pntnam \n\nU9A\ntensao\n - ' } });
     // standard 22: under the box only the input lines (the 6 lines of the box: the blank one, " - " and the repeat
     // count too, though they are no terms) with the mode in use beside them (1.5.0), Clear and Search; the result
@@ -2805,7 +2877,7 @@ describe('App IPC flow', () => {
     expect(document.querySelector('.terms-bar .info').textContent).toBe('6 input lines · Contains · All tables');
     const shown = (b) => b.querySelector('.sized > span').textContent; // the text on screen (Sized keeps the others hidden)
     const buttons = (sel) => [...document.querySelectorAll(sel)].map((b) => [shown(b), b.disabled]);
-    expect(buttons('.terms-bar button')).toEqual([['Clear', false], ['Search', false]]);
+    expect(buttons('.terms-bar > button')).toEqual([['Clear', false], ['Back', true], ['Search', false]]); // Back since 1.5.11, off with no step
     const out = () => [...document.querySelectorAll('.terms-actions button')].slice(1);
     expect(buttons('.terms-actions button')).toEqual([['Preferences...', false], ['Export...', true], ['Copy Data', true], ['Save', true]]);
     expect([...document.querySelectorAll('.terms button.primary')].map(shown)).toEqual(['Search', 'Save', 'Copy']);
@@ -2850,7 +2922,7 @@ describe('App IPC flow', () => {
     vi.useRealTimers();
     await act(async () => release({ columns: ['ID', 'NAME'], rows: stat, more: false }));
     await waitFor(() => expect(TermRows).toHaveBeenLastCalledWith('RANGER_SOSTAT', res.terms, true, 100));
-    await waitFor(() => expect([...document.querySelectorAll('.terms-hits th')].map((th) => th.textContent)).toEqual(['', 'ID', 'NAME']));
+    await waitFor(() => expect([...document.querySelectorAll('.terms-hits th')].map((th) => th.textContent)).toEqual(['', '', 'ID', 'NAME'])); // the row number, the box that marks (owner 31/12)
     expect([document.querySelectorAll('.terms-hits tbody tr').length, !!screen.getByText('RANGER_SOSTAT: showing 2 of 2 rows')]).toEqual([2, true]);
 
     // not found: one per line, in pasted order, with Copy
@@ -2862,7 +2934,8 @@ describe('App IPC flow', () => {
     // the copies have the columns of the table; "Copy the rows found" copies every row found, with the header
     fireEvent.contextMenu(screen.getByText('a'));
     expect(menuTree(screen.getByRole('menu', { name: 'Cell' }))).toEqual([
-      'Copy value Ctrl+C', 'Copy row', 'Copy row with header', '--', 'Copy the rows found in this table', 'Advanced Search report ▸',
+      'Copy value Ctrl+C', 'Copy row', 'Copy row with header', 'Copy the rows found in this table', '--',
+      'Mark or unmark row Space', 'Unmark all rows', '--', 'Advanced Search report ▸', // the marks: owner 31/12, as Python
     ]);
     fireEvent.click(item('Copy row with header'));
     await waitFor(() => expect(ClipboardSetText).toHaveBeenLastCalledWith('ID\tNAME\r\n1\ta'));
@@ -3025,6 +3098,218 @@ describe('App IPC flow', () => {
     expect([SearchTerms.mock.lastCall[1], document.querySelector('.terms-summary').textContent, document.querySelector('.terms-bar .info').textContent]).toEqual([false, 'Found (1 of 1 term): 1 row in 1 table (Exact)', '1 input line · Contains · All tables']);
   });
 
+  // 1.5.11: the search in steps, as Python (New search | In results, Back and the lines of the steps over the box). Go
+  // answers one row less at each step and the MISSING_* terms of every step not found
+  describe('Advanced Search in steps', () => {
+    const LIST = 'U9A\nturbina\nMISSING_1';
+    const FIRST = { terms: ['U9A', 'turbina', 'MISSING_1'], contains: false };
+    const answer = (before, lines) => ({ terms: lines, repeated: 0, hits: [], tables: [{ table: 'RANGER_SOGEN', rows: 3 - before.length }],
+      notFound: [...before.flatMap((s) => s.terms), ...lines].filter((x) => x.startsWith('MISSING')), ...(before.length && { before }) });
+    const start = async (more = {}) => {
+      const rowsOf = async () => ({ columns: ['ID'], rows: [{ ID: 1 }], more: false });
+      const api = { ...bridge, SearchTerms: vi.fn(async (lines) => answer([], lines)), SearchSteps: vi.fn(async (before, lines) => answer(before, lines)), TermRows: vi.fn(rowsOf), StepRows: vi.fn(rowsOf), ...more };
+      global.window = Object.assign(window, { go: { main: { App: api } } });
+      render(<App />);
+      openDefault();
+      await screen.findByText('Alpha');
+      fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+      return api;
+    };
+    const [box, radio] = [() => document.querySelector('.terms-text'), (name) => screen.getByRole('radio', { name })];
+    const press = (name) => fireEvent.click(screen.getByRole('button', { name }));
+    const idle = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const find = async (text, mode = 'Exact') => {
+      fireEvent.click(radio(mode));
+      fireEvent.change(box(), { target: { value: text } });
+      press('Search');
+      await idle();
+    };
+    const lines = () => [...document.querySelectorAll('.terms-step')].map((b) => b.textContent);
+    const [summary, missing] = [() => document.querySelector('.terms-summary').textContent, () => document.querySelector('.terms-missing textarea').value];
+    const chosen = () => ['New search', 'In results'].filter((name) => radio(name).getAttribute('aria-checked') === 'true');
+
+    it('searches in the rows found, step by step, and goes back, edits and takes out a step', async () => {
+      const api = await start();
+      const back = () => screen.getByRole('button', { name: 'Back' }).disabled;
+      expect([radio('In results').disabled, back(), chosen()]).toEqual([true, true, ['New search']]);
+      await find(LIST);
+      expect([radio('In results').disabled, back(), lines(), box().value]).toEqual([false, true, [], LIST]); // one step in New search: in the box, no line
+      fireEvent.click(radio('In results'));
+      expect([lines(), box().value, document.activeElement === box(), back()]).toEqual([['1. U9A, turbina (+1 term) · Exact'], '', true, false]);
+      expect(document.querySelector('.terms-step').title).toBe(`Step 1 (Exact) — click to edit\n${LIST}`);
+      await find('cgi\nMISSING_2', 'Contains');
+      expect([api.SearchSteps.mock.calls, box().value, missing()]).toEqual([[[[FIRST], ['cgi', 'MISSING_2'], true, '', true, true]], '', 'MISSING_1\nMISSING_2']);
+      expect([lines(), summary()]).toEqual([['1. U9A, turbina (+1 term) · Exact', '2. cgi, MISSING_2 · Contains'], 'Found (3 of 5 terms): 2 rows in 1 table (Exact → Contains)']);
+      await waitFor(() => expect(api.StepRows).toHaveBeenLastCalledWith([FIRST], 'RANGER_SOGEN', ['cgi', 'MISSING_2'], true, 100, []));
+      const long = Array.from({ length: 32 }, (_, i) => `t${i}`);
+      await find(long.join('\n'));
+      expect([...document.querySelectorAll('.terms-step')][2].title.split('\n').slice(29)).toEqual(['t28', 't29', '(+2 terms)']); // 30 in the tip
+      press('Remove step 2');
+      await idle();
+      expect([api.SearchSteps.mock.lastCall, lines(), missing()]).toEqual([[[FIRST], long, false, '', true, true], ['1. U9A, turbina (+1 term) · Exact', '2. t0, t1 (+30 terms) · Exact'], 'MISSING_1']);
+      fireEvent.click(document.querySelector('.terms-step')); // edits step 1: the one after it stays
+      await idle();
+      expect([lines(), box().value, chosen()]).toEqual([['1. t0, t1 (+30 terms) · Exact'], LIST, ['In results']]);
+      press('Search');
+      await idle();
+      expect(api.SearchSteps.mock.lastCall.slice(0, 2)).toEqual([[{ terms: long, contains: false }], LIST.split('\n')]);
+      press('Back'); // to the only step left: a new search, its list in the box
+      await idle();
+      expect([lines(), box().value, chosen(), back(), summary()]).toEqual([[], long.join('\n'), ['New search'], true, 'Found (32 of 32 terms): 3 rows in 1 table (Exact)']);
+      fireEvent.click(radio('In results'));
+      fireEvent.click(document.querySelector('.terms-step')); // the only one: the result goes, the list stays to be edited
+      expect([lines(), box().value, summary(), radio('In results').disabled]).toEqual([[], long.join('\n'), 'Found (0)', true]);
+    });
+
+    it('keeps the steps and the result before a cancelled search, the step being edited not twice', async () => {
+      let reject;
+      const api = await start({ CancelJob: vi.fn(async () => reject(new Error('cancelled in Go'))) });
+      const cancelled = () => new Promise((_, no) => (reject = no));
+      await find(LIST);
+      fireEvent.click(radio('In results'));
+      await find('cgi');
+      const two = summary();
+      api.SearchSteps.mockImplementationOnce(cancelled);
+      fireEvent.change(box(), { target: { value: '50' } });
+      press('Search');
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+      await screen.findByText('Search cancelled');
+      expect([lines(), box().value, summary(), screen.getByRole('button', { name: 'RANGER_SOGEN (2)' }).getAttribute('aria-current')]).toEqual([['1. U9A, turbina (+1 term) · Exact', '2. cgi · Exact'], '50', two, 'true']);
+      api.SearchTerms.mockImplementationOnce(cancelled);
+      fireEvent.click(document.querySelector('.terms-step'));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+      await idle();
+      expect([lines(), box().value, summary()]).toEqual([['1. cgi · Exact'], LIST, 'Found (0)']);
+    });
+
+    it('gives the pasted list back on F5 and another file, clears all with Clear, keeps the table of the first step and follows the language', async () => {
+      const api = await start({ GetBootstrap: vi.fn(async () => ({ termPrefs: { match: 'whole', scope: 'table', ignoreBlank: true, ignoreDash: true } })) });
+      const none = [[], 'Found (0)', ['New search'], true];
+      const state = () => [lines(), summary(), chosen(), radio('In results').disabled];
+      for (const open of [() => fireEvent.keyDown(window, { key: 'F5' }), () => openDefault('C:\\data\\other.duckdb')]) {
+        await find(LIST);
+        fireEvent.click(radio('In results'));
+        expect([box().value, lines().length]).toEqual(['', 1]);
+        open();
+        await waitFor(() => expect([box()?.value, ...state()]).toEqual([LIST, ...none]));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled());
+      }
+      await find(LIST);
+      fireEvent.click(radio('In results'));
+      fireEvent.click(screen.getByRole('button', { name: 'RANGER_SOGEN' })); // another table chosen: the steps look where the first did
+      await find('cgi');
+      expect(api.SearchSteps.mock.lastCall[3]).toBe('RANGER_SOACCU');
+      pick('Settings', 'Language', 'Português (Brasil)');
+      expect([lines(), document.querySelector('.terms-step').title.split('\n')[0], document.querySelector('.terms-step-x').title, summary()]).toEqual([
+        ['1. U9A, turbina (+1 termo) · Exato', '2. cgi · Exato'], 'Etapa 1 (Exato) — clique para editar', 'Remover etapa 1', 'Encontrados (3 de 4 termos): 2 linhas em 1 tabela (só em RANGER_SOACCU) (Exato → Exato)']);
+      pick('Configurações', 'Idioma', 'English');
+      press('Clear');
+      expect([box().value, ...state()]).toEqual(['', ...none]);
+    });
+  });
+
+  // owner 31/12, as Python (test_advanced_search_independent_marks_and_confirmations): the grid of the Advanced Search marks
+  // rows with the boxes of the Data tab, per table and apart from it; Only marked asks the engine; a copy and the report
+  // ask all or only the marked; the next step keeps the marks of the rows still found
+  it('marks rows found by the Advanced Search, apart from the Data tab, and copies or exports only them', async () => {
+    const all = ['a', 'b', 'c'].map((NAME, i) => ({ [ROWID]: i + 7, NAME }));
+    const found = (lines, before) => ({ terms: lines, repeated: 0, hits: [], notFound: [], tables: [{ table: 'RANGER_SOACCU', rows: 3 }, { table: 'RANGER_SOGEN', rows: 3 }], ...(before && { before }) });
+    let left = all; // what the engine finds now; the grid shows the 2 of Rows, "c" is past them
+    const rowsOf = (limit, marks) => ({ columns: ['NAME'], more: false, rows: left.filter((r) => !marks.length || marks.some((m) => m[ROWID] === r[ROWID])).slice(0, limit ? 2 : 3) });
+    const TermRows = vi.fn(async (_t, _terms, _c, limit) => rowsOf(limit, []));
+    const StepRows = vi.fn(async (_b, _t, _terms, _c, limit, marks) => rowsOf(limit, marks));
+    const [ExportTerms, ClipboardSetText] = [vi.fn(async () => wrote('C:\\out\\r.xlsx', 1, false)), vi.fn(async () => true)];
+    const SearchSteps = vi.fn(async (before, lines) => found(lines, before));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, MarkedRows: vi.fn(async (_t, marks) => marks), SearchTerms: vi.fn(async (lines) => found(lines)), SearchSteps, TermRows, StepRows, ExportTerms } } }, runtime: { ClipboardSetText } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Mark rows' })[0]); // a mark of the Data tab
+    await screen.findByText('Only marked');
+    fireEvent.click(screen.getByRole('tab', { name: 'Advanced Search' }));
+    const search = (text) => {
+      fireEvent.change(document.querySelector('.terms-text'), { target: { value: text } });
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    };
+    const [info, boxes, names] = [() => document.querySelector('.terms-result .info').textContent.trim(), () => [...document.querySelectorAll('td.mark input')].map((b) => b.checked), () => [...document.querySelectorAll('.terms-hits tbody tr')].map((tr) => tr.cells[2].textContent)];
+    const table = (name) => fireEvent.click(screen.getByRole('button', { name: `${name} (3)` }));
+    search('x');
+    await waitFor(() => expect([names(), boxes(), info()]).toEqual([['a', 'b'], [false, false], 'RANGER_SOACCU: showing 2 of 3 rows'])); // not the mark of Data
+    // Space and the box; the count, Only marked; another table has its own marks and the first one keeps them
+    fireEvent.click(screen.getByText('b'));
+    fireEvent.keyDown(screen.getByText('b'), { key: ' ' });
+    expect([boxes(), info()]).toEqual([[false, true], 'RANGER_SOACCU: showing 2 of 3 rows, 1 markedOnly markedUnmark all']);
+    table('RANGER_SOGEN');
+    await waitFor(() => expect(info()).toBe('RANGER_SOGEN: showing 2 of 3 rows'));
+    fireEvent.keyDown(document.querySelector('[data-rows-area="terms"]'), { key: ' ' }); // the cell chosen in the other table
+    expect(boxes()).toEqual([false, false]);
+    fireEvent.click(document.querySelector('td.mark input'));
+    table('RANGER_SOACCU');
+    await waitFor(() => expect([boxes(), info()]).toEqual([[false, true], 'RANGER_SOACCU: showing 2 of 3 rows, 1 markedOnly markedUnmark all']));
+    // Only marked: a new query of the marked ones; one unmarked stays until the next query, the last one turns it off
+    fireEvent.click(document.querySelector('td.mark input')); // a and b
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Only marked' }));
+    await waitFor(() => expect(StepRows).toHaveBeenLastCalledWith([], 'RANGER_SOACCU', ['x'], false, 100, [all[1], all[0]]));
+    await waitFor(() => expect(info()).toBe('RANGER_SOACCU: showing 2 of 2 rows, 2 markedOnly markedUnmark all'));
+    const asked = TermRows.mock.calls.length + StepRows.mock.calls.length;
+    fireEvent.click(document.querySelector('td.mark input'));
+    expect([names(), info(), TermRows.mock.calls.length + StepRows.mock.calls.length]).toEqual([['a', 'b'], 'RANGER_SOACCU: showing 2 of 2 rows, 1 markedOnly markedUnmark all', asked]);
+    // Copy Data asks all or only the marked of this table; Esc copies nothing
+    const press = (name) => fireEvent.click(within(document.querySelector('.terms-actions')).getByRole('button', { name }));
+    press('Copy Data');
+    let dialog = await screen.findByRole('dialog', { name: 'Copy' });
+    expect([dialog.querySelector('p').textContent, buttonTexts(dialog)]).toEqual(['Copy all rows found in this table or only the 1 marked?', ['✕', 'All found', 'Only the 1 marked', 'Cancel']]);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(ClipboardSetText).not.toHaveBeenCalled();
+    press('Copy Data');
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Only the 1 marked' }));
+    await waitFor(() => expect(ClipboardSetText).toHaveBeenLastCalledWith('NAME\r\nb'));
+    // Save (and Export...): the marks of every table; all found = the result as it is
+    press('Save');
+    dialog = await screen.findByRole('dialog', { name: 'Export' });
+    expect(dialog.querySelector('p').textContent).toBe('Export all rows found or only the 2 marked?');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Only the 2 marked' }));
+    await waitFor(() => expect(ExportTerms).toHaveBeenLastCalledWith({ ...found(['x']), marks: { RANGER_SOACCU: [all[1]], RANGER_SOGEN: [all[0]] } }, false, 'xlsx'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    press('Save');
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Export' })).getByRole('button', { name: 'All found' }));
+    await waitFor(() => expect(ExportTerms).toHaveBeenLastCalledWith(found(['x']), false, 'xlsx'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // In results: the mark of a row the step still finds stays, the other goes, and with it Only marked
+    fireEvent.click(document.querySelector('td.mark input')); // a and b again
+    fireEvent.click(screen.getByRole('radio', { name: 'In results' }));
+    left = [all[0]];
+    search('y');
+    await waitFor(() => expect([names(), boxes(), info()]).toEqual([['a'], [true], 'RANGER_SOACCU: showing 1 of 1 row, 1 markedOnly markedUnmark all']));
+    fireEvent.contextMenu(screen.getByText('a', { selector: 'td' }));
+    fireEvent.click(item('Unmark all rows'));
+    await waitFor(() => expect([boxes(), info()]).toEqual([[false], 'RANGER_SOACCU: showing 1 of 3 rows']));
+    // owner 31/12: Unmark all, beside Only marked, does the same as the item of the cell menu and goes away with the marks
+    fireEvent.click(document.querySelector('td.mark input'));
+    fireEvent.click(screen.getByRole('button', { name: 'Unmark all' }));
+    await waitFor(() => expect([boxes(), info(), screen.queryByRole('button', { name: 'Unmark all' })]).toEqual([[false], 'RANGER_SOACCU: showing 1 of 3 rows', null]));
+    expect(LANGS.map((l) => translate(l, 'terms.unmark'))).toEqual(['Unmark all', 'Desmarcar todas', 'Desmarcar todas']);
+    // a new search drops the marks (the ones of the other table too); the Data tab still has its own
+    fireEvent.click(document.querySelector('td.mark input'));
+    expect(screen.getByRole('checkbox', { name: 'Only marked' }).checked).toBe(false); // off since the last mark went
+    fireEvent.click(screen.getByRole('radio', { name: 'New search' }));
+    window.go.main.App.SearchTerms.mockRejectedValueOnce(new Error('broken'));
+    search('w'); // one that fails gives the result back with its mark
+    await screen.findAllByText(/broken/);
+    await waitFor(() => expect([boxes(), info()]).toEqual([[true], 'RANGER_SOACCU: showing 1 of 3 rows, 1 markedOnly markedUnmark all']));
+    search('z');
+    await waitFor(() => expect([boxes(), info()]).toEqual([[false], 'RANGER_SOACCU: showing 1 of 3 rows']));
+    press('Save');
+    await waitFor(() => expect(ExportTerms).toHaveBeenLastCalledWith(found(['z']), false, 'xlsx')); // no mark, no question
+    fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+    expect(document.querySelectorAll('td.mark input:checked')).toHaveLength(1);
+    expect(LANGS.map((l) => [translateN(l, 'terms.askCopy', 1, 1), translateN(l, 'terms.askExport', 2, 2), translate(l, 'terms.allFound'), translateN(l, 'terms.markedRows', 2, 2)]).slice(1)).toEqual([
+      ['Copiar todas as linhas encontradas desta tabela ou só a 1 marcada?', 'Exportar todas as linhas encontradas ou só as 2 marcadas?', 'Todas as encontradas', 'Só as 2 marcadas'],
+      ['¿Copiar todas las filas encontradas de esta tabla o solo la 1 marcada?', '¿Exportar todas las filas encontradas o solo las 2 marcadas?', 'Todas las encontradas', 'Solo las 2 marcadas'],
+    ]);
+  });
+
   // owner 16/12 (request 102): the empty box shows, in the hint tone, the rule and 3 examples of each mode in 3 columns,
   // the chosen mode first; they go when the box has text, as a placeholder, and take no click. 14h: only the mode and its
   // short rule, two or more cells found and not found; 14h10: the two side by side, of one width, in normal weight
@@ -3075,7 +3360,7 @@ describe('App IPC flow', () => {
 
   // standard item 17: texts of Rust/Zig; with the search active a table export asks: whole table or only the rows found
   it('asks whole table or only the rows found before exporting a searched table', async () => {
-    const ExportTable = vi.fn(async () => 'C:\\out\\t.csv');
+    const ExportTable = vi.fn(async () => wrote('C:\\out\\t.csv'));
     const GetRowCount = vi.fn(async (_t, _f, search) => (search ? 1 : 2));
     global.window = Object.assign(window, { go: { main: { App: { ...bridge, ExportTable, GetRowCount, GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
     render(<App />);
@@ -3083,7 +3368,7 @@ describe('App IPC flow', () => {
     await screen.findByText('Alpha');
     const exportCsv = () => pick('Export...', 'Current table', 'CSV...');
     exportCsv(); // no search: no question
-    await waitFor(() => expect(ExportTable).toHaveBeenLastCalledWith('RANGER_SOACCU', 'csv', [], ''));
+    await waitFor(() => expect(ExportTable).toHaveBeenLastCalledWith('RANGER_SOACCU', 'csv', [], '', '', false));
 
     fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'alp' } });
     fireEvent.keyDown(screen.getByLabelText('Search the table'), { key: 'Enter' });
@@ -3101,10 +3386,10 @@ describe('App IPC flow', () => {
     expect(ExportTable).toHaveBeenCalledTimes(1);
     exportCsv();
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Export' })).getByRole('button', { name: 'Only the 1 row found' }));
-    await waitFor(() => expect(ExportTable).toHaveBeenLastCalledWith('RANGER_SOACCU', 'csv', [], 'alp'));
+    await waitFor(() => expect(ExportTable).toHaveBeenLastCalledWith('RANGER_SOACCU', 'csv', [], 'alp', '', false));
     exportCsv();
     fireEvent.click(await screen.findByRole('button', { name: 'Whole table' }));
-    await waitFor(() => expect(ExportTable).toHaveBeenLastCalledWith('RANGER_SOACCU', 'csv', [], ''));
+    await waitFor(() => expect(ExportTable).toHaveBeenLastCalledWith('RANGER_SOACCU', 'csv', [], '', '', false));
     expect(ExportTable).toHaveBeenCalledTimes(3);
     exportCsv();
     await screen.findByRole('dialog', { name: 'Export' });
@@ -3119,6 +3404,28 @@ describe('App IPC flow', () => {
       '¿Exportar la tabla entera o solo las 12.345 filas encontradas?',
     ]);
     expect(LANGS.map((l) => translate(l, 'exportAsk.title'))).toEqual(['Export', 'Exportar', 'Exportar']);
+  });
+
+  // owner 31/12: the file has the order of the grid, for the whole table and for the rows found
+  it('exports the current table in the order of its grid', async () => {
+    const ExportTable = vi.fn(async () => wrote('C:\\out\\t.csv'));
+    global.window = Object.assign(window, { go: { main: { App: { ...bridge, ExportTable, GetBootstrap: vi.fn(async () => ({ searchScope: 'table' })) } } } });
+    render(<App />);
+    openDefault();
+    await screen.findByText('Alpha');
+    for (const desc of [false, true]) {
+      fireEvent.click(screen.getByRole('columnheader', { name: /NAME/ }));
+      await waitFor(() => expect(bridge.GetTableData.mock.lastCall.slice(5)).toEqual(['NAME', desc]));
+      pick('Export...', 'Current table', 'CSV...');
+      await waitFor(() => expect(ExportTable).toHaveBeenLastCalledWith('RANGER_SOACCU', 'csv', [], '', 'NAME', desc));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+    fireEvent.change(screen.getByLabelText('Search the table'), { target: { value: 'alp' } });
+    fireEvent.keyDown(screen.getByLabelText('Search the table'), { key: 'Enter' });
+    await screen.findByText(/found/);
+    pick('Export...', 'Current table', 'CSV...');
+    fireEvent.click(await screen.findByRole('button', { name: 'Only the 2 rows found' }));
+    await waitFor(() => expect(ExportTable).toHaveBeenLastCalledWith('RANGER_SOACCU', 'csv', [], 'alp', 'NAME', true));
   });
 
   // owner 01/12: Cancel came out at the right of the box (480 px box, 3 buttons of the longest text). As Python's
@@ -3202,8 +3509,9 @@ describe('App IPC flow', () => {
     expect(cells).toMatch(/white-space: nowrap/);
     expect(cells + rule('th')).not.toMatch(/max-width|text-overflow|overflow: hidden/);
     // the status bar is the only line that ends with "…", its tip holds the whole text (dialog standard 1.4.1, decision
-    // 7); 1.5.3: the SQL error beside Run breaks into lines, as Python, Rust and Zig; names are never cut
-    const errorLines = ['.status'].map((s) => `\n${s} {${rule(s)}}`);
+    // 7); 1.5.3: the SQL error beside Run breaks into lines, as Python, Rust and Zig; names are never cut; 1.5.11: the
+    // line of a step too, all its terms in the tip, as Python
+    const errorLines = ['.status', '.terms-step'].map((s) => `\n${s} {${rule(s)}}`);
     expect(errorLines.reduce((rest, r) => rest.replace(r, ''), css)).not.toMatch(/text-overflow/);
     expect(rule('.sql-error')).toMatch(/flex: 1 1 0;[^]*overflow-wrap: anywhere;/);
     // review 30/11: the table list keeps the whole name on one line and scrolls sideways (as Python and Zig)
@@ -3907,6 +4215,8 @@ describe('language catalogs', () => {
       await act(async () => terms.resolve(res));
       await screen.findByText('Beta');
       look('Advanced Search result');
+      fireEvent.click(screen.getByRole('radio', { name: m('terms.inResults') })); // 1.5.11: the line of the step over the box
+      look('Advanced Search in the results');
       fireEvent.contextMenu(screen.getByText('Beta'));
       lookMenu(screen.getByRole('menu', { name: m('cellmenu.label') }), 'terms cell menu');
       closeMenu();
@@ -3947,21 +4257,21 @@ describe('language catalogs', () => {
       fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
       await screen.findByRole('dialog', { name: m('exportRun.title') });
       look('leaving during an export');
-      fireEvent.click(button('btn.back'));
-      await act(async () => exporting.resolve('C:\\out\\schema.csv'));
-      await screen.findByText(m('status.exported', 'RANGER_SOACCU', 'C:\\out\\schema.csv'));
+      fireEvent.click(button('btn.back', screen.getByRole('dialog', { name: m('exportRun.title') })));
+      await act(async () => exporting.resolve(wrote('C:\\out\\schema.csv', 2, true, 1)));
+      await screen.findByText(`${m('export.doneRows', 2, 'C:\\out\\schema.csv')} (${m('export.xlsxCut.one', 1)})`);
       look('exported');
       fireEvent.keyDown(window, { key: 'q', ctrlKey: true });
       await screen.findByRole('dialog', { name: m('exit.title') });
       look('leaving with the converted SQLite not saved');
-      fireEvent.click(button('btn.back'));
+      fireEvent.click(button('btn.back', screen.getByRole('dialog', { name: m('exit.title') })));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       pick(m('menu.file'), m('menu.close'));
       await screen.findByText(m('status.closed', 'sample.duckdb'));
       look('closed');
 
       // data of the test (column types: the engine's), key names, product names (About), symbols, digits, punctuation
-      const NOT_TEXT = /https?:\/\/\S+|C:\\data\\sample\.duckdb|sample\.duckdb|RANGER_\w+|\b(?:ID|NAME|Alpha|Beta|TERM\d|INTEGER|TEXT)\b|\b(?:Ctrl|Shift)\+\S+|\b(?:F5|Enter)\b|MDB2SQL \(Go\)|\b(?:Go|Wails|WebView2|DuckDB|SQLite|GPLv2|GitHub|GitLab|Mauricio Menon)\b|[\s\d.,:;()'"=/+✓●▸▾▴◀▶×✕★▲▼→-]/g;
+      const NOT_TEXT = /https?:\/\/\S+|C:\\data\\sample\.duckdb|sample\.duckdb|RANGER_\w+|\b(?:ID|NAME|Alpha|Beta|TERM\d|INTEGER|TEXT)\b|\b(?:Ctrl|Shift)\+\S+|\b(?:F5|Enter)\b|MDB2SQL \(Go\)|\b(?:Go|Wails|WebView2|DuckDB|SQLite|GPLv2|GitHub|GitLab|Mauricio Menon)\b|[\s\d.,:;()'"=/+✓●▸▾▴◀▶×✕★▲▼→·-]/g;
       // the examples of the Advanced Search help are data, the same in the 3 languages (spec A46), the longest first
       const examples = Object.values(TERM_EXAMPLES).flat().flatMap(([term, finds, miss]) => [term, ...finds.split(', '), miss]).sort((a, b) => b.length - a.length);
       const outside = shown.filter(([, text]) => {

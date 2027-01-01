@@ -198,6 +198,7 @@ def test_advanced_search_fits_the_1280_window_and_wraps_at_720(qtbot, real_font)
         win.stack.setCurrentWidget(win.tabs)
         win.tabs.setCurrentWidget(win.terms_page)
         page = win.terms_page
+        win._show_term_mark_tools(True)  # com linha marcada: Desmarcar todas ao lado de So as marcadas, dentro da aba
         for width in (1264, 704):
             win.resize(width, 761)
             QApplication.processEvents()

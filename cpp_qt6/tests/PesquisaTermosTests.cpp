@@ -1,4 +1,5 @@
 // Self-contained QtTest suite for multi-term search (zero QSKIP; synthetic SQLite in QTemporaryDir).
+#include "dominio/Idioma.h"
 #include "infra/CatalogoSqlite.h"
 #include "infra/PesquisaTermos.h"
 #include "infra/WorkerBanco.h"
@@ -58,7 +59,7 @@ private slots:
         token.cancelar();
         const auto cursor = mdb2sql::abrirCursorTermos(catalogo, etapas, QStringLiteral("t"), token);
         QVERIFY(cursor && !cursor->proximo());
-        QCOMPARE(cursor->erro(), mdb2sql::kExportacaoCancelada.toString());
+        QCOMPARE(cursor->erro(), mdb2sql::t("error.export_cancelled"));
     }
 
     void normalizacaoELeituraNumerica() {
@@ -133,6 +134,7 @@ private slots:
         QCOMPARE(exato.tabelas.at(1).linhasEncontradas, qint64(2)); // TAG-1, tensao nominal
         QCOMPARE(exato.avisos.size(), 1);
         QVERIFY(exato.avisos.at(0).startsWith(QStringLiteral("M_quebrada")));
+        QCOMPARE(exato.tabelasDosAvisos, QStringList{QStringLiteral("M_quebrada")}); // apart: a table may be called "A: B"
 
         // Contains: a lone combining accent folds to "" and must not match every row.
         mdb2sql::OpcoesTermos contem;
@@ -211,6 +213,16 @@ private slots:
         QCOMPARE(spyTermos.count(), 2);
         const auto ultimo = spyTermos.at(1).at(0).value<mdb2sql::ResultadoPesquisaTermos>();
         QCOMPARE(ultimo.termosBuscados, (QStringList{QStringLiteral("outro")}));
+
+        // The copy has every row, whatever the limit of the search.
+        QSignalSpy lidas(&ctrl, &mdb2sql::ControladorBanco::achadasLidas);
+        mdb2sql::OpcoesTermos uma;
+        uma.contem = true;
+        uma.limiteLinhasPorTabela = 1;
+        ctrl.lerAchadas({{QStringLiteral("o"), uma}}, QStringLiteral("A_cadastro"));
+        QVERIFY(lidas.wait(5000));
+        QCOMPARE(lidas.at(0).at(0).value<mdb2sql::PaginaDados>().linhas.size(), 3);
+        QCOMPARE(lidas.at(0).at(1).toString(), QString());
     }
 
     void pesquisaEtapasEmpilhadasEMarcas() {
@@ -263,6 +275,47 @@ private slots:
         QCOMPARE(filtrada.chavesLinhas, (QList<qint64>{2, 4}));
         QCOMPARE(filtrada.linhas.at(0).at(1).toString(), QStringLiteral("Bomba 1"));
         QCOMPARE(filtrada.linhas.at(1).at(1).toString(), QStringLiteral("outro"));
+    }
+
+    // A view may come in another order at each read: the key of a row is its content, so the marks follow it.
+    void marcaDeViewSegueALinha() {
+        QTemporaryDir dir;
+        const QString banco = dir.filePath(QStringLiteral("v.sqlite"));
+        criarBancoSql(banco, {QStringLiteral("CREATE TABLE t (id INTEGER, nome TEXT)"),
+                              QStringLiteral("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200) "
+                                             "INSERT INTO t SELECT i, 'linha ' || i FROM n"),
+                              QStringLiteral("CREATE VIEW v AS SELECT * FROM t ORDER BY random()")});
+        mdb2sql::CatalogoSqlite cat;
+        QVERIFY(cat.abrir(banco));
+        mdb2sql::OpcoesTermos contem;
+        contem.contem = true;
+        const auto chaves = [&cat, &contem](const QString& tabelaRestrita) {
+            QHash<int, qint64> porId;
+            const auto resultado = mdb2sql::pesquisarTermos(cat, QStringLiteral("linha"), contem, tabelaRestrita);
+            if (const auto* achada = acharTabela(resultado, QStringLiteral("v"))) {
+                for (qsizetype i = 0; i < achada->pagina.linhas.size(); ++i) {
+                    porId.insert(achada->pagina.linhas.at(i).at(0).toInt(), achada->pagina.chavesLinhas.at(i));
+                }
+            }
+            return porId;
+        };
+        const QHash<int, qint64> primeira = chaves({});
+        QCOMPARE(primeira.size(), 200);
+        QCOMPARE(chaves({}), primeira);
+        QCOMPARE(chaves(QStringLiteral("v")), primeira);
+    }
+
+    // Exact: only the spaces at the ends of the cell are left out, as in the other versions.
+    void exatoTiraSoEspacosDaCelula() {
+        QTemporaryDir dir;
+        const QString banco = dir.filePath(QStringLiteral("e.sqlite"));
+        criarBancoSql(banco, {QStringLiteral("CREATE TABLE t (x TEXT)"),
+                              QStringLiteral("INSERT INTO t VALUES ('abc'), ('  abc '), ('abc' || char(10)), ('abc' || char(9))")});
+        mdb2sql::CatalogoSqlite cat;
+        QVERIFY(cat.abrir(banco));
+        const auto resultado = mdb2sql::pesquisarTermos(cat, QStringLiteral("abc"), {});
+        QCOMPARE(resultado.tabelas.size(), 1);
+        QCOMPARE(resultado.tabelas.at(0).linhasEncontradas, qint64(2));
     }
 };
 

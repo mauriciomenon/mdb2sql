@@ -423,9 +423,13 @@ fn menuEntry(label: [*:0]const u8, shortcut: ?[*:0]const u8, kind: u2, enabled: 
     const max_x = shim_window_max_x(win);
     ig.igPushStyleColor_U32(ig.ImGuiCol_Text, 0);
     ig.igPushStyleColor_U32(ig.ImGuiCol_TextDisabled, 0);
+    // o item com o submenu aberto no tom neutro, como os da barra (no Exportar... e nos de clique direito saia no azul
+    // cheio, com o texto escuro em cima)
+    ig.igPushStyleColor_U32(ig.ImGuiCol_Header, ig.igGetColorU32_Col(ig.ImGuiCol_HeaderHovered, 1));
     if (sub) pushMenuBox(); // a caixa do submenu, que o BeginMenu abre (tambem nos menus de clique direito)
     const hit = if (sub) ig.igBeginMenu(label, enabled) else ig.igMenuItem_Bool(label, null, false, enabled);
     if (sub) popMenuBox();
+    ig.igPopStyleColor(1);
     ig.igPopStyleColor(2);
     shim_set_window_max_x(win, @max(max_x, row_end));
     const alpha: f32 = if (enabled) 1 else ig.igGetStyle().*.DisabledAlpha;
@@ -490,6 +494,11 @@ pub fn checkItem(label: [*:0]const u8, on: *bool, line: f32) bool {
     const pressed = choiceItem(label, on.*, false, line);
     if (pressed) on.* = !on.*;
     return pressed;
+}
+
+// A largura de um checkItem
+pub fn checkWidth(label: [:0]const u8) f32 {
+    return px(13) + ig.igGetStyle().*.ItemInnerSpacing.x + textWidth(label);
 }
 
 // a opcao so existe nas listas das Preferencias: na altura do texto
@@ -640,6 +649,7 @@ extern fn shim_nav_rect(min: *ig.ImVec2, max: *ig.ImVec2, clip_min: *ig.ImVec2, 
 extern fn shim_table_cell_padding_x() f32;
 extern fn shim_table_header_bottom(bg: ig.ImU32) void;
 extern fn shim_table_end_rows(bg: ig.ImU32) void;
+extern fn shim_table_empty_text(text: [*:0]const u8, pad: f32, col: ig.ImU32) void;
 
 // a base da tabela: a TableRowBg no claro (branca); no escuro ela e transparente e a base e o fundo da janela
 fn tableBase() ig.ImU32 {
@@ -655,6 +665,11 @@ pub fn headerBottom() void {
 // dono 14/12: e depois da ultima coluna, a listra e a linha de cada linha (chamar depois da ultima linha, antes do EndTable)
 pub fn endRows() void {
     shim_table_end_rows(tableBase());
+}
+
+// A frase no lugar das linhas de uma grade vazia, apagada e com a margem das outras versoes (depois do endRows)
+pub fn emptyText(text: [:0]const u8) void {
+    shim_table_empty_text(text.ptr, px(style.side), ig.igGetColorU32_Col(ig.ImGuiCol_TextDisabled, 1));
 }
 
 // Dialogo com um botao so (Fechar/OK): Esc fecha sempre; Enter fecha so sem item em foco (na caixa de busca o Enter
@@ -704,8 +719,8 @@ pub fn setClipboard(s: []const u8) void {
 }
 
 // Segmentos colados ("Tabela atual | Todas as tabelas", "Exato | Contem"): o escolhido com a cor de botao do
-// tema, os outros com a cor das caixas de texto. Devolve o segmento clicado; `hovered`: o mouse esta sobre ele.
-pub fn segmented(id: c_int, labels: []const [:0]const u8, current: usize, hovered: ?*bool) ?usize {
+// tema, os outros com a cor das caixas de texto. Devolve o segmento clicado; `off`: o que esta desligado.
+pub fn segmented(id: c_int, labels: []const [:0]const u8, current: usize, off: ?usize) ?usize {
     const st = ig.igGetStyle();
     const dl = ig.igGetWindowDrawList();
     var clicked: ?usize = null;
@@ -716,11 +731,12 @@ pub fn segmented(id: c_int, labels: []const [:0]const u8, current: usize, hovere
             ig.igSameLine(0, 0);
             ig.igSetCursorPosX(ig.igGetCursorPosX() - 1);
         }
+        ig.igBeginDisabled(off == i);
+        defer ig.igEndDisabled();
         ig.igPushID_Int(@intCast(i));
         if (ig.igInvisibleButton("##seg", .{ .x = textWidth(label) + 2 * st.*.FramePadding.x, .y = ig.igGetFrameHeight() }, ig.ImGuiButtonFlags_EnableNav)) clicked = i; // no Tab (item 5)
         ig.igPopID();
         const over = ig.igIsItemHovered(0);
-        if (hovered) |h| h.* = h.* or over;
         const col: c_int = if (current == i) ig.ImGuiCol_Header else if (over) ig.ImGuiCol_FrameBgHovered else ig.ImGuiCol_FrameBg;
         const corners: c_int = if (i == 0) ig.ImDrawFlags_RoundLeft else if (i + 1 == labels.len) ig.ImDrawFlags_RoundRight else ig.ImDrawFlags_RoundNone;
         const min = ig.igGetItemRectMin();

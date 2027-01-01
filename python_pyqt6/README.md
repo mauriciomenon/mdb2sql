@@ -3,22 +3,22 @@
 Desktop program that opens Microsoft Access (`.accdb`, `.mdb`), SQLite (`.sqlite`, `.sqlite3`, `.db`) and DuckDB
 (`.duckdb`) databases read-only, shows tables, schema and data, runs SQL, and exports the whole database to
 SQLite, DuckDB or Excel (one sheet per table), or the current table / SQL result to CSV or Excel.
-Access files open without Microsoft Access, drivers or anything else installed. Version 1.5.10.
+Access files open without Microsoft Access, drivers or anything else installed. Version 1.5.11.
 
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Which file to download
 
-Release `python_pyqt6-v1.5.10`. Windows: the three files are the same program, pick one (`<commit>` in the names is
+Release `python_pyqt6-v1.5.11`. Windows: the three files are the same program, pick one (`<commit>` in the names is
 the first 12 characters of the commit of the build).
 
 | File | What it is | When to use |
 | --- | --- | --- |
-| `mdb2sql-1.5.10-<commit>-w11-amd64-python-pyqt6.exe` | Single exe. Double-click, nothing to install. At every start it unpacks the whole program into a temporary folder (a few seconds) and removes it on exit. | Try it, run from a USB stick or a shared folder. |
-| `mdb2sql-1.5.10-<commit>-w11-amd64-python-pyqt6.zip` | The app folder (`mdb2sql.exe` + `_internal\`). Unzip anywhere, run `mdb2sql.exe`. Starts faster than the single exe: nothing to unpack. | Daily use without installing. |
-| `mdb2sql-1.5.10-<commit>-w11-amd64-python-pyqt6-installer.exe` | Installer for the current user (no administrator): `%LOCALAPPDATA%\Programs\MDB2SQL (Python + PyQt6)`, Start menu shortcut, uninstaller in Settings > Apps. Starts as fast as the zip (nothing to unpack). | Daily use, installed like any program. |
+| `mdb2sql-1.5.11-<commit>-w11-amd64-python-pyqt6.exe` | Single exe. Double-click, nothing to install. At every start it unpacks the whole program into a temporary folder (a few seconds) and removes it on exit. | Try it, run from a USB stick or a shared folder. |
+| `mdb2sql-1.5.11-<commit>-w11-amd64-python-pyqt6.zip` | The app folder (`mdb2sql.exe` + `_internal\`). Unzip anywhere, run `mdb2sql.exe`. Starts faster than the single exe: nothing to unpack. | Daily use without installing. |
+| `mdb2sql-1.5.11-<commit>-w11-amd64-python-pyqt6-installer.exe` | Installer for the current user (no administrator): `%LOCALAPPDATA%\Programs\MDB2SQL (Python + PyQt6)`, Start menu shortcut, uninstaller in Settings > Apps. Starts as fast as the zip (nothing to unpack). | Daily use, installed like any program. |
 
-Debian 13 / Ubuntu amd64: release `python_pyqt6-v1.5.10` also includes the `.deb` package (command
+Debian 13 / Ubuntu amd64: release `python_pyqt6-v1.5.11` also includes the `.deb` package (command
 `mdb2sql-python-pyqt6` and menu entry) and the `.zip` app folder, built with `python_pyqt6\build_debian_amd64_wsl.ps1`.
 
 Windows may show SmartScreen ("Windows protected your PC") because the files are not signed:
@@ -101,7 +101,7 @@ Tabs:
     4 at the default window size), a filter field on top with "N of M visible" at its right, "Show all" / "Hide all" (only the columns the filter
     shows) and "Close"; each change applies at once; one column always stays visible. With several boxes selected,
     checking one checks them all. Right-click on a column header, in every grid (Data, Schema, SQL, Advanced Search;
-    the same menu in the 4 versions): "Size column to fit", "Size all columns to fit", "Hide this column",
+    the same menu in the 5 versions): "Size column to fit", "Size all columns to fit", "Hide this column",
     "Columns", "Show all columns" (only with a hidden column) and the list of the columns with a check mark. The
     right side of the status bar shows "N hidden columns" of the grid on screen. Each grid keeps its hidden columns
     and widths until it shows another table or result (F5 keeps them; another language starts the Schema over).
@@ -119,7 +119,8 @@ Tabs:
     order, `<table>_marcadas`). A row is identified by the engine rowid (DuckDB and SQLite tables, also the
     converted Access); in a view or a SQLite `WITHOUT ROWID` table by all its values, so identical rows mark
     together.
-- **Schema**: columns, types and nullability (Yes / No), 6 px more on each side of the text.
+- **Schema**: columns, types, nullability (Yes / No) and, when the table has one, the primary key (the place of the column in
+  it), 6 px more on each side of the text.
 - **SQL**: SQL (DuckDB dialect) over the open database, run with Ctrl+Enter (in the SQL box) or Run. Only reading commands
   run (SELECT/WITH, SHOW, DESCRIBE, EXPLAIN, SUMMARIZE, reading PRAGMA, by the DuckDB statement type); anything else
   is refused before it runs ("The SQL tab only reads the database"), so the file, the converted copy and the memory
@@ -180,7 +181,7 @@ Menus:
   (Current table / All tables), Only marked rows, Go to the table list, Run SQL (Ctrl+Enter in the SQL box), Templates..., Search terms
   (Enter in the terms box), Log. The tables panel cannot be closed.
   The **Log** panel, at the bottom (about 10% of the height, drag the edge to resize), lists the messages of the
-  session with the time, in the app font like the rest of the window (selectable, Ctrl+C, "Copy all"). It always starts collapsed; the arrow in its header and the arrow at the left of the status bar collapse and expand it. While
+  session with the time, in the app font like the rest of the window (selectable, Ctrl+C, "Copy all", "Clear"), and how long each query of the SQL tab that worked took. It always starts collapsed; the arrow in its header and the arrow at the left of the status bar collapse and expand it. While
   it is collapsed, the status bar shows the most important message (last error in red, then last warning, then
   the last action) and, at its right end, the number of errors and warnings not seen yet; a click on the message
   opens the log. The status bar is one line: a long message ends with "…" and its tooltip has the whole text.
@@ -195,12 +196,12 @@ Menus:
   empty) and Advanced Search (the defaults of Term matching, Search in and Input lines).
   All are saved (Windows registry `HKCU\Software\MDB2SQL`,
   Linux `~/.config/MDB2SQL/MDB2SQL.conf`; with the environment variable `MDB2SQL_SETTINGS=<file.ini>`, in that file).
-- **Help > About mdb2sql**: the same lines in the four versions: `MDB2SQL (Python)`, `Version 1.5.10 - commit
+- **Help > About mdb2sql**: the same lines in the five versions: `MDB2SQL (Python)`, `Version 1.5.11 - commit
   <full hash>` (`dev` when run from the source; the build time is beside the name), `Python x, PyQt6 x (Qt x)`, `Tools: SQLite x,
   DuckDB x, mdbtools x`, `ODBC driver support, if installed.`, `Author: Mauricio Menon`, `License: GPLv2`, and
   the GitHub / GitLab links.
 
-The window title is short, `mdb2sql 1.5.10 - Python` (with a file open, `<file> - mdb2sql 1.5.10 - Python`).
+The window title is short, `mdb2sql 1.5.11 - Python` (with a file open, `<file> - mdb2sql 1.5.11 - Python`).
 Changes of each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Linux: X11 and Wayland
@@ -235,7 +236,7 @@ Other distributions: the warning lists the missing libraries without a command.
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
   tables open normally; the export of the whole file stops with an error.
-- Sort, search and filters run on the whole table in the database; the grid displays up to the selected Rows page size (50–1000 or Fit to window).
+- Sort, search and filters run on the whole table in the database; the grid displays up to the selected Rows page size (50–1000 or Fit to window). Export > Current table writes the rows sorted as the grid (the marked ones in their place, not at the top).
 - Every file is opened read-only and the SQL tab only reads: changes are made in a saved copy with another tool.
 - Excel limits: text longer than 32,767 characters is cut; dates before 1900 are written as text.
 - The Windows exe and installer are not code-signed. macOS, Arch and BSD builds are not provided in this version.

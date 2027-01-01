@@ -41,6 +41,24 @@ export function attachDialogs(s) {
     return answer;
   }
 
+  // NIVEL BASICO: "Tudo ou so as N?" (a tabela inteira ou as linhas encontradas; as encontradas ou as marcadas), padrao dos
+  // dialogos (01/12): os 3 botoes a direita, o padrao e tudo, X = Cancelar (como o Python). title, text, all e part: chaves
+  // do catalogo. Devolve true (so a parte), false (tudo) ou null (Cancelar ou Esc)
+  async function askPart(title, text, all, part, count) {
+    const values = { count: s.fmt(count) };
+    const choice = await s.ask({
+      title: s.t(title),
+      text: s.t(text, values),
+      x: 'common.cancel',
+      buttons: [
+        { id: 'all', key: all, primary: true, right: true },
+        { id: 'part', key: part, values, right: true },
+        { id: 'cancel', key: 'common.cancel', right: true },
+      ],
+    });
+    return { all: false, part: true }[choice] ?? null;
+  }
+
   // dialogo Colunas de uma grade (data, schema, sql, terms; dono 14/12: o menu do cabecalho em toda grade): os 3 botoes
   // com a mesma largura (sameSize); o foco no Fechar, o padrao, como o Zig (o showModal o punha no X, com o anel)
   function openColumns(grid = 'data') {
@@ -84,5 +102,5 @@ export function attachDialogs(s) {
     invoke('plugin:opener|open_url', { url }).catch((err) => s.showError(err));
   }
 
-  Object.assign(s, { sameSize, ask, openColumns, reply, showAbout, showHow, openLink });
+  Object.assign(s, { sameSize, ask, askPart, openColumns, reply, showAbout, showHow, openLink });
 }

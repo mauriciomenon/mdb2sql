@@ -35,7 +35,7 @@ class SessionDir:
         self.lock = _lock(self.path.with_suffix(".lock"))
         if not self.lock.tryLock(0):
             raise OSError(tr("error.temp_lock", path=f"{self.path}.lock"))
-        self.path.mkdir()
+        self.path.mkdir(mode=0o777 if os.name == "nt" else 0o700)  # a /tmp do Linux e de todos: so o dono le o convertido
 
     def close(self) -> None:
         shutil.rmtree(self.path, ignore_errors=True)

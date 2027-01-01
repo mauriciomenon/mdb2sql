@@ -46,17 +46,17 @@ func TestLicense(t *testing.T) {
 
 func TestGetAppInfo(t *testing.T) {
 	info := NewApp().GetAppInfo()
-	if info.Version != "1.5.10" {
+	if info.Version != "1.5.11" {
 		t.Fatalf("version must come from wails.json info.productVersion, got %q", info.Version)
 	}
-	if got := windowTitle(); got != "mdb2sql 1.5.10 - Go" {
+	if got := windowTitle(); got != "mdb2sql 1.5.11 - Go" {
 		t.Fatalf("window title must carry the wails.json version, got %q", got)
 	}
 	// standard item 3: the open file's name in front of the title, as Python
-	if got := titleFor("DB4.accdb"); got != "DB4.accdb - mdb2sql 1.5.10 - Go" {
+	if got := titleFor("DB4.accdb"); got != "DB4.accdb - mdb2sql 1.5.11 - Go" {
 		t.Fatalf("title with a file open: %q", got)
 	}
-	if got := titleFor(""); got != "mdb2sql 1.5.10 - Go" {
+	if got := titleFor(""); got != "mdb2sql 1.5.11 - Go" {
 		t.Fatalf("title without a file: %q", got)
 	}
 	if !regexp.MustCompile(`^\d+\.\d+`).MatchString(info.Go) {
@@ -87,7 +87,8 @@ func TestRunQueryOneAtATime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("CREATE TABLE t (id INTEGER)"); err != nil {
+	const slow = "SELECT sum(a.range * b.range) AS n FROM range(1000000000) a, range(1000) b" // minutes if not stopped
+	if _, err := db.Exec("CREATE TABLE t (id INTEGER); CREATE VIEW v AS " + slow); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -96,7 +97,6 @@ func TestRunQueryOneAtATime(t *testing.T) {
 	if _, err := app.open(dbPath); err != nil {
 		t.Fatal(err)
 	}
-	const slow = "SELECT sum(a.range * b.range) FROM range(1000000000) a, range(1000) b" // minutes if not stopped
 	stopped := func(stop func()) {
 		t.Helper()
 		errc := make(chan error, 1)
@@ -118,6 +118,26 @@ func TestRunQueryOneAtATime(t *testing.T) {
 		}
 	})
 	stopped(app.CancelJob)
+	// the marked rows read again after a step of the Advanced Search stop too
+	ctx, endCancels := context.WithCancel(context.Background())
+	go func() {
+		for ctx.Err() == nil { // repeated: the first one may come before the job starts
+			time.Sleep(100 * time.Millisecond)
+			app.CancelJob()
+		}
+	}()
+	if _, err := app.StepRows(nil, "v", []string{"1"}, false, 0, nil); err == nil || !strings.Contains(err.Error(), "cancelled") {
+		t.Errorf("rows of a step: %v, want cancelled", err)
+	}
+	endCancels()
+	// a job that ends after an export started leaves that export its Cancel
+	_, endCopy := app.startJob(false)
+	export, endExport := app.startJob(true)
+	endCopy()
+	if app.CancelJob(); !app.exporting || export.Err() == nil {
+		t.Errorf("export after the end of another job: exporting %v, cancelled %v", app.exporting, export.Err())
+	}
+	endExport()
 	stopped(func() {
 		if _, err := app.open(dbPath); err != nil {
 			t.Errorf("reopen: %v", err)
@@ -374,21 +394,21 @@ func TestTermsSaveBoxTitle(t *testing.T) {
 	var title string
 	saveFileDialog = func(_ context.Context, o runtime.SaveDialogOptions) (string, error) { title = o.Title; return "", nil }
 	a := &App{ctx: context.Background()}
-	if out, err := a.ExportTerms(backend.TermsResult{}, false, "xlsx"); out != "" || err != nil || title != "Advanced Search report" {
-		t.Errorf("terms: %q %v, title %q", out, err, title)
+	if out, err := a.ExportTerms(backend.TermsResult{}, false, "xlsx"); out.Path != "" || err != nil || title != "Advanced Search report" {
+		t.Errorf("terms: %v %v, title %q", out, err, title)
 	}
 	if _, err := a.ExportQuery("SELECT 1", "xlsx"); err != nil || title != "SQL result" {
 		t.Errorf("query: %v, title %q", err, title)
 	}
 	for _, c := range []struct {
 		want   string
-		export func() (string, error)
+		export func() (backend.Written, error)
 	}{
-		{"Current table", func() (string, error) { return a.ExportTable("t", "csv", nil, "") }},
-		{"Marked rows", func() (string, error) { return a.ExportMarked("t", "xlsx", nil) }},
-		{"Current table schema", func() (string, error) { return a.ExportSchema("t", "csv") }},
-		{"Database schema", func() (string, error) { return a.ExportSchema("", "xlsx") }},
-		{"All-tables search result (Excel)", func() (string, error) { return a.ExportSearch("x", nil) }},
+		{"Current table", func() (backend.Written, error) { return a.ExportTable("t", "csv", nil, "", "", false) }},
+		{"Marked rows", func() (backend.Written, error) { return a.ExportMarked("t", "xlsx", nil) }},
+		{"Current table schema", func() (backend.Written, error) { return a.ExportSchema("t", "csv") }},
+		{"Database schema", func() (backend.Written, error) { return a.ExportSchema("", "xlsx") }},
+		{"All-tables search result (Excel)", func() (backend.Written, error) { return a.ExportSearch("x", nil) }},
 	} {
 		title = ""
 		if _, err := c.export(); err != nil || title != c.want {
@@ -423,8 +443,8 @@ func TestExportTermsWritesXLSX(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "report.xlsx")
 	defer func(f func(context.Context, runtime.SaveDialogOptions) (string, error)) { saveFileDialog = f }(saveFileDialog)
 	saveFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return out, nil }
-	if got, err := app.ExportTerms(res, false, "xlsx"); err != nil || got != out {
-		t.Fatalf("ExportTerms = %q, %v", got, err)
+	if got, err := app.ExportTerms(res, false, "xlsx"); err != nil || got != (backend.Written{Path: out, Count: 1}) {
+		t.Fatalf("ExportTerms = %v, %v", got, err)
 	}
 	book, err := excelize.OpenFile(out)
 	if err != nil {
@@ -436,6 +456,58 @@ func TestExportTermsWritesXLSX(t *testing.T) {
 	}
 	if rows, _ := book.GetRows("pontos"); !reflect.DeepEqual(rows, [][]string{{"id", "nome"}, {"1", "gerador a"}}) {
 		t.Errorf("pontos sheet %v", rows)
+	}
+}
+
+// owner 31/12: Export > Whole database writes every table to Excel, SQLite or DuckDB; its box is titled as the item and
+// proposes the name of the open file, never the open file itself; the engine counts the tables
+func TestExportWholeDatabase(t *testing.T) {
+	defer func(f func(context.Context, runtime.SaveDialogOptions) (string, error)) { saveFileDialog = f }(saveFileDialog)
+	dir := t.TempDir()
+	db, err := sql.Open("duckdb", filepath.Join(dir, "db.duckdb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec("CREATE TABLE a AS SELECT 1 AS n; CREATE TABLE b AS SELECT i FROM range(3) r(i)")
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := NewApp()
+	t.Cleanup(func() { _ = app.dbManager.Close() })
+	if _, err := app.open(filepath.Join(dir, "db.duckdb")); err != nil {
+		t.Fatal(err)
+	}
+	for format, name := range map[string]string{"xlsx": "db.xlsx", "sqlite": "db.sqlite", "duckdb": "db (copy).duckdb"} {
+		if v, _ := backend.SQLiteVersion(); format == "sqlite" && v == "" {
+			continue // no embedded sqlite extension (run a build first)
+		}
+		var box runtime.SaveDialogOptions
+		out := filepath.Join(dir, "out."+format)
+		saveFileDialog = func(_ context.Context, o runtime.SaveDialogOptions) (string, error) { box = o; return out, nil }
+		if w, err := app.ExportDatabase(format); err != nil || w != (backend.Written{Path: out, Count: 2}) || box.Title != "Whole database" || box.DefaultFilename != name {
+			t.Errorf("%s: %+v (%v), title %q, name %q", format, w, err, box.Title, box.DefaultFilename)
+		}
+		if format == "xlsx" {
+			book, _ := excelize.OpenFile(out)
+			sheet, _ := book.GetRows("b")
+			if a, _ := book.GetRows("a"); len(sheet) != 4 || len(book.GetSheetList()) != 2 || !reflect.DeepEqual(a, [][]string{{"n"}, {"1"}}) {
+				t.Errorf("sheets %v, a %v, b %v", book.GetSheetList(), a, sheet)
+			}
+			book.Close()
+			continue
+		}
+		back := backend.NewDBManager()
+		if err := back.Connect(out); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := back.GetRowCount("b", ""); n != 3 || err != nil {
+			t.Errorf("%s: b has %d rows (%v)", format, n, err)
+		}
+		if n, err := back.GetRowCount("a", "1"); n != 1 || err != nil {
+			t.Errorf("%s: a has %d rows with its value (%v)", format, n, err)
+		}
+		back.Close()
 	}
 }
 
@@ -522,7 +594,7 @@ func TestConvertedSQLiteLifecycle(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", cache)
 	t.Setenv("XDG_CACHE_HOME", cache)
 	t.Setenv("MDB2SQL_ACCESS_READER", "")
-	mdb := filepath.Join("backend", "testdata", "types.mdb")
+	mdb, _ := filepath.Abs(filepath.Join("backend", "testdata", "types.mdb")) // a relative path is refused, and the test was skipped
 	other := filepath.Join(t.TempDir(), "other.duckdb")
 	db, _ := sql.Open("duckdb", other)
 	db.Exec("CREATE TABLE t (id INTEGER)")
@@ -551,6 +623,14 @@ func TestConvertedSQLiteLifecycle(t *testing.T) {
 	if !app.asksOnExit() {
 		t.Fatal("leaving with the converted file not saved must ask")
 	}
+	// owner 31/12: Export > Whole database is no save: the file is written, leaving still asks and the Access file is converted
+	// again next time
+	defer func(f func(context.Context, runtime.SaveDialogOptions) (string, error)) { saveFileDialog = f }(saveFileDialog)
+	whole := filepath.Join(t.TempDir(), "whole.sqlite")
+	saveFileDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return whole, nil }
+	if w, err := app.ExportDatabase("sqlite"); err != nil || w.Path != whole || w.Count == 0 || w.Rows || !app.asksOnExit() || app.savedConversion(mdb) != "" || app.dbName != "types.mdb" {
+		t.Fatalf("whole database: %+v (%v), asks %v, remembered %q", w, err, app.asksOnExit(), app.savedConversion(mdb))
+	}
 	// another file: nobody is asked, the converted file is deleted
 	if _, err := app.open(other); err != nil || app.dbName != "other.duckdb" || app.converted != "" || !gone(first) {
 		t.Fatalf("another file: %v, open %q, converted %q left=%v", err, app.dbName, app.converted, !gone(first))
@@ -573,7 +653,7 @@ func TestConvertedSQLiteLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	third, saved := app.converted, filepath.Join(dir, "types.sqlite")
-	if err := app.saveTo(saved, "sqlite"); err != nil {
+	if _, err := app.saveTo(saved, "sqlite"); err != nil {
 		t.Fatal(err)
 	}
 	if gone(saved) || gone(third) || app.dbName != "types.mdb" || app.PendingConversion() != "" || app.asksOnExit() {
@@ -593,7 +673,7 @@ func TestConvertedSQLiteLifecycle(t *testing.T) {
 	if got := saveName(dir, app.dbStem(), "duckdb", app.dbPath, app.dbManager.Path()); got != "types.duckdb" {
 		t.Errorf("proposed name %q", got)
 	}
-	if err := app.saveTo(saved, "sqlite"); err == nil || err.Error() != i18n.T("err.exportOverOpen") {
+	if _, err := app.saveTo(saved, "sqlite"); err == nil || err.Error() != i18n.T("err.exportOverOpen") {
 		t.Errorf("save over the open file: %v", err)
 	}
 
@@ -603,7 +683,7 @@ func TestConvertedSQLiteLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	duck := filepath.Join(dir, "duck.duckdb")
-	if err := app.saveTo(duck, "duckdb"); err != nil || app.asksOnExit() {
+	if _, err := app.saveTo(duck, "duckdb"); err != nil || app.asksOnExit() {
 		t.Fatalf("save as DuckDB: %v", err)
 	}
 	if _, err := app.open(second2); err != nil || app.converted != "" || app.dbManager.Source() != backend.SourceDuckDB || app.dbManager.Path() != duck {
@@ -620,14 +700,14 @@ func TestConvertedSQLiteLifecycle(t *testing.T) {
 	if _, err := app.open(third2); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.saveTo(filepath.Join(dir, "sheet.xlsx"), "xlsx"); err != nil || app.asksOnExit() || app.savedConversion(third2) != "" {
+	if _, err := app.saveTo(filepath.Join(dir, "sheet.xlsx"), "xlsx"); err != nil || app.asksOnExit() || app.savedConversion(third2) != "" {
 		t.Fatalf("save as Excel: %v, asks %v, remembered %q", err, app.asksOnExit(), app.savedConversion(third2))
 	}
 	// a save that fails leaves the question in place
 	if _, err := app.open(copyMDB("fail.mdb")); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.saveTo(filepath.Join(dir, "missing", "x.sqlite"), "sqlite"); err == nil || !app.asksOnExit() {
+	if _, err := app.saveTo(filepath.Join(dir, "missing", "x.sqlite"), "sqlite"); err == nil || !app.asksOnExit() {
 		t.Fatalf("failed save: %v, asks %v", err, app.asksOnExit())
 	}
 	// Exit: the UI asked (Exit), nothing more is asked and the converted file is removed
@@ -706,7 +786,7 @@ func TestSavedConversionPersists(t *testing.T) {
 	if got := NewApp().savedConversion(src); got != "" {
 		t.Fatalf("a conversion of an older converter reused: %q", got)
 	}
-	if _, ok := NewApp().settings.Converted[strings.ToLower(src)]; ok {
+	if _, ok := NewApp().settings.Converted[pathKey(src)]; ok {
 		t.Fatal("entry of an older conversion kept")
 	}
 	NewApp().rememberConversion(src, accessKey(src), dest)
@@ -717,7 +797,7 @@ func TestSavedConversionPersists(t *testing.T) {
 	if got := NewApp().savedConversion(src); got != "" {
 		t.Fatalf("changed Access file reused %q", got)
 	}
-	if _, ok := NewApp().settings.Converted[strings.ToLower(src)]; ok {
+	if _, ok := NewApp().settings.Converted[pathKey(src)]; ok {
 		t.Fatal("entry of a changed Access file kept")
 	}
 	NewApp().rememberConversion(src, accessKey(src), dest)

@@ -192,8 +192,9 @@ test "plural: every _one key has its plural key with the same arguments, and fmt
     try t.expectEqualStrings("1 linha", fmtCount(&b, "sql_rows", 1, .{1}));
     try t.expectEqualStrings("1 coluna", fmtCount(&b, "sql_cols", 1, .{1}));
     try t.expectEqualStrings("1 de 1 linha encontrada", fmtCount(&b, "rows_match", 1, .{ 1, 1 }));
-    try t.expectEqualStrings("Exportada 1 linha para T.csv", fmtCount(&b, "status_exported", 1, .{ 1, trCount("unit_rows", 1), "T.csv", "", "" }));
-    try t.expectEqualStrings("Exportadas 3 tabelas para T.sqlite", fmtCount(&b, "status_exported", 3, .{ 3, trCount("unit_tables", 3), "T.sqlite", "", "" }));
+    // 1.5.11: a frase das outras versoes ("N tabelas exportadas para <caminho>")
+    try t.expectEqualStrings("1 linha exportada para T.csv", fmtCount(&b, "status_exported", 1, .{ 1, trCount("unit_rows", 1), "T.csv", "", "" }));
+    try t.expectEqualStrings("3 tabelas exportadas para T.sqlite", fmtCount(&b, "status_exported", 3, .{ 3, trCount("unit_tables", 3), "T.sqlite", "", "" }));
 }
 
 test "Schema nullable column: YES/NO in the screen language, again after a language change" {
@@ -324,6 +325,20 @@ test "texts as in the Go catalog (the reference wording), in the three languages
         .{ "wide_title", "Integer beyond the SQLite limit", "Inteiro fora do limite do SQLite", "Entero fuera del límite de SQLite" },
         .{ "wide_limit", "Save the largest value", "Gravar o maior valor", "Guardar el mayor valor" },
         .{ "wide_text", "Save as text", "Gravar como texto", "Guardar como texto" },
+        // 1.5.11: as etapas e as marcas da Pesquisa Avancada e Exportar > Banco inteiro, os textos do Python
+        .{ "terms_new_search", "New search", "Nova pesquisa", "Nueva búsqueda" },
+        .{ "terms_in_results", "In results", "No resultado", "En el resultado" },
+        .{ "terms_step_tip", "Step {d} ({s}) — click to edit", "Etapa {d} ({s}) — clique para editar", "Etapa {d} ({s}) — clic para editar" },
+        .{ "terms_step_remove", "Remove step {d}", "Remover etapa {d}", "Quitar etapa {d}" },
+        .{ "terms_ask_export", "Export all rows found or only the {d} marked?", "Exportar todas as linhas encontradas ou só as {d} marcadas?", "¿Exportar todas las filas encontradas o solo las {d} marcadas?" },
+        .{ "terms_ask_copy_one", "Copy all rows found in this table or only the {d} marked?", "Copiar todas as linhas encontradas desta tabela ou só a {d} marcada?", "¿Copiar todas las filas encontradas de esta tabla o solo la {d} marcada?" },
+        .{ "terms_all_found", "All found", "Todas as encontradas", "Todas las encontradas" },
+        .{ "terms_marked_rows", "Only the {d} marked", "Só as {d} marcadas", "Solo las {d} marcadas" },
+        .{ "export_whole_db", "Whole database", "Banco inteiro", "Base de datos entera" },
+        // 1.5.11 (dono 31/12): os textos do C++ nas 5
+        .{ "schema_key", "Primary key", "Chave primária", "Clave primaria" },
+        .{ "terms_unmark", "Unmark all", "Desmarcar todas", "Desmarcar todas" },
+        .{ "log_sql_done", "SQL: {s} in {d} ms", "SQL: {s} em {d} ms", "SQL: {s} en {d} ms" },
     };
     inline for (want) |w| {
         inline for (0..3) |l| try t.expectEqualStrings(w[l + 1], @field(catalogs[l], w[0]));
@@ -426,6 +441,7 @@ test "no screen text outside the catalogs (main.zig, src/gui/, dialog.zig, platf
 }
 
 test "no lecturing hints and no copyright line in any catalog" {
+    @setEvalBranchQuota(100_000);
     inline for (catalogs) |C| {
         inline for (comptime keys(C)) |d| {
             const s: []const u8 = @field(C, d);
@@ -448,14 +464,16 @@ test "Data tab count line under the grid: shown of all rows, or of the rows foun
     try t.expectEqualStrings("Tipos: mostrando 1 de 1 linha", fmtCount(&b, "rows_showing", 1, .{ "Tipos", 1, 1 }));
     // aba Dados (item 13 h): a pagina, de quantas (com busca ou filtro: encontradas)
     // com o milhar, como o Python e o Tauri (revisao 30/11; era 36804)
-    try t.expectEqualStrings("T: linhas 1 a 100 de 36.804", fmtCount(&b, "rows_page", 36804, .{ "T", 1, 100, 36804 }));
-    try t.expectEqualStrings("Medições: linha 1 a 1 de 1 encontrada", fmtCount(&b, "rows_page_found", 1, .{ "Medições", 1, 1, 1 }));
-    try t.expectEqualStrings("T: linhas 601 a 604 de 604 encontradas", fmtCount(&b, "rows_page_found", 604, .{ "T", 601, 604, 604 }));
+    try t.expectEqualStrings("T: linhas 1 a 100 de 36.804", fmt(&b, "rows_page", .{ "T", 1, 100, 36804 }));
+    try t.expectEqualStrings("Medições: linha 1 de 1 encontrada", fmt(&b, "row_only_found", .{"Medições"}));
+    try t.expectEqualStrings("T: linhas 601 a 604 de 604 encontradas", fmt(&b, "rows_page_found", .{ "T", 601, 604, 604 }));
     lang = .en;
-    try t.expectEqualStrings("T: rows 101 to 200 of 250", fmtCount(&b, "rows_page", 250, .{ "T", 101, 200, 250 }));
+    try t.expectEqualStrings("T: rows 101 to 200 of 250", fmt(&b, "rows_page", .{ "T", 101, 200, 250 }));
     lang = .es;
-    try t.expectEqualStrings("T: filas 0 a 0 de 0", fmtCount(&b, "rows_page", 0, .{ "T", 0, 0, 0 }));
+    try t.expectEqualStrings("T: filas 0 a 0 de 0", fmt(&b, "rows_page", .{ "T", 0, 0, 0 }));
     try t.expectEqualStrings("T: mostrando 0 de 0 filas", fmtCount(&b, "rows_showing", 0, .{ "T", 0, 0 }));
+    try t.expectEqualStrings("T: mostrando 0 de 0 filas encontradas", fmt(&b, "rows_showing_found", .{ "T", 0, 0 })); // 1.5.11
+    try t.expectEqualStrings("Esta tabla no tiene filas.", tr("empty_no_rows"));
     // Todas as tabelas
     lang = .pt_br;
     try t.expectEqualStrings("1 tabela com linhas que contêm \"campo\"", fmtCount(&b, "global_found", 1, .{ 1, "campo" }));
@@ -509,4 +527,5 @@ test "review 30/11: counts with the thousands mark of the language, as Python" {
     try t.expectEqualStrings("4.452", num(&b, @as(i64, 4452))); // o espanhol tambem com 4 digitos, como o Python
     try t.expectEqualStrings("27", num(&b, @as(u32, 27)));
     try t.expectEqualStrings("-1.000", num(&b, @as(i64, -1000)));
+    try t.expectEqualStrings("SQL: 2 filas, 3 columnas en 1.234 ms", fmt(&b, "log_sql_done", .{ "2 filas, 3 columnas", @as(u64, 1234) })); // 1.5.11
 }

@@ -33,15 +33,47 @@ var readTypes = map[duckdb.StmtType]bool{
 // checkReadOnly prepares every statement of query WITHOUT running any and refuses the query (err.sqlReadOnly) when one
 // of them is not a read; a query the engine cannot parse or bind returns the engine's error
 func checkReadOnly(conn *sql.Conn, query string) error {
+	// duckdb-go's own Prepare runs every statement of a script but the last: the statements are prepared here, one by
+	// one, on that same connection
+	return onConnection(conn, func(raw mapping.Connection) error { return readOnlyOn(raw, query) })
+}
+
+// onConnection runs f with the C connection of conn, which duckdb-go keeps private
+func onConnection(conn *sql.Conn, f func(raw mapping.Connection) error) error {
 	return conn.Raw(func(driverConn any) error {
-		// duckdb-go keeps its C connection private and its own Prepare runs every statement of a script but the
-		// last: the statements are prepared here, one by one, on that same connection
-		f := reflect.ValueOf(driverConn).Elem().FieldByName("conn")
-		if !f.IsValid() || f.Type() != reflect.TypeFor[mapping.Connection]() {
+		field := reflect.ValueOf(driverConn).Elem().FieldByName("conn")
+		if !field.IsValid() || field.Type() != reflect.TypeFor[mapping.Connection]() {
 			return errors.New("cannot classify the SQL: the duckdb-go connection changed")
 		}
-		return readOnlyOn(*(*mapping.Connection)(unsafe.Pointer(f.UnsafeAddr())), query)
+		return f(*(*mapping.Connection)(unsafe.Pointer(field.UnsafeAddr())))
 	})
+}
+
+// lastStatement is the text of the last statement of query, the one whose rows the SQL tab shows, without the ";" and the
+// comments after it, so it fits in a subquery. The parser of the engine tells which ";" ends a statement: a ")" in its
+// place is an error there, and is not inside a text, a quoted name or a comment
+func lastStatement(conn *sql.Conn, query string) (last string, err error) {
+	err = onConnection(conn, func(raw mapping.Connection) error {
+		count := func(text string) mapping.IdxT { // 0 for an error or for comments only
+			var stmts mapping.ExtractedStatements
+			n := mapping.ExtractStatements(raw, text, &stmts)
+			mapping.DestroyExtracted(&stmts)
+			return n
+		}
+		last = query
+		for i := strings.LastIndexByte(query, ';'); i >= 0; i = strings.LastIndexByte(query[:i], ';') {
+			if count(query[:i]+")"+query[i+1:]) > 0 {
+				continue
+			}
+			if count(last[i+1:]) > 0 {
+				last = last[i+1:]
+				return nil
+			}
+			last = query[:i]
+		}
+		return nil
+	})
+	return last, err
 }
 
 // explainPrefix: EXPLAIN [ANALYZE | ANALYSE | (options)] at the start of a query

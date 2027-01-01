@@ -1,6 +1,7 @@
 #include "modelos/ModeloListaTabelas.h"
 
 #include "dominio/Formatacao.h"
+#include "dominio/Idioma.h"
 
 namespace mdb2sql {
 
@@ -11,7 +12,7 @@ namespace mdb2sql {
                 return item.nome;
             }
             if (role == Qt::ToolTipRole) {
-                return item.visao ? QStringLiteral("%1 (view)").arg(item.nome) : item.nome;
+                return item.visao ? t("tables.view").arg(item.nome) : item.nome;
             }
             if (role == Qt::TextAlignmentRole) {
                 return QVariant(static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter));
@@ -65,7 +66,14 @@ namespace mdb2sql {
         return QRegularExpression(padrao, QRegularExpression::CaseInsensitiveOption);
     }
 
-    ModeloListaTabelas::ModeloListaTabelas(QObject* pai) : QAbstractTableModel(pai) {}
+    ModeloListaTabelas::ModeloListaTabelas(QObject* pai) : QAbstractTableModel(pai) {
+        connect(&Idioma::instancia(), &Idioma::mudou, this, [this] {
+            emit headerDataChanged(Qt::Horizontal, 0, TotalColunas - 1);
+            if (!entradas_.isEmpty()) { // the thousands separator of the counts
+                emit dataChanged(index(0, ColunaLinhas), index(rowCount() - 1, ColunaLinhas), {Qt::DisplayRole});
+            }
+        });
+    }
 
     void ModeloListaTabelas::definirEntradas(QList<EntradaCatalogo> entradas) {
         beginResetModel();
@@ -108,8 +116,36 @@ namespace mdb2sql {
         return true;
     }
 
+    void ModeloListaTabelas::alternarFavorita(const QString& nome) {
+        if (!favoritas_.remove(nome)) {
+            favoritas_.insert(nome);
+        }
+        const auto it = indicePorNome_.constFind(nome);
+        if (it != indicePorNome_.cend()) {
+            const QModelIndex idx = index(*it, ColunaNome);
+            emit dataChanged(idx, idx, {Qt::DisplayRole, FavoritaRole});
+        }
+    }
+
+    bool OrdemDasTabelas::lessThan(const QModelIndex& a, const QModelIndex& b) const {
+        const bool favorita = a.data(ModeloListaTabelas::FavoritaRole).toBool();
+        if (favorita != b.data(ModeloListaTabelas::FavoritaRole).toBool()) {
+            return favorita == (sortOrder() == Qt::AscendingOrder);
+        }
+        return QSortFilterProxyModel::lessThan(a, b);
+    }
+
     const QList<EntradaCatalogo>& ModeloListaTabelas::entradas() const {
         return entradas_;
+    }
+
+    QStringList ModeloListaTabelas::nomes() const {
+        QStringList todos;
+        todos.reserve(entradas_.size());
+        for (const EntradaCatalogo& entrada : entradas_) {
+            todos.append(entrada.nome);
+        }
+        return todos;
     }
 
     const EntradaCatalogo* ModeloListaTabelas::entradaPorNome(const QString& nome) const {
@@ -154,6 +190,12 @@ namespace mdb2sql {
         if (role == EhVisaoRole) {
             return item.visao;
         }
+        if (role == FavoritaRole) {
+            return ehFavorita(item.nome);
+        }
+        if (role == Qt::DisplayRole && c == ColunaNome && ehFavorita(item.nome)) {
+            return QStringLiteral("\u2605 ") + item.nome;
+        }
         if (role == EstadoContagemRole) {
             return static_cast<int>(item.estado);
         }
@@ -173,7 +215,7 @@ namespace mdb2sql {
             return {};
         }
         if (role == Qt::DisplayRole) {
-            return section == ColunaNome ? QStringLiteral("Tabela") : QStringLiteral("Linhas");
+            return section == ColunaNome ? t("tables.column_table") : t("tables.column_rows");
         }
         if (role == Qt::TextAlignmentRole) {
             return section == ColunaLinhas

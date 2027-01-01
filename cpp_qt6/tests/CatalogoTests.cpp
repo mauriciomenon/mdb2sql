@@ -114,10 +114,10 @@ private slots:
         const auto entradas = catalogo.listarEntradas();
         QVERIFY2(entradas.has_value(), qPrintable(catalogo.erro()));
         QCOMPARE(entradas->size(), 13); // 12 tables + view ATIVOS
-        QCOMPARE(entradas->first().nome, QStringLiteral("MEDIDA_01")); // file order
+        QCOMPARE(entradas->first().nome, QStringLiteral("ATIVOS")); // alphabetical order
         const auto contagem = catalogo.contarTabela(entradas->first().nome);
         QVERIFY2(contagem.ok, qPrintable(contagem.erro));
-        QCOMPARE(contagem.linhas, qint64(300));
+        QCOMPARE(contagem.linhas, qint64(10));
         const auto visoes = std::count_if(entradas->cbegin(), entradas->cend(),
                                           [](const mdb2sql::EntradaCatalogo& e) { return e.visao; });
         QVERIFY(visoes == 1);
