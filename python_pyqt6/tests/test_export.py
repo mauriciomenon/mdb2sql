@@ -428,6 +428,24 @@ def test_cancel_stops_the_query_that_is_running(manager: DBManager, tmp_path: Pa
     assert manager.fetch_rows("SELECT 1 AS n") == [{"n": 1}]  # o banco continua aberto
 
 
+@pytest.mark.parametrize("suffix", [".csv", ".duckdb"])
+def test_the_table_goes_in_the_order_of_the_grid(manager: DBManager, tmp_path: Path, suffix: str) -> None:
+    # dono 31/12: a coluna do titulo clicado, os NULL no fim e os empates na ordem da tabela
+    with duckdb.connect(str(tmp_path / "o.duckdb")) as conn:
+        conn.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1, 'b'), (2, NULL), (3, 'c'), (4, 'b')) v(id, k)")
+    with DBManager(str(tmp_path / "o.duckdb")) as ordered:
+        out = tmp_path / f"t{suffix}"
+        for sort, ids in ((("k", True), [3, 1, 4, 2]), (("k", False), [1, 4, 3, 2]), (None, [1, 2, 3, 4])):
+            query, params = ordered.select_table("t", sort=sort)
+            export_result(ordered, query, "t", out, _noop, params=params)
+            if suffix == ".csv":
+                lines = out.read_text(encoding="utf-8-sig").splitlines()
+                assert lines[0] == "id,k" and [int(line.split(",")[0]) for line in lines[1:]] == ids
+            else:
+                with duckdb.connect(str(out), read_only=True) as conn:
+                    assert [row[0] for row in conn.execute("SELECT id FROM t").fetchall()] == ids
+
+
 def test_cancel_during_last_table_or_chunk_is_a_cancel(manager: DBManager, tmp_path: Path) -> None:
     # auditoria item 9: Cancelar durante a ultima tabela terminava como sucesso
     for suffix in (".duckdb", ".sqlite", ".xlsx"):

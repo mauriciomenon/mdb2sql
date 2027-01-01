@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 from unittest.mock import Mock
@@ -1656,7 +1657,7 @@ def test_sql_error_clears_the_grid_and_success_clears_the_error(qtbot, window: M
     qtbot.waitUntil(lambda: window._busy == 0 and window.sql_model.rowCount() == 1, timeout=30000)
     assert (window.sql_info.text(), window.status_label.text()) == ("1 row, 1 column", opened)  # o erro saiu da barra
     assert window.sql_info.styleSheet() == window.status_label.styleSheet() == ""
-    assert window.log_unread.isHidden() and window.log_view.toPlainText().endswith("1 row, 1 column")
+    assert window.log_unread.isHidden() and re.search(r"  SQL: 1 row, 1 column in [\d,]+ ms$", window.log_view.toPlainText())
     window.log("next action")  # o erro resolvido nao volta para a barra
     assert window.status_label.text() == opened
 
@@ -3463,6 +3464,8 @@ def test_advanced_search_independent_marks_and_confirmations(real_font, qtbot, m
     book.close()
 
     # Desmarcar na Pesquisa Avancada nao mexe nas marcas da aba Dados
-    window.unmark_all_terms()
+    assert window.terms_unmark_button.isVisible()
+    window.terms_unmark_button.click()
+    assert not window.terms_unmark_button.isVisible()
     assert window.terms_marks["people"] == set() and len(window.marks["people"]) == 1
 

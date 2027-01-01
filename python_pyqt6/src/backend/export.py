@@ -299,13 +299,16 @@ def export_csv_folder(
     return len(sheets)
 
 
-def schema_export_query(manager: DBManager, tables: Sequence[str], by_table: bool = True) -> tuple[str, list[Any]]:
-    """Schema como na aba Schema: Coluna, Tipo, Aceita nulo (Sim/Nao no idioma da tela); by_table: com a Tabela antes."""
+def schema_export_query(manager: DBManager, tables: Sequence[str], by_table: bool = True,
+                        key: bool = False) -> tuple[str, list[Any]]:
+    """Schema como na aba Schema: Coluna, Tipo, Aceita nulo (Sim/Nao no idioma da tela) e, com key, Chave primaria;
+    by_table: com a Tabela antes."""
     source, params = manager.schema_query(tables)
     names = [quote(tr(key)) for key in ("tables.column_table", "schema.column", "schema.type", "schema.nullable")]
     first = f"table_name AS {names[0]}, " if by_table else ""
+    last = f", nullif(pk, 0) AS {quote(tr('schema.key'))}" if key else ""
     query = (f"SELECT {first}column_name AS {names[1]}, data_type AS {names[2]}, CASE WHEN required THEN ? ELSE ? END"
-             f" AS {names[3]} FROM ({source})")
+             f" AS {names[3]}{last} FROM ({source})")
     return query, [tr("schema.no"), tr("schema.yes"), *params]
 
 

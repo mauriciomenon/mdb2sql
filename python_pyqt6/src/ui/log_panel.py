@@ -53,6 +53,10 @@ class LogPanel:
         self._t(copy_all.setText, "log.copy_all")
         copy_all.setAutoRaise(True)
         copy_all.clicked.connect(self.copy_log)
+        self.log_clear_button = clear = QToolButton()  # dono 31/12: as cinco versoes
+        self._t(clear.setText, "terms.clear")
+        clear.setAutoRaise(True)
+        clear.clicked.connect(self.clear_log)
         self.log_collapse = QToolButton()
         self.log_collapse.setArrowType(Qt.ArrowType.DownArrow)
         self.log_collapse.setAutoRaise(True)
@@ -68,6 +72,7 @@ class LogPanel:
         header_layout.addWidget(title)
         header_layout.addStretch(1)
         header_layout.addWidget(copy_all)
+        header_layout.addWidget(clear)
 
         self.log_dock = QDockWidget(self)
         self._t(self.log_dock.setWindowTitle, "log.title")
@@ -95,6 +100,10 @@ class LogPanel:
             if self.log_dock.isHidden():
                 self._unread[level] += 1
         self._refresh_log_status()
+
+    def clear_log(self) -> None:
+        self.log_view.clear()
+        self.copy_log_action.setEnabled(False)
 
     def set_log_visible(self, visible: bool) -> None:
         self.log_action.setChecked(bool(visible))

@@ -428,11 +428,14 @@ class TermsTab:
         self._t(self.terms_only_marked_box.setText, "mark.only")
         self.terms_only_marked_box.setContentsMargins(0, 0, 6, 0)
         self.terms_only_marked_box.toggled.connect(self._set_terms_only_marked)
-        self.terms_only_marked_box.hide()
+        self.terms_unmark_button = self._button("terms.unmark", self.unmark_all_terms)  # dono 31/12: as cinco versoes
+        self._show_term_mark_tools(False)
         info_row = QHBoxLayout()
         info_row.setContentsMargins(0, 0, 0, 0)
+        info_row.setSpacing(theme.BAR_GAPS[0])
         info_row.addWidget(self.terms_info, 1)
         info_row.addWidget(self.terms_only_marked_box)
+        info_row.addWidget(self.terms_unmark_button)
         results = self.terms_results = ResultArea(Qt.Orientation.Horizontal)
         results.setChildrenCollapsible(False)
         results.addWidget(self.terms_found)
@@ -760,7 +763,12 @@ class TermsTab:
         if hasattr(self, "terms_model"):
             self.terms_model.marks = set()
             self._check_terms_only_marked(False)
-            self.terms_only_marked_box.hide()
+            self._show_term_mark_tools(False)
+
+    def _show_term_mark_tools(self, visible: bool) -> None:
+        # so com linha marcada na tabela mostrada
+        self.terms_only_marked_box.setVisible(visible)
+        self.terms_unmark_button.setVisible(visible)
 
     def _check_terms_only_marked(self, checked: bool) -> None:
         self.terms_only_marked_box.blockSignals(True)
@@ -804,7 +812,7 @@ class TermsTab:
     def _update_terms_info(self, table: str, loaded_count: int) -> None:
         if self.terms_result is None or not table or table not in self.terms_result["rows"]:
             self.terms_info.clear()
-            self.terms_only_marked_box.hide()
+            self._show_term_mark_tools(False)
             return
         marks = self.terms_marks.get(table, set())
         # a linha desmarcada fica na grade ate a proxima consulta: o total nunca e menor que as linhas na tela
@@ -813,7 +821,7 @@ class TermsTab:
         text = counted("status.showing", total, table=table, loaded=num(loaded_count))
         if marks:
             text += counted("mark.count", len(marks))
-        self.terms_only_marked_box.setVisible(bool(marks))
+        self._show_term_mark_tools(bool(marks))
         self._set_message(self.terms_info, text, log=False)
 
     def _keep_pasted_terms(self) -> None:
@@ -835,7 +843,7 @@ class TermsTab:
         self.terms_found.blockSignals(False)
         self.terms_model.set_rows([])
         self.terms_info.clear()
-        self.terms_only_marked_box.hide()
+        self._show_term_mark_tools(False)
         self.not_found_edit.clear()
         self._not_found_selectable(False)
         self._show_terms_summary()

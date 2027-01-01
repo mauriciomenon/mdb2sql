@@ -151,7 +151,7 @@ class Exporting:
         if self.manager is None or self.loaded_table is None:
             return
         # o que a grade conta, lido antes da pergunta (a tela pode mudar enquanto ela esta aberta)
-        table, filters, search = self.loaded_table[0], list(self.loaded_filters), self.loaded_search
+        table, filters, search, sort = self.loaded_table[0], list(self.loaded_filters), self.loaded_search, self.loaded_sort
         found = self.ask_found_rows(self.matched_rows) if search.split() or filters else False
         if found is None:
             return
@@ -162,7 +162,7 @@ class Exporting:
             manager = self.manager
 
             def task(report, cancel, **wide):
-                query, params = manager.select_table(table, filters, search)
+                query, params = manager.select_table(table, filters, search, sort=sort)  # na ordem da grade (dono 31/12)
                 return export_result(manager, query, table, out, report, cancel, params, **wide)
 
             self._start_export(out, task, "rows")
@@ -190,11 +190,11 @@ class Exporting:
                 manager, query, "query", out, report, cancel, **wide), "rows")
 
     def export_table_schema_as(self, suffix: str) -> None:
-        # Coluna, Tipo, Aceita nulo (como a aba Schema): <tabela>_schema
+        # as colunas da aba Schema: <tabela>_schema
         if self.manager is None or self.loaded_table is None:
             return
         table, manager = self.loaded_table[0], self.manager
-        query, params = schema_export_query(manager, [table], by_table=False)
+        query, params = schema_export_query(manager, [table], by_table=False, key="key" in self.loaded_schema[0])
         out = self._ask_save_path(tr("export.table_schema"), f"{table}_schema", (suffix,))
         if out is not None:
             self._start_export(out, lambda report, cancel: export_result(

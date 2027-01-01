@@ -119,7 +119,8 @@ Tabs:
     order, `<table>_marcadas`). A row is identified by the engine rowid (DuckDB and SQLite tables, also the
     converted Access); in a view or a SQLite `WITHOUT ROWID` table by all its values, so identical rows mark
     together.
-- **Schema**: columns, types and nullability (Yes / No), 6 px more on each side of the text.
+- **Schema**: columns, types, nullability (Yes / No) and, when the table has one, the primary key (the place of the column in
+  it), 6 px more on each side of the text.
 - **SQL**: SQL (DuckDB dialect) over the open database, run with Ctrl+Enter (in the SQL box) or Run. Only reading commands
   run (SELECT/WITH, SHOW, DESCRIBE, EXPLAIN, SUMMARIZE, reading PRAGMA, by the DuckDB statement type); anything else
   is refused before it runs ("The SQL tab only reads the database"), so the file, the converted copy and the memory
@@ -180,7 +181,7 @@ Menus:
   (Current table / All tables), Only marked rows, Go to the table list, Run SQL (Ctrl+Enter in the SQL box), Templates..., Search terms
   (Enter in the terms box), Log. The tables panel cannot be closed.
   The **Log** panel, at the bottom (about 10% of the height, drag the edge to resize), lists the messages of the
-  session with the time, in the app font like the rest of the window (selectable, Ctrl+C, "Copy all"). It always starts collapsed; the arrow in its header and the arrow at the left of the status bar collapse and expand it. While
+  session with the time, in the app font like the rest of the window (selectable, Ctrl+C, "Copy all", "Clear"), and how long each query of the SQL tab took. It always starts collapsed; the arrow in its header and the arrow at the left of the status bar collapse and expand it. While
   it is collapsed, the status bar shows the most important message (last error in red, then last warning, then
   the last action) and, at its right end, the number of errors and warnings not seen yet; a click on the message
   opens the log. The status bar is one line: a long message ends with "…" and its tooltip has the whole text.
@@ -235,7 +236,7 @@ Other distributions: the warning lists the missing libraries without a command.
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
   tables open normally; the export of the whole file stops with an error.
-- Sort, search and filters run on the whole table in the database; the grid displays up to the selected Rows page size (50–1000 or Fit to window).
+- Sort, search and filters run on the whole table in the database; the grid displays up to the selected Rows page size (50–1000 or Fit to window). Export > Current table writes the rows in the order of the grid.
 - Every file is opened read-only and the SQL tab only reads: changes are made in a saved copy with another tool.
 - Excel limits: text longer than 32,767 characters is cut; dates before 1900 are written as text.
 - The Windows exe and installer are not code-signed. macOS, Arch and BSD builds are not provided in this version.

@@ -540,7 +540,7 @@ def test_log_panel_collapsed_shows_the_most_important_line(qtbot) -> None:
     # clique na mensagem reexibe o log e zera os nao lidos; a seta do cabecalho (1.5.3: a esquerda, como as outras 3) recolhe
     qtbot.mouseClick(win.status_label, Qt.MouseButton.LeftButton)
     assert not win.log_dock.isHidden() and win.log_unread.isHidden()
-    assert (win.log_toggle.arrowType(), (h := win.log_dock.titleBarWidget().layout()).indexOf(win.log_collapse), h.indexOf(win.log_copy_button)) == (Qt.ArrowType.DownArrow, 0, h.count() - 1)
+    assert (win.log_toggle.arrowType(), (h := win.log_dock.titleBarWidget().layout()).indexOf(win.log_collapse), h.indexOf(win.log_copy_button), h.indexOf(win.log_clear_button)) == (Qt.ArrowType.DownArrow, 0, h.count() - 2, h.count() - 1)
     assert "SQL error: boom" in win.log_view.toPlainText()
     bar = win.log_view.verticalScrollBar()
     qtbot.waitUntil(lambda: bar.maximum() > 0 and bar.value() == bar.maximum(), timeout=5000)
@@ -549,6 +549,8 @@ def test_log_panel_collapsed_shows_the_most_important_line(qtbot) -> None:
     assert win.log_dock.isHidden()
     win.log_toggle.click()
     assert not win.log_dock.isHidden()
+    win.log_clear_button.click()
+    assert win.log_view.toPlainText() == "" and not win.copy_log_action.isEnabled()
     again = MainWindow()  # proxima abertura: recolhido, mesmo tendo ficado aberto (BRIEF 18 d, igual nas 4)
     qtbot.addWidget(again)
     again.show()
