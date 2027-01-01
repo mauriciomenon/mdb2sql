@@ -184,11 +184,13 @@ pub const Out = struct {
     key: ?query.RowKey = null, // open, select: identidade de linha da tabela
     marked: usize = 0, // open, select, reload: as primeiras linhas de `data` sao as marcadas
     total: u64 = 0, // linhas da tabela que casam com a busca e os filtros (mais as marcadas, no topo)
+    found: u64 = 0, // so as que casam, sem olhar as marcadas: as que a exportacao das encontradas grava
     result: ?dbm.Grid = null, // sql
     sql_ms: u64 = 0, // sql: o tempo da consulta
     exported: u64 = 0, // export: tabelas ou linhas gravadas
     converted: access.TempPath = .{}, // open de Access: o SQLite temporario (len 0 = nenhum)
     reattached: bool = false, // open que falhou depois de soltar o anterior: ele foi anexado de novo (sem a Pesquisa Avancada)
+    relisted: bool = false, // reattached, e a lista de tabelas mudou no disco: os indices da tela sao de outras tabelas
     hits: []Hit = &.{}, // search_all: tabelas com linhas encontradas
     terms: ?terms.Result = null, // terms: o resultado (a grade da 1a tabela vem em `data`)
     term_marks: ?Marks = null, // terms: as marcas que continuam no resultado
@@ -274,12 +276,16 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
             var prev_buf: [@import("settings.zig").path_max]u8 = undefined;
             const prev_source = db.source;
             const prev = db.sourcePath(&prev_buf);
+            const prev_list = listHash(db.table_names);
             errdefer if (prev) |p| if (!db.isOpen()) {
+                db.returning.store(true, .release);
+                defer db.returning.store(false, .release);
                 db.openReadOnly(p) catch {}; // sumiu ou estragou nesse meio tempo: nada aberto, como antes
                 if (db.isOpen()) {
                     db.source = prev_source;
                     out.source = null;
                     out.reattached = true;
+                    out.relisted = listHash(db.table_names) != prev_list;
                 }
             };
             if (kind == .access) {
@@ -297,11 +303,19 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
             // a lista e a 1a tabela vao para a tela sem esperar as contagens (o trabalho .counts, depois)
             const names = db.table_names;
             if (names.len == 0) return;
-            var index: usize = 0;
+            // a 1a da lista que se le: uma view sobre tabela apagada (412) so da o erro dela quando o usuario a abre
+            var index: usize = for (names, 0..) |n, i| {
+                if (!db.isBroken(n)) break i;
+            } else 0;
             for (names, 0..) |n, i| {
                 if (std.ascii.eqlIgnoreCase(n, req.table_name)) index = i;
             }
-            try loadFirst(db, gpa, index, req, progress, out);
+            loadFirst(db, gpa, index, req, progress, out) catch |e| {
+                // o Cancelar durante a 1a tabela vale como antes dela: o arquivo de antes fica, com o convertido nao salvo dele
+                if (!progress.cancel.load(.monotonic)) return e;
+                dropOpened(db, env.io, out);
+                return error.Canceled;
+            };
         },
         // !T: Row counts of the table list (the Rows column), a job of its own after the open: 32 tables per query,
         // stopping between blocks (Cancel, another file opening, this one closing: Slot.stopCounts)
@@ -359,6 +373,15 @@ fn exec(db: *dbm.Db, gpa: Allocator, env: Env, req: *const Req, progress: *expor
             out.copied = try terms.copyText(db, gpa, res, res.tables[req.terms_hit], req.marks, progress);
         },
     }
+}
+
+fn listHash(names: []const []const u8) u64 {
+    var h: std.hash.Wyhash = .init(0);
+    for (names) |n| {
+        h.update(n);
+        h.update("\x00");
+    }
+    return h.final();
 }
 
 // Colunas de todas as tabelas do arquivo aberto (tabela, coluna), na ordem das colunas
@@ -430,7 +453,7 @@ fn tableSpec(db: *dbm.Db, req: *const Req) !query.Spec {
         .columns = req.columns,
         .search = std.mem.sliceTo(&req.search, 0),
         .criteria = req.filters,
-        .sort_column = if (req.sort_col) |c| req.columns[c] else null,
+        .sort_column = if (req.sort_col) |c| if (c < req.columns.len) req.columns[c] else null else null,
         .sort_desc = req.sort_desc,
         .key = req.key,
         .marks = req.marks,
@@ -580,9 +603,13 @@ fn loadTable(db: *dbm.Db, index: usize, search: []const u8, limit: u32, marks: [
 fn loadRows(db: *dbm.Db, spec: query.Spec, only_marked: bool, out: *Out) dbm.Error!void {
     if (spec.marks.len == 0 and !only_marked) {
         out.total = try db.count(spec);
+        out.found = out.total;
         out.data = try db.page(spec);
         return;
     }
+    var plain = spec;
+    plain.marks = &.{};
+    if (std.mem.trim(u8, spec.search, &std.ascii.whitespace).len > 0 or spec.criteria.len > 0) out.found = try db.count(plain);
     var top_spec = spec;
     top_spec.marked = .only;
     top_spec.limit = 0;
@@ -657,6 +684,7 @@ pub const Slot = struct {
         if (!s.busy()) return;
         s.progress.cancel.store(true, .monotonic);
         s.db.interrupt();
+        access.stopTools();
     }
 
     // O pedido fica com copias das marcas: a tela marca e desmarca na hora, com o trabalho rodando. Valem ate o pedido
@@ -1035,6 +1063,60 @@ test "review 16/12: an open canceled after the open file left attaches that file
         try t.expect(std.mem.endsWith(u8, db.sourcePath(&got).?, "open.duckdb")); // o anterior (o DuckDB guarda o caminho dele)
         try t.expectEqual(3, db.table_names.len);
     }
+}
+
+test "1.5.11: Cancel while the first table of a file loads gives the file open before back" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b1: [256]u8 = undefined;
+    const path = dbm.tmpPath(&b1, &tmp, "open.duckdb");
+    try dbm.makeSample(path);
+    var b2: [256]u8 = undefined;
+    const slow = dbm.tmpPath(&b2, &tmp, "slow.duckdb");
+    {
+        // a 1a da lista levaria horas para contar
+        var w = dbm.Db.init(t.allocator);
+        defer w.close();
+        try w.open(slow, false);
+        try w.exec("CREATE VIEW a_slow AS SELECT range AS n FROM range(1000000000000) WHERE hash(range) % 7 = 3");
+    }
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.openReadOnly(path);
+    var slot: Slot = .{ .db = &db, .gpa = t.allocator, .env = .{ .io = t.io }, .req = .{ .kind = .open } };
+    setZ(&slot.req.path, slow);
+    try slot.start();
+    const t0 = stamp();
+    var out = while (true) {
+        if (since(t0) > 700) slot.cancel(); // o ATTACH ja passou: a contagem da 1a tabela esta rodando
+        if (slot.poll()) |o| break o;
+        try std.Thread.yield();
+    };
+    defer out.deinit(t.allocator);
+    try t.expectEqual(@as(?anyerror, error.Canceled), out.err);
+    try t.expect(out.reattached and keptPrevious(&out, &db));
+    var got: [256]u8 = undefined;
+    try t.expect(std.mem.endsWith(u8, db.sourcePath(&got).?, "open.duckdb"));
+}
+
+test "1.5.11: a file whose first view does not run opens on the first table that does" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = dbm.tmpPath(&buf, &tmp, "view.sqlite");
+    var db = dbm.testDb();
+    defer db.close();
+    try dbm.sqliteFile(&db, path, &.{ "CREATE TABLE gone (id INTEGER)", "CREATE VIEW a_broken AS SELECT * FROM gone", "DROP TABLE gone", "CREATE TABLE good (id INTEGER)", "INSERT INTO good VALUES (1)" }, &.{});
+    var req: Req = .{ .kind = .open };
+    setZ(&req.path, path);
+    var p: exporter.Progress = .{};
+    var out = run(&db, t.allocator, .{ .io = t.io }, &req, &p);
+    defer out.deinit(t.allocator);
+    try t.expectEqual(null, out.err);
+    try t.expectEqualStrings("a_broken", db.table_names[0]);
+    try t.expectEqualStrings("good", db.table_names[out.table.?]);
+    try t.expectEqual(1, out.data.?.rows.len);
 }
 
 fn stamp() std.Io.Timestamp {
@@ -1530,10 +1612,18 @@ test "marked rows (item 31): always on top in table order during other searches,
     const out_csv = dbm.tmpPath(&b3, &tmp, "people_marcadas.csv");
     var req: Req = .{ .kind = .export_, .export_kind = .marked_csv, .table = out_table(&db, "people"), .columns = sel.columns, .key = sel.key, .marks = &keys };
     setZ(&req.search, "nada"); // a busca da tela nao vale para as marcadas
+    req.sort_col = 9; // nem a ordem, que pode ser a de outra tabela (com mais colunas)
     req.setDest(out_csv);
     try t.expectEqual(2, try exportJob(&db, t.allocator, .{ .io = t.io }, &req, &p));
     var cbuf: [256]u8 = undefined;
     try t.expectEqualStrings("\xEF\xBB\xBFid,name,score\r\n1,Ação,10.5\r\n4,Zé,20.0\r\n", try std.Io.Dir.cwd().readFile(t.io, out_csv, &cbuf));
+
+    // a marcada fora da pesquisa conta no total da grade, mas nao nas encontradas (as que a exportacao delas grava)
+    var hit: Out = .{ .kind = .select };
+    defer hit.deinit(t.allocator);
+    try loadTable(&db, out_table(&db, "people"), "acao", 100, &.{sel.data.?.keys[1]}, &hit);
+    try t.expectEqual(3, hit.total);
+    try t.expectEqual(2, hit.found);
 
     // o Access convertido e lido como SQLite: rowid do SQLite
     try db.openReadOnly(lite);

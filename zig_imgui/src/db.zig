@@ -387,6 +387,8 @@ pub const Db = struct {
     // todos cabem; null = lida como texto. Memoria em keyed_arena
     loose: std.StringHashMapUnmanaged([]const ?[]const u8) = .empty,
     fitted: bool = false, // fitStored ja leu este arquivo
+    // o arquivo de antes voltando depois do Cancelar (worker.exec): outro clique no Cancelar parava a volta dele
+    returning: std.atomic.Value(bool) = .init(false),
 
     pub fn init(gpa: Allocator) Db {
         return .{ .gpa = gpa, .tables = .{ .arena = .init(gpa) }, .keyed_arena = .init(gpa) };
@@ -887,7 +889,7 @@ pub const Db = struct {
 
     // Interrompe a consulta em andamento; pode ser chamada de outra thread
     pub fn interrupt(self: *Db) void {
-        if (self.conn != null) c.duckdb_interrupt(self.conn);
+        if (self.conn != null and !self.returning.load(.acquire)) c.duckdb_interrupt(self.conn);
     }
 
     // Executa SQL com parametros '?' em fluxo (ver Rows)

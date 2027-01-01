@@ -104,7 +104,7 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
             r.key = app.data_key;
             // a tabela inteira com a contagem que falhou: total 0 (desconhecido, a caixa de andamento ja trata), nunca o da
             // pesquisa da tela (PR 36)
-            r.total_hint = if (!whole or index >= app.counts.len) app.total else if (app.counts[index] != dbm.Db.uncounted) app.counts[index] else 0;
+            r.total_hint = if (!whole or index >= app.counts.len) app.found else if (app.counts[index] != dbm.Db.uncounted) app.counts[index] else 0;
         },
         .schema, .dbschema => |what| {
             // o esquema da aba Esquema (coluna, tipo, aceita nulo e a chave, quando ela a mostra) ou o do banco (com a tabela
@@ -133,6 +133,12 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
             r.columns = app.col_names;
             r.key = app.data_key;
             r.marks = app.marksOf(index);
+            // o pedido guarda a ordem e os filtros da ultima recarga, que pode ser de outra tabela: a coluna 9 dela numa de 3
+            // derrubava o programa
+            r.sort_col = null;
+            r.sort_desc = false;
+            r.filters = &.{};
+            r.search = @splat(0);
             r.total_hint = r.marks.len;
         },
         .result => {
@@ -262,10 +268,10 @@ pub fn drawExportScope(app: *App) void {
     defer dialogs.endModal("export_scope");
     var mb: [600]u8 = undefined;
     var fb: [160]u8 = undefined;
-    const labels = [_][*:0]const u8{ tr("export_whole"), i18n.fmtCountZ(&fb, "export_found", app.total, .{app.total}), tr("cancel") };
+    const labels = [_][*:0]const u8{ tr("export_whole"), i18n.fmtCountZ(&fb, "export_found", app.found, .{app.found}), tr("cancel") };
     // "So as N linhas encontradas" tem o numero: a largura dele nos 3 idiomas, como a tela mostra (com o milhar)
-    const bw = dbm.screen.exportScopeWidth(app.total, textWidth, px(32));
-    const c = choiceBody(i18n.fmtCount(&mb, "export_ask", app.total, .{app.total}), &labels, &.{ "whole", "found", "cancel" }, bw) orelse return;
+    const bw = dbm.screen.exportScopeWidth(app.found, textWidth, px(32));
+    const c = choiceBody(i18n.fmtCount(&mb, "export_ask", app.found, .{app.found}), &labels, &.{ "whole", "found", "cancel" }, bw) orelse return;
     if (c < 2) {
         app.export_scope = if (c == 0) .whole else .found;
         app.want_export = kind;

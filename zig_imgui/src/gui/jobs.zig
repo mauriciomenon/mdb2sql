@@ -145,10 +145,23 @@ pub fn apply(app: *App, result: worker.Out) void {
                 app.counts_due = app.db.isOpen() and app.counts.len != app.db.table_names.len;
                 // o anterior anexado de novo (worker .open): a tabela dos termos da Pesquisa Avancada saiu com ele
                 if (out.reattached) app.clearTerms();
+                if (out.relisted) { // as tabelas mudaram no disco: nada guardado pelo indice delas vale
+                    app.clearTable();
+                    app.clearGlobal();
+                    app.dropSteps();
+                    app.list_pick = null;
+                    app.want_select = null;
+                    app.want_reload = false;
+                    app.gpa.free(app.counts);
+                    app.counts = &.{};
+                    app.resetMarks(app.db.table_names.len);
+                    app.counts_due = true;
+                }
             } else {
                 app.page = 0; // so quando a abertura troca o arquivo (antes no pedido: o anterior mantido voltava a pagina)
                 app.page_at = null;
                 app.dropConverted(); // o convertido do anterior (o ATTACH dele saiu na troca, db.attachAs)
+                app.dropQuestions();
                 app.clearTable();
                 app.clearResult();
                 app.clearGlobal();
@@ -183,7 +196,7 @@ pub fn apply(app: *App, result: worker.Out) void {
                 // a coluna Linhas vem depois, pelo trabalho .counts (update o dispara quando nada mais foi pedido), tambem com a
                 // 1a tabela da lista sem abrir (a view sobre tabela apagada): as outras ficavam sem a contagem
                 app.counts_due = app.db.isOpen();
-                if (app.db.isOpen() and out.err == null) {
+                if (app.db.isOpen()) { // com a 1a tabela que nao abre tambem: o erro dela vem depois, no fail do fim
                     app.setLoadedStatus(true);
                     app.rememberDir(zstr(&app.slot.req.path));
                     // capturas de tela: so o nome do arquivo na caixa (a pasta tem o nome do usuario)
@@ -249,6 +262,8 @@ pub fn apply(app: *App, result: worker.Out) void {
             }
         },
         .reload => if (out.err == null) {
+            app.failed_search = @splat(0);
+            app.found = out.found;
             if (app.data) |*old| old.deinit();
             app.data = out.data;
             out.data = null;
@@ -348,8 +363,14 @@ pub fn apply(app: *App, result: worker.Out) void {
         app.gpa.free(app.slot.req.hits);
         app.slot.req.hits = &.{};
         app.saving = false;
-        if (out.err != null) app.exit_save = false; // nao salvou: o programa fica aberto
+        if (out.err) |e| {
+            app.exit_save = false; // nao salvou: o programa fica aberto
+            // com a pergunta "Sair cancela a exportacao" na tela: fica aberto, para o erro ser visto
+            if (e != error.Canceled and app.exit_ask == .export_running) app.exit_ask = null;
+        }
     }
+    // o arquivo abriu e a 1a tabela nao: o erro e o dela, e nao "Nao foi possivel abrir o arquivo"
+    if (out.kind == .open and out.source != null and app.db.isOpen()) app.slot.req.kind = .select;
     // a tabela pedida pela lista de Todas as tabelas chegou ou falhou (R4-3; depois do restoreApplied da recarga)
     if (out.kind == .select or out.kind == .reload) app.pickDone(out.err == null);
     if (out.err) |e| return app.fail(if (out.kind == .sql) &app.sql_msg else &app.status, e);
@@ -434,6 +455,8 @@ pub fn takeTable(app: *App, out: *worker.Out, search: []const u8) void {
     app.data_key = out.key;
     app.marked_top = out.marked;
     app.total = out.total;
+    app.found = out.found;
+    app.failed_search = @splat(0);
     copyZ(&app.search, search);
     copyZ(&app.applied_search, search);
     app.search_wait.due = null; // tecla pendente da tabela anterior nao busca nesta

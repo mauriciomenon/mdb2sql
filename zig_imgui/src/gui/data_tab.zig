@@ -71,7 +71,7 @@ pub fn drawData(app: *App) void {
     if (back) ig.igSetNextItemAllowOverlap();
     if (plainEnter(ig.igInputTextWithHint("##search", hint, &app.search, app.search.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null))) {
         app.runSearch();
-    } else if (ig.igIsItemEdited()) app.search_wait.edited(ig.igGetTime());
+    } else if (ig.igIsItemEdited() and (app.search[0] == 0 or !std.mem.eql(u8, zstr(&app.search), zstr(&app.failed_search)))) app.search_wait.edited(ig.igGetTime());
     itemTooltip(tr("search_rule"));
     if (back) backButton(app);
     ig.igEndGroup();

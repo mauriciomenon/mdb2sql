@@ -198,7 +198,7 @@ pub fn step(c: *Capture, app: *App) void {
             app.ask_wide = null;
             app.exit_ask = null;
             app.display_warning = null;
-            if (st == .export_scope) app.total = c.dlg_total;
+            if (st == .export_scope) app.found = c.dlg_total;
             if (st == .columns) app.scope = app.prefs.search_scope;
             return next(c);
         },
@@ -238,8 +238,8 @@ fn open(c: *Capture, app: *App, st: State) void {
         .prefs_terms, .prefs_search => app.want_tab = .terms,
         .export_scope => {
             // "So as 1.234.567 linhas encontradas": o botao com o maior numero
-            c.dlg_total = app.total;
-            app.total = 1_234_567;
+            c.dlg_total = app.found;
+            app.found = 1_234_567;
             app.ask_export = .table_csv;
         },
         // a pergunta de substituir da exportacao para pasta (o Esc e o Nao: nada e gravado)

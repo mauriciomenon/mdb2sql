@@ -113,6 +113,7 @@ pub fn restoreApplied(app: *App) void {
     app.only_marked = app.shown_only;
     // em Todas as tabelas a caixa e da lista; com outra tabela na fila (revisao 16/12, R4-3), a caixa e do pedido dela
     if (!app.listsAll() and app.want_select == null) {
+        app.failed_search = app.slot.req.search;
         app.search = app.applied_search;
         app.search_wait.due = null;
     }

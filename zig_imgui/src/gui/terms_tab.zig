@@ -115,6 +115,7 @@ pub fn drawTerms(app: *App) void {
     if (app.focus_terms) ig.igSetKeyboardFocusHere(0);
     app.focus_terms = false;
     if (empty) ig.igPushStyleColor_U32(ig.ImGuiCol_FrameBg, 0);
+    widgets.escKeepsText("##terms");
     if (ig.igInputTextEx("##terms", null, app.terms_text.ptr, @intCast(app.terms_text.len), .{ .x = -1, .y = box_h - steps_h }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue | ig.ImGuiInputTextFlags_CtrlEnterForNewLine | ig.ImGuiInputTextFlags_WordWrap, null, null)) app.want_terms = true;
     if (empty) ig.igPopStyleColor(1);
     ig.igPopID();

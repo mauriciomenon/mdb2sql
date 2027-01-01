@@ -258,7 +258,7 @@ pub const Settings = struct {
     pub fn save(s: *const Settings, io: Io, path: []const u8) !void {
         if (std.fs.path.dirname(path)) |dir| try Io.Dir.cwd().createDirPath(io, dir);
         var tmp_buf: [path_max]u8 = undefined;
-        const tmp = try std.fmt.bufPrint(&tmp_buf, "{s}.tmp", .{path});
+        const tmp = try std.fmt.bufPrint(&tmp_buf, "{s}.{d}.tmp", .{ path, @import("access.zig").pid() }); // duas copias abertas
         {
             const file = try Io.Dir.cwd().createFile(io, tmp, .{});
             defer file.close(io);

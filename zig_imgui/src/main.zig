@@ -404,6 +404,7 @@ fn run(init: std.process.Init) !void {
         if (dropped[0] != 0) {
             // abrindo um arquivo: o arrastado e ignorado, como o Abrir... (ele trocava o arquivo que acabou de abrir)
             if (!app.opening()) {
+                ig.igClearActiveID(); // a caixa do caminho com o foco regravava o texto dela por cima
                 app.setPath(zstr(&dropped));
                 app.want_open = true;
             }

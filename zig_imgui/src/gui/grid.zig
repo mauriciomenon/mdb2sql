@@ -91,6 +91,10 @@ pub const GridSel = struct {
     }
 };
 
+// bytes de uma celula desenhados: o ImGui faz a conta do texto inteiro a cada quadro, e uma foto de alguns MB parava a janela
+// shortcut: the rest is not on the screen; copy, filter and export take the whole value
+const max_cell_bytes = 2000;
+
 // shortcut: an ImGui table takes fewer than 512 columns (its assert stops the program at 512), the row number and the mark
 // boxes are two of them; the others stay out of the grid and count as hidden
 const max_grid_cols = 511 - 2;
@@ -322,7 +326,7 @@ pub fn drawGrid(id: [*:0]const u8, g: *const dbm.Grid, sort: ?Sort, sel: *GridSe
                 // DOUBLE inteiro sem ".0" so na tela; a celula (copia, filtro) segue com o texto original
                 const float = c < g.float_cols.len and g.float_cols[c];
                 const disp: ?[]const u8 = if (cell) |s|
-                    (if (float) dbm.gridtools.wholeFloatText(s) else s)
+                    (if (float) dbm.gridtools.wholeFloatText(s) else dbm.gridtools.cutUtf8(s, max_cell_bytes))
                 else if (prefs.show_null) tr("null_text") else null;
                 if (disp) |txt| {
                     ig.igSameLine(0, 0);

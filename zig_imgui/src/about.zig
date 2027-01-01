@@ -818,7 +818,7 @@ test "static: the drawing calls the decisions that screen.zig tests by running t
     for ([_][]const u8{
         "return dbm.screen.commonWidth(&dbm.screen.same_keys, textWidth, px(32), 0);",
         "return dbm.screen.dialogWidth(keys, textWidth, px(32));",
-        "const bw = dbm.screen.exportScopeWidth(app.total, textWidth, px(32));",
+        "const bw = dbm.screen.exportScopeWidth(app.found, textWidth, px(32));",
         "return dbm.screen.hasTermsReport(if (app.terms_res) |*r| r else null);",
         "termsReportMenu(has_db and app.hasTermsReport())",
         "ig.igBeginDisabled(!app.termsButtons().clear);",
