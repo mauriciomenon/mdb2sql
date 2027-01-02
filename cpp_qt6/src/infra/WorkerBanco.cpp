@@ -453,12 +453,13 @@ namespace mdb2sql {
         for (EtapaPesquisaTermos& etapa : etapas) {
             etapa.opcoes.limiteLinhasPorTabela = std::numeric_limits<int>::max();
         }
-        const ResultadoPesquisaTermos res = mdb2sql::pesquisarEtapasTermos(*motor_, etapas, tabela, [this, geracaoBanco, geracaoTermos] {
+        const auto cancelCheck = [this, geracaoBanco, geracaoTermos] {
             return geracaoBanco != geracaoBanco_->load(std::memory_order_acquire) ||
                    geracaoTermos != geracaoTermos_->load(std::memory_order_acquire); // another search does not wait for this copy
-        });
-        if (!res.cancelado) {
-            emit achadasLidas(geracaoBanco, res.tabelas.isEmpty() ? PaginaDados{} : res.tabelas.constFirst().pagina,
+        };
+        const ResultadoPesquisaTermos res = mdb2sql::pesquisarEtapasTermos(*motor_, etapas, tabela, cancelCheck);
+        if (!res.cancelado && !cancelCheck()) {
+            emit achadasLidas(geracaoBanco, geracaoTermos, res.tabelas.isEmpty() ? PaginaDados{} : res.tabelas.constFirst().pagina,
                               res.avisos.join(QLatin1Char('\n')));
         }
     }
@@ -861,11 +862,13 @@ namespace mdb2sql {
                         emit termosPesquisados(resultado, ms);
                     }
                 });
-        connect(worker_, &WorkerBanco::achadasLidas, this, [this](quint64 genBanco, const PaginaDados& pagina, const QString& erro) {
-            if (genBanco == geracaoBanco_.load(std::memory_order_acquire)) {
-                emit achadasLidas(pagina, erro);
-            }
-        });
+        connect(worker_, &WorkerBanco::achadasLidas, this,
+                [this](quint64 genBanco, quint64 genTermos, const PaginaDados& pagina, const QString& erro) {
+                    if (genBanco == geracaoBanco_.load(std::memory_order_acquire) &&
+                        genTermos == geracaoTermos_.load(std::memory_order_acquire)) {
+                        emit achadasLidas(pagina, erro);
+                    }
+                });
         connect(worker_, &WorkerBanco::tabelasAchadas, this,
                 [this](quint64 genBanco, quint64 genBusca, const QList<EntradaCatalogo>& tabelas) {
                     if (genBanco == geracaoBanco_.load(std::memory_order_acquire) &&

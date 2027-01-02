@@ -56,7 +56,7 @@ files). Nothing else is needed to open Access files.
 
 Opening an `.accdb`/`.mdb` converts every table once into a temporary SQLite file in the subfolder `mdb2sql-zig` (Linux:
 `mdb2sql-zig-<user id>`, one per user) of the user's temporary folder (Windows `%TEMP%`), else of the system one
-(`%SystemRoot%\Temp`, Linux `/tmp`), last in `mdb2sql-zig` next to the source file (the first where a file can be created;
+(`%SystemRoot%\Temp`, Linux `/tmp`), last in the same subfolder next to the source file (the first where a file can be created;
 on Linux only the user who opened the file can read that subfolder, and a link in its place is never followed), and the
 program reads that file (the status line says `Opened via mdbtools, converted to SQLite`). Each table
 is created by SQLite itself with the Access type of every column in its schema: `Byte`, `Integer`, `Long Integer` and
@@ -243,7 +243,7 @@ as `Loading <table>` in the line under the grid.
   what does not apply is disabled: **Current table** >
   CSV / Excel / SQLite / DuckDB (the Data table; with a search or value filter it asks first `Export the whole table or only the <n>
   rows found?`: **Whole table** (the default, also Enter), **Only the <n> rows found** or **Cancel** (also Esc and the
-  X), at the right; in a narrow window Cancel goes to the line below, nothing is cut), **Marked rows** > CSV / Excel /
+  X), at the right; in a narrow window Cancel goes to the line below, nothing is cut; the rows go sorted as the grid), **Marked rows** > CSV / Excel /
   SQLite / DuckDB, **Current table schema** > CSV / Excel, **Database schema** > CSV / Excel
   (table, column, type, nullable; `<database>_schema`), **All tables to CSV (one file per table)...** (a native folder
   picker; when some files already exist, one question of the program, titled Export: `<n> files already exist in this
@@ -349,6 +349,10 @@ libdecor, which loads GTK; two early starts on WSLg crashed inside it (README-BU
 - A SQLite view that reads a table no longer in the file (the table was dropped, the view stayed) is listed without a
   row count; opening it shows the SQLite error `no such table`, and the searches in all tables pass over it. The other
   tables open normally; the export of the whole file stops with an error.
+- SQLite stores any value in any column. A column with a value that is not of its declared type (an empty text or 1.5 in an
+  INTEGER, a free text in a DATE) is read as text, with the value of the file; the other columns keep their types. The first
+  time such a value appears the program reads the whole file once, which takes longer in a large one.
+- A table or view with identical rows and no rowid (a view, a table `WITHOUT ROWID`) counts them once in the Advanced Search.
 - The ODBC driver may create a `.laccdb` lock file next to the `.accdb` while it reads it (normal Access behavior).
 - The single executable (Windows) needs `%LOCALAPPDATA%` to be writable.
 - The open and save dialogs block the window while open (running work continues). On Linux without `zenity` there
@@ -358,7 +362,7 @@ libdecor, which loads GTK; two early starts on WSLg crashed inside it (README-BU
 - The table filter ignores case and accents of ASCII and Latin-1 letters only; the Data
   search, done by the database, covers all of Unicode.
 - Excel keeps at most 32,767 characters per cell and 16,384 columns per sheet (the status line says how many were
-  cut). Grids show at most 512 columns (Dear ImGui limit); exports write all of them.
+  cut). Grids show at most 509 columns (Dear ImGui limit; the status bar counts the others as hidden); exports write all of them.
 - Every Excel export keeps the column types (numbers are numeric cells, DATE and TIMESTAMP are Excel dates, NULL is
   an empty cell) and sets each column's width to its content (the title and the first 2,048 rows are measured).
 - The GUI has no UI Automation tree (Dear ImGui); it is checked with the `--capture` screenshots.

@@ -704,6 +704,12 @@ pub fn zstr(buf: anytype) [:0]const u8 {
     return std.mem.sliceTo(buf, 0);
 }
 
+// Esc numa caixa de varias linhas so tira o foco: o ImGui voltava ao texto de quando ela ganhou o foco, e uma lista colada
+// sumia. Chamar logo antes da caixa, com o mesmo rotulo
+pub fn escKeepsText(label: [*:0]const u8) void {
+    if (ig.igIsKeyPressed_Bool(ig.ImGuiKey_Escape, false) and ig.igGetActiveID() == ig.igGetID_Str(label)) ig.igClearActiveID();
+}
+
 pub fn copyZ(dst: anytype, src: []const u8) void {
     const n = @min(src.len, dst.len);
     @memcpy(dst[0..n], src[0..n]);

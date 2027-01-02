@@ -289,11 +289,9 @@ func importMdbtools(ctx context.Context, conn *sql.Conn, path string, progress P
 		if err := <-exported[i]; err != nil {
 			return err
 		}
-		// text columns, each cast to its Access type, then written as Save as SQLite writes that type (sqliteColumn).
-		// mdb-export writes NULL as \N (-0), so an empty field is an empty string and a quoted "\N" is text
-		// (allow_quoted_nulls=false)
-		load := fmt.Sprintf(`INSERT INTO `+outDB+`.%s SELECT %s FROM (SELECT %s FROM read_csv(%s, header=true, columns={%s}, delim=',', quote='"', escape='"', nullstr='\N', allow_quoted_nulls=false))`,
-			quoteIdent(t), strings.Join(exprs, ", "), strings.Join(casts, ", "), quoteLiteral(csvPath), strings.Join(names, ", "))
+		// text columns, each cast to its Access type, then written as Save as SQLite writes that type (sqliteColumn)
+		load := fmt.Sprintf(`INSERT INTO `+outDB+`.%s SELECT %s FROM (SELECT %s FROM %s)`,
+			quoteIdent(t), strings.Join(exprs, ", "), strings.Join(casts, ", "), exportedCSV(csvPath, names))
 		if _, err := conn.ExecContext(ctx, load); err != nil {
 			return fmt.Errorf("load %s: %w", t, err)
 		}
@@ -301,6 +299,14 @@ func importMdbtools(ctx context.Context, conn *sql.Conn, path string, progress P
 	}
 	progress(len(tables), len(tables), "")
 	return nil
+}
+
+// exportedCSV reads the file mdb-export wrote, its columns (names: "'c0': 'VARCHAR'") as text. mdb-export writes NULL as \N
+// (-0), so an empty field is an empty string and a quoted "\N" is text (allow_quoted_nulls=false). max_line_size: a picture
+// in an OLE field goes past the 2 MB a line may have by default (in hex, twice its size) and the whole file did not open
+func exportedCSV(csvPath string, names []string) string {
+	return fmt.Sprintf(`read_csv(%s, header=true, columns={%s}, delim=',', quote='"', escape='"', nullstr='\N', allow_quoted_nulls=false, max_line_size=1073741824)`,
+		quoteLiteral(csvPath), strings.Join(names, ", "))
 }
 
 func exportCSV(ctx context.Context, exe, path, table, csvPath string) error {

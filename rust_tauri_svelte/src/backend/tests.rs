@@ -1108,6 +1108,21 @@ mod tests {
         assert_eq!(Reader::Mdbtools.label(), "mdbtools");
     }
 
+    // uma foto de mais de 1 MB num campo OLE: o mdb-export a escreve em hexadecimal numa linha so do CSV, e a conversao pelo
+    // mdbtools parava nos 2 MB que uma linha pode ter por padrao
+    #[test]
+    fn a_large_picture_does_not_stop_the_mdbtools_conversion() {
+        let dir = tempdir().unwrap();
+        let csv = dir.path().join("fotos.csv");
+        std::fs::write(&csv, format!("id,foto\n1,\"{}\"\n2,\"FF\"\n", "A".repeat(3 << 20))).unwrap();
+        let conn = duckdb::Connection::open_in_memory().unwrap();
+        access::load_csv(&conn, &csv, "fotos", Some(&vec!["INTEGER".to_string(), "BLOB".to_string()])).unwrap();
+        let sizes: (i64, i64) = conn
+            .query_row("SELECT max(octet_length(foto)), count(*) FROM fotos", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!(sizes, (3 << 19, 2));
+    }
+
     #[test]
     fn mdb_schema_types_map_to_duckdb() {
         let sql = "CREATE TABLE IF NOT EXISTS \"ranger_sostat\"\n (\n\t\"rtuno\"\t\t\tNUMERIC (10, 0), \n\t\"pntnam\"\t\t\tVARCHAR (48), \n\

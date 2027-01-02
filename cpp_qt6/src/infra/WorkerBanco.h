@@ -113,7 +113,7 @@ namespace mdb2sql {
         void erroSql(quint64 geracaoBanco, quint64 geracaoSql, const QString& mensagem);
         void termosPesquisados(quint64 geracaoBanco, quint64 geracaoTermos,
                                const mdb2sql::ResultadoPesquisaTermos& resultado, qint64 duracaoMs);
-        void achadasLidas(quint64 geracaoBanco, const mdb2sql::PaginaDados& pagina, const QString& erro);
+        void achadasLidas(quint64 geracaoBanco, quint64 geracaoTermos, const mdb2sql::PaginaDados& pagina, const QString& erro);
         // `quantos`: the rows or, in the exports of several tables, the tables.
         void exportacaoConcluida(quint64 geracaoBanco, const QString& destino, bool ok,
                                  const QString& erro, qint64 quantos = 0);

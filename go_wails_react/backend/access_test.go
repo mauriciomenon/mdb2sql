@@ -221,6 +221,27 @@ func TestAccessConvertsToSQLite(t *testing.T) {
 	}
 }
 
+// a picture of more than 1 MB in an OLE field: mdb-export writes it in hex in one line of the CSV, and the conversion by
+// mdbtools stopped at the 2 MB a line may have by default
+func TestExportedCSVTakesALargePicture(t *testing.T) {
+	csv := filepath.Join(t.TempDir(), "0.csv")
+	if err := os.WriteFile(csv, []byte("id,foto\n1,\""+strings.Repeat("A", 3<<20)+"\"\n2,\"FF\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var size, rows int
+	if err := db.QueryRow("SELECT max(octet_length(from_hex(c1))), count(*) FROM "+exportedCSV(csv, []string{"'c0': 'VARCHAR'", "'c1': 'VARCHAR'"})).Scan(&size, &rows); err != nil {
+		t.Fatal(err)
+	}
+	if size != 3<<19 || rows != 2 {
+		t.Errorf("read %d bytes in %d rows, want %d in 2", size, rows, 3<<19)
+	}
+}
+
 // standard item 29: the converted file goes to the first folder where a file can be created (the user's temporary
 // folder, the system's, then the folder of the Access file); the leftovers of dead processes are removed from all of
 // them, and a folder that ends up empty is removed too

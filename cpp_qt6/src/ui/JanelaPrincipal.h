@@ -229,7 +229,7 @@ namespace mdb2sql {
         QString versaoPedida_; // of the file that is opening, read before it: size and date
         QString versaoAtual_;
         QString lidoDe_; // the file saved from an Access one that is opening in its place
-        QString erroSql_; // of the last query, while it is the unread error of the status bar
+        QString erroSql_; // of the last query, until one works or the Log opens
         QString motorAtual_;         // the reader of the open file, as in the status bar
         bool motorConverteu_ = false;
         QList<ColunaEsquema> esquemaAtual_;

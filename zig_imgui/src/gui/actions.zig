@@ -40,6 +40,7 @@ pub fn savePrefs(app: *App) void {
 // vem a pergunta Salvar / Voltar / Sair.
 pub fn requestExit(app: *App) void {
     if (app.exit_ask != null) return;
+    app.dropQuestions();
     if (app.slot.busyWith(.export_)) {
         app.exit_ask = .export_running;
         return;
@@ -49,6 +50,14 @@ pub fn requestExit(app: *App) void {
     const unsaved = if (app.converted) |cv| !cv.saved else false;
     if (dbm.screen.exitCancels(unsaved, app.slot.busyWith(.counts))) app.slot.cancel();
     app.exitUnlessUnsaved();
+}
+
+// As perguntas de uma exportacao (tabela inteira, marcadas, substituir) saem com a de sair ou com outro arquivo: duas caixas
+// abertas no mesmo quadro fechavam uma a outra, e a janela ficava travada sem nenhuma; o Sim valeria para o arquivo novo
+pub fn dropQuestions(app: *App) void {
+    app.ask_export = null;
+    app.ask_terms = null;
+    app.ask_replace = null;
 }
 
 pub fn exitUnlessUnsaved(app: *App) void {
@@ -249,6 +258,7 @@ pub fn update(app: *App) void {
     if (app.want_browse) {
         var buf: dialog.PathBuf = undefined;
         if (dialog.pick(app.io, .open_db, app.hwnd, tr("open_title"), settings.openDir(app.io, app.prefs.defaultDir(), app.user_dirs.downloads, app.user_dirs.home), &buf)) |p| {
+            ig.igClearActiveID(); // a caixa do caminho com o foco regravava o texto dela por cima
             app.setPath(p);
             app.want_open = true;
         } else if (dialog.unavailable) app.status.set(true, "err_no_dialog", .{});

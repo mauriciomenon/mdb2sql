@@ -44,7 +44,9 @@ namespace mdb2sql {
     }
 
     void JanelaPrincipal::alternarMarcaAtual() {
-        modeloDados_->alternarMarcaLinha(gradeDados_->currentIndex().row()); // no cell: row -1, nothing changes
+        if (!listaNaTela()) { // the grid is behind the list of the tables found
+            modeloDados_->alternarMarcaLinha(gradeDados_->currentIndex().row()); // no cell: row -1, nothing changes
+        }
     }
 
     void JanelaPrincipal::desmarcarTodas() {

@@ -58,6 +58,10 @@ test "Rows: 50, 100, 500, 1000 and Fit to window; the saved choice read as Go sa
     try std.testing.expectEqual(1, fitRows(-5, 27));
 }
 
+// bytes do SQL da caixa, do resultado e do pedido
+// shortcut: a longer text does not fit the box (ImGui leaves the paste out); the 8 KiB of before were too few for a pasted query
+pub const sql_max = 64 * 1024;
+
 pub const PathError = error{UnsupportedExtension};
 
 pub const SourceKind = enum { duckdb, sqlite, access };
@@ -341,8 +345,11 @@ fn writeFromWhere(out: *std.ArrayList(u8), params: *std.ArrayList([]const u8), a
     const ws = &std.ascii.whitespace;
     if (std.mem.indexOfNone(u8, spec.search, ws) != null and spec.columns.len > 0) {
         try out.appendSlice(a, " WHERE (");
-        for (spec.columns, 0..) |col, i| {
-            if (i > 0) try out.appendSlice(a, " OR ");
+        var first_col = true;
+        for (spec.columns) |col| {
+            if (col.len == 0) continue; // a coluna sem nome de um SQLite: o DuckDB nao aceita "" num SELECT
+            if (!first_col) try out.appendSlice(a, " OR ");
+            first_col = false;
             try out.append(a, '(');
             var words = std.mem.tokenizeAny(u8, spec.search, ws);
             var first_word = true;

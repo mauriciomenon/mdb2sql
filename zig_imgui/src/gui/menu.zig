@@ -102,7 +102,7 @@ pub fn drawMenu(app: *App) void {
             app.want_tab = .data;
             app.focus_search = true;
         }
-        const data_cell = has_db and app.tab == .data and app.data_sel.row != null;
+        const data_cell = has_db and app.tab == .data and !app.listsAll() and app.data_sel.row != null; // com a grade na tela
         if (menuItem(tr("filter_by_value"), null, false, data_cell)) app.data_sel.want_filter = true;
         if (menuItem(tr("clear_filters"), null, false, has_db and app.filters.items.len > 0)) app.want_clear_filters = true;
         widgets.menuSeparator();

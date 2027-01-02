@@ -425,9 +425,10 @@ def test_data_tab_has_one_line_then_filters_grid_and_table_line(qtbot, real_font
     window.info_label.setText("people: rows 1 to 3 of 3")
     assert window.info_label.wordWrap() and window.info_label.maximumWidth() == (
         window.info_label.fontMetrics().horizontalAdvance("people: rows 1 to 3 of 3") + 0 + 6 + 4)  # 1.5.3: 0 a esquerda (na borda da grade)
-    # botoes com aparencia de texto (seta do Log, Copiar tudo, Cancelar da abertura): sem caixa no tema do app
+    # botoes com aparencia de texto (as setas do Log, Cancelar da abertura): sem caixa no tema do app; os do Log, com caixa
     assert "QToolButton[autoRaise=\"true\"] { background: transparent; border: none;" in theme.SHEET.replace("{{", "{")
-    assert all(getattr(window, n).autoRaise() for n in ("log_toggle", "log_collapse", "log_copy_button", "open_cancel"))
+    assert all(getattr(window, n).autoRaise() for n in ("log_toggle", "log_collapse", "open_cancel"))
+    assert not window.log_copy_button.autoRaise() and not window.log_clear_button.autoRaise()
     assert window.filters_bar.isHidden()
     _reloaded(qtbot, window, lambda: window.add_filter("name", "Ana"))
     assert not window.filters_bar.isHidden()

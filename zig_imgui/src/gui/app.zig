@@ -149,6 +149,9 @@ pub const App = struct {
     total: u64 = 0,
     // busca que vale para as linhas na tela (a caixa de busca pode ter texto ainda nao aplicado)
     applied_search: [256:0]u8 = @splat(0),
+    // a pesquisa que deu erro: a caixa com o foco regrava o texto dela, e sem isto a pesquisa falhava de novo a cada 300 ms
+    failed_search: [256:0]u8 = @splat(0),
+    found: u64 = 0, // as linhas que casam com a busca e os filtros, sem olhar as marcadas (worker.Out.found)
     // Filtros coluna = valor exato (clique direito na celula), somados com AND na consulta ao banco.
     // `column` aponta para col_names e `value` e do gpa; a lista so muda sem trabalho rodando (o pedido a le).
     filters: std.ArrayList(query.Criterion) = .empty,
@@ -207,11 +210,11 @@ pub const App = struct {
     want_terms_page: ?usize = null, // outra tabela escolhida na lista
     want_terms_copy: bool = false, // Copiar as linhas encontradas desta tabela
 
-    sql: [8192:0]u8 = @splat(0),
+    sql: [query.sql_max:0]u8 = @splat(0),
     focus_sql: bool = false, // um modelo entrou na caixa do SQL: ela fica com o foco
     open_templates: bool = false, // Exibir > Modelos... e o --capture: abre o menu do Modelos...
     result: ?dbm.Grid = null,
-    result_sql: [8192:0]u8 = @splat(0), // SQL que gerou `result` (a exportacao roda de novo, sem limite)
+    result_sql: [query.sql_max:0]u8 = @splat(0), // SQL que gerou `result` (a exportacao roda de novo, sem limite)
     sql_msg: Msg = .{ .sql = true },
     tab: Tab = .data,
     data_sel: GridSel = .{},
@@ -366,6 +369,7 @@ pub const App = struct {
         }
     };
     pub const editFilters = state.editFilters;
+    pub const dropQuestions = actions.dropQuestions;
     pub const freeMarks = state.freeMarks;
     pub const resetMarks = state.resetMarks;
     pub const marksOf = state.marksOf;
@@ -395,6 +399,7 @@ pub const App = struct {
     pub const termsHitWanted = state.termsHitWanted;
     pub const runSearch = state.runSearch;
     pub const wantsGlobal = state.wantsGlobal;
+    pub const narrowed = state.narrowed;
     pub const listsAll = state.listsAll;
     pub const setScope = state.setScope;
     pub const pickGlobal = state.pickGlobal;
@@ -627,6 +632,7 @@ pub const App = struct {
         if (app.focus_sql) ig.igSetKeyboardFocusHere(0);
         app.focus_sql = false;
         // campo vazio com a dica "SELECT * FROM ..." (o do Python); InputTextMultiline nao aceita dica, InputTextEx sim
+        widgets.escKeepsText("##sql");
         const enter = ig.igInputTextEx("##sql", tr("sql_hint"), &app.sql, app.sql.len + 1, .{ .x = -1, .y = px(app.sql_box_h) }, ig.ImGuiInputTextFlags_Multiline | ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null);
         const running = app.slot.busyWith(.sql);
         // Modelos... a esquerda do Executar, na largura comum dos botoes; o menu abre logo abaixo do botao

@@ -423,7 +423,8 @@ test('structure caps: source total, test total and the two main files', () => {
   // 31/12 (1.5.11): as diferencas entre as versoes: a tabela exportada na ordem da grade, Limpar e o tempo do SQL no Log, Chave
   // primaria, Desmarcar todas (+75 fonte, 4 no main.rs), com um teste por item (+198, com estas 2 linhas)
   // 01/01 (1.5.11): Cancelar durante a copia do Access convertido (+9 fonte, no main.rs; +5, com esta linha)
-  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24 + 35 + 23 + 85 + 1 + 56 + 33 + 18 + 7 + 282 + 303 + 5 + 84 + 75 + 9, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 + 2 + 1 + 156 + 23 + 2 + 29 + 23 + 1 + 233 + 381 + 33 + 219 + 198 + 5, 'src/main.rs': 23 + 58 + 4 + 9 };
+  // 01/01 (1.5.11): a figura de mais de 1 MB no CSV do mdb-export (+16 testes, com esta linha)
+  const MORE = { source: 330 + 3 + 5 + 55 + 57 + 24 + 35 + 23 + 85 + 1 + 56 + 33 + 18 + 7 + 282 + 303 + 5 + 84 + 75 + 9, tests: 15 + 23 + 85 + 240 + 2 + 5 + 20 + 33 + 107 + 18 + 92 + 23 + 2 + 22 + 71 + 26 + 4 + 3 + 9 + 2 + 15 + 3 + 25 + 2 + 1 + 156 + 23 + 2 + 29 + 23 + 1 + 233 + 381 + 33 + 219 + 198 + 5 + 16, 'src/main.rs': 23 + 58 + 4 + 9 };
   const CAPS = Object.fromEntries(Object.entries(BASE).map(([key, n]) => [key, Math.floor(n * 1.03) + (MORE[key] ?? 0)]));
   const root = new URL('../../', import.meta.url);
   const lines = (file) => (readFileSync(new URL(file, root), 'utf8').match(/\n/g) ?? []).length;

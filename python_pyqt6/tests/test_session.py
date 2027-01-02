@@ -549,6 +549,14 @@ def test_log_panel_collapsed_shows_the_most_important_line(qtbot) -> None:
     assert win.log_dock.isHidden()
     win.log_toggle.click()
     assert not win.log_dock.isHidden()
+    # os dois botoes do Log com a mesma largura, a do texto maior de cada idioma, ate a borda da caixa do texto
+    widths = {}
+    for language in ("pt_BR", "es", "en"):
+        win.set_language(language)
+        copy, clear = win.log_copy_button, win.log_clear_button
+        widths[language] = copy.width()
+        assert copy.size() == clear.size() and copy.width() == max(copy.sizeHint().width(), clear.sizeHint().width())
+    assert widths["en"] < widths["pt_BR"]
     win.log_clear_button.click()
     log_items = (win.copy_log_action, win.log_copy_button, win.log_clear_button)
     assert win.log_view.toPlainText() == "" and not any(item.isEnabled() for item in log_items)

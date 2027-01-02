@@ -53,11 +53,18 @@ pub fn userSubdir(buf: *[temp_subdir.len + 11]u8) []const u8 {
     return std.fmt.bufPrint(buf, temp_subdir ++ "-{d}", .{std.os.linux.getuid()}) catch unreachable;
 }
 
+// A ultima tentativa: a subpasta ao lado do arquivo de origem, tambem uma por usuario no Linux (numa pasta de todos a do
+// primeiro, so dele, deixava o segundo sem nenhuma)
+pub fn besideDir(buf: []u8, source_path: []const u8) error{NameTooLong}![]const u8 {
+    var sub: [temp_subdir.len + 11]u8 = undefined;
+    return std.fmt.bufPrint(buf, "{s}{s}{s}", .{ std.fs.path.dirname(source_path) orelse ".", std.fs.path.sep_str, userSubdir(&sub) }) catch error.NameTooLong;
+}
+
 // !T: Folder of the converted SQLite: the first of `dirs` where a file can be created (the user's temporary folder,
 // then the system's), last the folder of the source file, in the program's own subfolder. Nothing is asked.
 pub fn pickTempDir(io: Io, buf: []u8, dirs: []const []const u8, source_path: []const u8) ![]const u8 {
     for (dirs) |d| if (canCreateIn(io, d)) |_| return d else |_| {};
-    const beside = std.fmt.bufPrint(buf, "{s}{s}" ++ temp_subdir, .{ std.fs.path.dirname(source_path) orelse ".", std.fs.path.sep_str }) catch return error.NameTooLong;
+    const beside = try besideDir(buf, source_path);
     canCreateIn(io, beside) catch |e| {
         Io.Dir.cwd().deleteDir(io, beside) catch {}; // nada fica na pasta do original
         return e;
@@ -206,6 +213,23 @@ fn pidAlive(io: Io, id: u32) bool {
     return true;
 }
 
+// O nome inteiro e o de um temporario do programa: <pid>-<hexadecimal de randomU64>.sqlite (ou o -journal dele), ou com
+// -<n>.csv; devolve o pid. Um 2026-nota.csv do usuario numa pasta de mesmo nome nao e
+fn tempOwner(n: []const u8) ?u32 {
+    const dash = std.mem.indexOfScalar(u8, n, '-') orelse return null;
+    const rest = n[dash + 1 ..];
+    const hex = for (rest, 0..) |ch, i| {
+        if (!std.ascii.isHex(ch)) break i;
+    } else rest.len;
+    if (hex < 8) return null; // 16 algarismos; menos de 8 uma vez em 4 bilhoes
+    const end = rest[hex..];
+    if (!std.mem.eql(u8, end, ".sqlite") and !std.mem.eql(u8, end, ".sqlite-journal")) {
+        if (end.len < 6 or end[0] != '-' or !std.mem.endsWith(u8, end, ".csv")) return null;
+        for (end[1 .. end.len - 4]) |ch| if (!std.ascii.isDigit(ch)) return null;
+    }
+    return std.fmt.parseInt(u32, n[0..dash], 10) catch null;
+}
+
 // !T: Crash cleanup: deletes the temporaries (<pid>-*.sqlite/.csv) left in `dir` by programs that no longer run.
 // Returns how many were deleted. Files of running programs (this one included) stay. A link is not followed: it would
 // delete files of the folder it points to.
@@ -217,10 +241,7 @@ pub fn cleanupStale(io: Io, dir_path: []const u8) usize {
     while (it.next(io) catch null) |entry| {
         if (entry.kind != .file) continue;
         const n = entry.name;
-        if (!std.mem.endsWith(u8, n, ".sqlite") and !std.mem.endsWith(u8, n, ".csv") and
-            !std.mem.endsWith(u8, n, ".sqlite-journal")) continue;
-        const dash = std.mem.indexOfScalar(u8, n, '-') orelse continue;
-        const owner = std.fmt.parseInt(u32, n[0..dash], 10) catch continue;
+        const owner = tempOwner(n) orelse continue;
         if (owner == pid() or pidAlive(io, owner)) continue;
         dir.deleteFile(io, n) catch continue;
         deleted += 1;
@@ -342,10 +363,15 @@ fn mdbtoolsImport(db: *Db, io: Io, path: []const u8, opts: Options, temp_dir: []
 
     var children: [max_parallel]?std.process.Child = @splat(null);
     // nenhum processo fica para tras: em erro, os que ainda rodam sao encerrados
-    defer for (&children) |*ch| if (ch.*) |*child| child.kill(io);
+    defer for (&children, &tool_ids) |*ch, *id| {
+        id.store(0, .release);
+        if (ch.*) |*child| child.kill(io);
+    };
     var started: usize = 0;
-    while (started < @min(parallel, tables.len)) : (started += 1)
+    while (started < @min(parallel, tables.len)) : (started += 1) {
         children[started % parallel] = try spawnExport(db, io, opts, path, tables[started].name, csv_paths[started % parallel]);
+        noteTool(started % parallel, &children[started % parallel].?);
+    }
 
     var sql: std.ArrayList(u8) = .empty;
     defer sql.deinit(gpa);
@@ -353,8 +379,11 @@ fn mdbtoolsImport(db: *Db, io: Io, path: []const u8, opts: Options, temp_dir: []
         try progress.check();
         const slot = i % parallel;
         const t_wait = Io.Timestamp.now(io, .awake);
-        const term = children[slot].?.wait(io) catch |e| return failFmt(db, "err_tool_run", .{ "mdb-export", i18n.errText(e) });
+        const waited = children[slot].?.wait(io);
+        tool_ids[slot].store(0, .release);
         children[slot] = null;
+        try progress.check(); // o Cancelar encerrou o processo (stopTools)
+        const term = waited catch |e| return failFmt(db, "err_tool_run", .{ "mdb-export", i18n.errText(e) });
         stats.export_wait_ms += msSince(io, t_wait);
         if (!term.success()) return failFmt(db, "err_export_table", .{table.name});
         const t_load = Io.Timestamp.now(io, .awake);
@@ -364,12 +393,32 @@ fn mdbtoolsImport(db: *Db, io: Io, path: []const u8, opts: Options, temp_dir: []
         // o CSV desta vaga ja foi lido: a vaga recebe a proxima tabela da fila
         if (started < tables.len) {
             children[slot] = try spawnExport(db, io, opts, path, tables[started].name, csv_paths[slot]);
+            noteTool(slot, &children[slot].?);
             started += 1;
         }
     }
 }
 
 const max_parallel = 6;
+
+// Os mdb-export em andamento (handle no Windows, pid no Linux; 0 = vaga livre): o Cancelar os encerra pela thread da tela, sem
+// esperar o fim da tabela, que pode levar minutos
+var tool_ids: [max_parallel]std.atomic.Value(usize) = @splat(.init(0));
+
+fn noteTool(slot: usize, child: *const std.process.Child) void {
+    const id = child.id orelse return;
+    tool_ids[slot].store(if (is_windows) @intFromPtr(id) else @intCast(id), .release);
+}
+
+extern "kernel32" fn TerminateProcess(h: *anyopaque, code: u32) callconv(.winapi) c_int;
+
+pub fn stopTools() void {
+    for (&tool_ids) |*slot| {
+        const id = slot.load(.acquire);
+        if (id == 0) continue;
+        if (is_windows) _ = TerminateProcess(@ptrFromInt(id), 1) else std.posix.kill(@intCast(id), .KILL) catch {};
+    }
+}
 
 // Um mdb-export da tabela para o CSV (o processo herda o arquivo; o pai fecha a sua copia)
 fn spawnExport(db: *Db, io: Io, opts: Options, path: []const u8, table: []const u8, csv_path: []const u8) !std.process.Child {
@@ -412,8 +461,10 @@ fn loadCsv(db: *Db, table: Table, csv_path: []const u8, sql: *std.ArrayList(u8))
         }
         try sql.appendSlice(gpa, "FROM read_csv(");
         try query.writeLiteral(sql, gpa, csv_path);
+        // max_line_size: uma foto num campo OLE passa dos 2 MB por linha do padrao (em hexadecimal, o dobro do tamanho dela) e
+        // derrubava a conversao inteira
         try sql.appendSlice(gpa, ", header = true, auto_detect = false, delim = ',', quote = '\"', escape = '\"', " ++
-            "allow_quoted_nulls = false, strict_mode = false, columns = {");
+            "allow_quoted_nulls = false, strict_mode = false, max_line_size = 1073741824, columns = {");
         for (table.columns, 0..) |col, i| {
             if (i > 0) try sql.appendSlice(gpa, ", ");
             try query.writeLiteral(sql, gpa, col.name);
@@ -900,16 +951,44 @@ test "crash cleanup deletes temporaries of programs that no longer run, keeps th
     var db: [256]u8 = undefined;
     const dir = try std.fmt.bufPrint(&db, ".zig-cache/tmp/{s}", .{tmp.sub_path});
     var nb: [64]u8 = undefined;
-    const mine = try std.fmt.bufPrint(&nb, "{d}-ab.sqlite", .{pid()});
+    const mine = try std.fmt.bufPrint(&nb, "{d}-abcdef0123.sqlite", .{pid()});
     // 4294967291: nenhum processo tem esse id
-    for ([_][]const u8{ "4294967291-ab.sqlite", "4294967291-ab-0.csv", mine, "notes.txt", "x-1.sqlite" }) |n|
+    for ([_][]const u8{ "4294967291-abcdef0123.sqlite", "4294967291-abcdef0123-0.csv", mine, "notes.txt", "x-1.sqlite", "2026-dados.csv", "2026-abcdef0123-dados.csv" }) |n|
         try tmp.dir.writeFile(t.io, .{ .sub_path = n, .data = "x" });
     try t.expectEqual(2, cleanupStale(t.io, dir));
     try tmp.dir.access(t.io, mine, .{});
     try tmp.dir.access(t.io, "notes.txt", .{});
     try tmp.dir.access(t.io, "x-1.sqlite", .{});
-    try t.expectError(error.FileNotFound, tmp.dir.access(t.io, "4294967291-ab.sqlite", .{}));
+    try tmp.dir.access(t.io, "2026-dados.csv", .{}); // do usuario: so o nome inteiro de um temporario sai
+    try tmp.dir.access(t.io, "2026-abcdef0123-dados.csv", .{});
+    try t.expectError(error.FileNotFound, tmp.dir.access(t.io, "4294967291-abcdef0123.sqlite", .{}));
     try t.expectEqual(0, cleanupStale(t.io, "nao/existe"));
+}
+
+test "1.5.11: a picture of more than 2 MB in a field does not stop the conversion by mdbtools" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var b: [2][256]u8 = undefined;
+    const csv = dbm.tmpPath(&b[0], &tmp, "foto.csv");
+    const hex = try t.allocator.alloc(u8, 3 * 1024 * 1024);
+    defer t.allocator.free(hex);
+    @memset(hex, 'A');
+    const text = try std.fmt.allocPrint(t.allocator, "id,foto\n1,\"{s}\"\n2,\"FF\"\n", .{hex});
+    defer t.allocator.free(text);
+    try Io.Dir.cwd().writeFile(t.io, .{ .sub_path = csv, .data = text });
+    var db = dbm.testDb();
+    defer db.close();
+    try db.start();
+    try db.loadSqlite();
+    try attachConv(&db, dbm.tmpPath(&b[1], &tmp, "conv.sqlite"));
+    var columns = [_]Column{ .{ .name = "id", .ty = "INTEGER" }, .{ .name = "foto", .ty = "BLOB" } };
+    var sql: std.ArrayList(u8) = .empty;
+    defer sql.deinit(t.allocator);
+    try loadCsv(&db, .{ .name = "fotos", .columns = &columns }, csv, &sql);
+    var g = try db.run("SELECT octet_length(foto) FROM conv.main.fotos ORDER BY id", &.{});
+    defer g.deinit();
+    try t.expectEqualStrings("1572864", g.rows[0][0].?);
+    try t.expectEqualStrings("1", g.rows[1][0].?);
 }
 
 test "temporary folder: the first where a file can be created, last the subfolder beside the source file" {
@@ -928,10 +1007,13 @@ test "temporary folder: the first where a file can be created, last the subfolde
     try t.expectEqualStrings(user, try pickTempDir(t.io, &buf, &.{ bad, user }, source)); // senao a do sistema
     // nenhuma das duas: a subpasta ao lado do original
     const beside = try pickTempDir(t.io, &buf, &.{ bad, bad }, source);
-    try t.expect(std.mem.endsWith(u8, beside, "data" ++ std.fs.path.sep_str ++ temp_subdir));
-    try tmp.dir.access(t.io, "data/" ++ temp_subdir, .{});
+    var sub: [temp_subdir.len + 11]u8 = undefined;
+    var ob: [64]u8 = undefined;
+    const own = try std.fmt.bufPrint(&ob, "data{s}{s}", .{ std.fs.path.sep_str, userSubdir(&sub) }); // no Linux, com o usuario
+    try t.expect(std.mem.endsWith(u8, beside, own));
+    try tmp.dir.access(t.io, own, .{});
     // nada sobra da tentativa (o arquivo de prova some) e, apagado o convertido, a subpasta ao lado do original sai
-    var it_dir = try tmp.dir.openDir(t.io, "data/" ++ temp_subdir, .{ .iterate = true });
+    var it_dir = try tmp.dir.openDir(t.io, own, .{ .iterate = true });
     var it = it_dir.iterate();
     try t.expect(try it.next(t.io) == null);
     it_dir.close(t.io);
@@ -939,7 +1021,7 @@ test "temporary folder: the first where a file can be created, last the subfolde
     const conv = try std.fmt.bufPrint(&fb, "{s}{s}1-ab.sqlite", .{ beside, std.fs.path.sep_str });
     try Io.Dir.cwd().writeFile(t.io, .{ .sub_path = conv, .data = "x" });
     deleteTemp(t.io, conv, source);
-    try t.expectError(error.FileNotFound, tmp.dir.access(t.io, "data/" ++ temp_subdir, .{}));
+    try t.expectError(error.FileNotFound, tmp.dir.access(t.io, own, .{}));
     // a pasta temporaria normal fica (outros programas a usam)
     const conv2 = try std.fmt.bufPrint(&fb, "{s}/1-ab.sqlite", .{user});
     try Io.Dir.cwd().writeFile(t.io, .{ .sub_path = conv2, .data = "x" });
@@ -1176,7 +1258,7 @@ fn reportOfTerms(db: *Db) !void {
     try t.expectEqual(res.terms.len, res.found);
     var arena: std.heap.ArenaAllocator = .init(t.allocator);
     defer arena.deinit();
-    const items = try terms.reportItems(arena.allocator(), db.table_names, &res, null);
+    const items = try terms.reportItems(arena.allocator(), db, &res, null);
     const out = ".zig-cache/tmp/sample - Pesquisa Avançada.xlsx";
     defer deleteQuiet(t.io, out);
     try t.expect(items.len > 0);

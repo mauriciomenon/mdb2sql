@@ -121,12 +121,12 @@ private slots:
         modelo.definirColunaMarcaHabilitada(false);
         pagina.colunas = {QStringLiteral("m")};
         pagina.ehNumerica = {true};
-        pagina.linhas = {{qQNaN()}, {3}, {QStringLiteral("x")}, {-1e20}, {qInf()}, {2.5}, {-qInf()}, {QVariant()}, {4e-7}};
+        pagina.linhas = {{qQNaN()}, {3}, {QStringLiteral("x")}, {-1e20}, {qInf()}, {2.5}, {-qInf()}, {QVariant()}, {4e-7}, {QByteArray("1")}};
         modelo.definirPagina(pagina);
         ordem.sort(0, Qt::AscendingOrder);
-        QCOMPARE(linhas(), (QList<int>{6, 3, 8, 5, 1, 4, 0, 2, 7}));
+        QCOMPARE(linhas(), (QList<int>{6, 3, 8, 5, 1, 4, 0, 9, 2, 7}));
         ordem.sort(0, Qt::DescendingOrder);
-        QCOMPARE(linhas(), (QList<int>{2, 0, 4, 1, 5, 8, 3, 6, 7}));
+        QCOMPARE(linhas(), (QList<int>{2, 9, 0, 4, 1, 5, 8, 3, 6, 7}));
 
         mdb2sql::DecimalNormalizado zero;
         mdb2sql::DecimalNormalizado menosZero;

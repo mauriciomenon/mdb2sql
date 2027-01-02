@@ -77,17 +77,17 @@ else {
     "extensao sqlite instalada em $extDir"
 }
 
-# mdbtools: o repositorio pode ser privado; com o gh autenticado baixa por ele, senao pelo link publico
+# mdbtools: o repositorio pode ser privado; com o gh autenticado baixa por ele, senao (sem o gh, ou sem login nele) pelo link publico
 $getMdbtools = {
     param($zip)
+    $dir = Split-Path $zip
+    $porGh = $false
     if (Get-Command gh -ErrorAction Ignore) {
-        $dir = Split-Path $zip
         & gh release download win-static-1.0.1 -R mauriciomenon/mdbtools_custom -p $MdbtoolsZip -D $dir --clobber
-        if ($LASTEXITCODE) { throw "gh release download falhou ($LASTEXITCODE)" }
-        Move-Item -Force (Join-Path $dir $MdbtoolsZip) $zip
-    } else {
-        Invoke-WebRequest "https://github.com/mauriciomenon/mdbtools_custom/releases/download/win-static-1.0.1/$MdbtoolsZip" -OutFile $zip
+        $porGh = $LASTEXITCODE -eq 0
     }
+    if ($porGh) { Move-Item -Force (Join-Path $dir $MdbtoolsZip) $zip }
+    else { Invoke-WebRequest "https://github.com/mauriciomenon/mdbtools_custom/releases/download/win-static-1.0.1/$MdbtoolsZip" -OutFile $zip }
 }
 Install-Zip 'mdbtools 1.0.1' '' $MdbtoolsSha256 (Join-Path $tools 'mdbtools-1.0.1') 'mdbtools-1.0.1-w11-amd64' $getMdbtools
 

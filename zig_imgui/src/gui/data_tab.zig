@@ -71,14 +71,14 @@ pub fn drawData(app: *App) void {
     if (back) ig.igSetNextItemAllowOverlap();
     if (plainEnter(ig.igInputTextWithHint("##search", hint, &app.search, app.search.len + 1, ig.ImGuiInputTextFlags_EnterReturnsTrue, null, null))) {
         app.runSearch();
-    } else if (ig.igIsItemEdited()) app.search_wait.edited(ig.igGetTime());
+    } else if (ig.igIsItemEdited() and (app.search[0] == 0 or !std.mem.eql(u8, zstr(&app.search), zstr(&app.failed_search)))) app.search_wait.edited(ig.igGetTime());
     itemTooltip(tr("search_rule"));
     if (back) backButton(app);
     ig.igEndGroup();
     _ = sameLineIfFits(selector_w, -1);
     app.scopeSelector();
     // Exibir > Colunas com a lista de Todas as tabelas no lugar da grade: o dialogo da tabela aberta, na hora (revisao 15/12)
-    if (global) if (app.data) |*g| grid.columnsDialog(g, grid.gridColumns(g, g.keys.len == g.rows.len), &app.data_sel, name);
+    if (global) if (app.data) |*g| grid.columnsDialog(g, grid.gridColumns(g), &app.data_sel, name);
     if (global) return app.drawGlobal();
     // Linhas: 50 / 100 / 500 / 1000 primeiras linhas (da busca e dos filtros, na ordem da grade) ou Ajustar a janela (as
     // que cabem inteiras na grade, dono 15/12); o rotulo e a lista descem juntos se nao couberem
@@ -133,7 +133,7 @@ pub fn drawData(app: *App) void {
     var cb: [700]u8 = undefined;
     // 1.5.3, como as outras 3: a tabela (ou pagina) que carrega ha mais de 1 s fica no lugar da contagem
     const loading = app.loadingTable(false);
-    const narrowed = app.applied_search[0] != 0 or app.filters.items.len > 0;
+    const narrowed = app.narrowed();
     // 1.5.11, como as outras: sem linhas, "mostrando 0 de 0" embaixo e o motivo na grade
     app.data_sel.empty_text = if (narrowed or app.shown_only) tr("empty_no_match") else tr("empty_no_rows");
     const rows_line = if (loading) |table|

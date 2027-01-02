@@ -457,6 +457,10 @@ private slots:
         cena.achar<QAction>("voltarParaLista")->trigger();
         QTRY_COMPARE(cena.rodape(), achadas);
         QVERIFY(!voltar->isVisible());
+        auto* grade = cena.achar<QTableView>("gradeDados"); // behind the list: its row is not on the screen
+        grade->setCurrentIndex(grade->model()->index(0, 1));
+        cena.achar<QAction>("acaoMarcar")->trigger();
+        QCOMPARE(grade->model()->index(0, 0).data(Qt::CheckStateRole).toInt(), static_cast<int>(Qt::Unchecked));
         cena.achar<QAction>("acaoReabrir")->trigger(); // F5 with the list on the screen
         QTRY_VERIFY(!cena.trabalhando());
         QTRY_COMPARE(cena.rodape(), achadas);
@@ -1120,6 +1124,34 @@ private slots:
         QVERIFY(!grade->horizontalHeader()->isSortIndicatorShown());
         cena.achar<QPushButton>("botaoProximaPagina")->click();
         QTRY_COMPARE(cena.rodape(), QStringLiteral("visao: linhas 101 a 200 de 301"));
+    }
+
+    // With the Log open the error is already read, and the next query that works takes it out of the status bar all the same.
+    void sqlQueFuncionaTiraOErroDaBarra() {
+        JanelaAberta cena;
+        cena.abrir(QStringLiteral("zeta"));
+        cena.achar<QToolButton>("botaoLogStatus")->click();
+        const auto executar = [&cena](const QString& sql) {
+            cena.achar<QPlainTextEdit>("editorSql")->setPlainText(sql);
+            cena.achar<QPushButton>("botaoExecutarSql")->click();
+        };
+        const auto* status = cena.achar<QLabel>("mensagemStatus");
+        const QString aberto = status->text();
+        executar(QStringLiteral("SELECT nada FROM zeta"));
+        QTRY_COMPARE(status->property("alerta").toString(), QStringLiteral("erro"));
+        executar(QStringLiteral("SELECT 1"));
+        QTRY_COMPARE(status->property("alerta").toString(), QString());
+        QCOMPARE(status->text(), aberto);
+
+        // The same when the Log was closed at the error and opened before the SQL that works.
+        cena.achar<QToolButton>("botaoLogStatus")->click();
+        executar(QStringLiteral("SELECT nada FROM zeta"));
+        QTRY_COMPARE(status->property("alerta").toString(), QStringLiteral("erro"));
+        cena.achar<QToolButton>("botaoLogStatus")->click();
+        QCOMPARE(status->property("alerta").toString(), QStringLiteral("erro"));
+        executar(QStringLiteral("SELECT 1"));
+        QTRY_COMPARE(status->property("alerta").toString(), QString());
+        QCOMPARE(status->text(), aberto);
     }
 
     // A long query in DuckDB does not hold the table opened after it.

@@ -541,14 +541,14 @@ fn export_csv(dir: &Path, path: &str, table: &str) -> Result<PathBuf, String> {
 
 // NIVEL BASICO: CSV do mdb-export vira tabela do DuckDB com os tipos do mdb-schema (por posicao); BLOB chega em hex
 // e e convertido depois. Sem os tipos da tabela no esquema: erro (nunca tudo como texto, secao 19 a)
-fn load_csv(duck: &duckdb::Connection, csv: &Path, table: &str, types: Option<&Vec<String>>) -> Result<(), String> {
+pub(crate) fn load_csv(duck: &duckdb::Connection, csv: &Path, table: &str, types: Option<&Vec<String>>) -> Result<(), String> {
     let types = types.ok_or_else(|| format!("{table}: mdb-schema did not list the columns of this table"))?;
     let list: Vec<String> = types.iter().map(|t| literal(if t == "BLOB" { "VARCHAR" } else { t })).collect();
     let typing = format!("types = [{}]", list.join(", "));
-    // allow_quoted_nulls = false: "" e texto vazio; so o campo sem nada e NULL
+    // allow_quoted_nulls = false: "" e texto vazio; so o campo sem nada e NULL. max_line_size: uma foto OLE passa dos 2 MB padrao
     duck.execute_batch(&format!(
         "CREATE TABLE {} AS SELECT * FROM read_csv({}, header = true, delim = ',', quote = '\"', escape = '\"', \
-         allow_quoted_nulls = false, {typing})",
+         allow_quoted_nulls = false, max_line_size = 1073741824, {typing})",
         ident(table),
         literal(&csv.to_string_lossy())
     ))

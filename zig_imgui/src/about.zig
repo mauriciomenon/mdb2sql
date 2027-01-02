@@ -742,7 +742,7 @@ test "parity 30/11: neutral buttons, v8 palette, underlined tabs, search progres
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "busy_elapsed") == null);
     // item 11: Colunas encostado na borda da grade
     try expectOrder("fn drawData(", &.{ "const slack = @max(0, ig.igGetCursorScreenPos().x + ig.igGetContentRegionAvail().x - edge) + 1;", "widgets.rightAlign(buttonWidth(tr(\"columns_button\")), 0);", "columnsButton(&app.data_sel);" });
-    try expectOrder("fn drawCancelOpen(", &.{ "dbm.screen.escAsksOpen(", "igOpenPopup_Str(title, 0)", "\"cancel_open_ask\"", "yesNoButtons();", "dbm.screen.openAskStep(asking, answer.yes, answer.no or esc)", "if (step.cancel) app.slot.cancel();" });
+    try expectOrder("fn drawCancelOpen(", &.{ "dbm.screen.escAsksOpen(", "igOpenPopup_Str(title, 0)", "\"cancel_open_ask\"", "yesNoButtons();", "dbm.screen.openAskStep(asking, answer.yes, answer.no or esc or !open)", "if (step.cancel) app.slot.cancel();" });
     // 1.5.3: Sim e Nao num lugar so (cancelar a abertura e substituir arquivos), Nao com o foco
     try expectOrder("pub fn yesNoButtons(", &.{ "widgets.buttonGap();", "tr(\"yes\")", "tr(\"no\")", "focusOnAppear();" });
     try expectOrder("pub fn drawReplace(", &.{ "\"overwrite_many\"", "yesNoButtons();" });
@@ -818,7 +818,7 @@ test "static: the drawing calls the decisions that screen.zig tests by running t
     for ([_][]const u8{
         "return dbm.screen.commonWidth(&dbm.screen.same_keys, textWidth, px(32), 0);",
         "return dbm.screen.dialogWidth(keys, textWidth, px(32));",
-        "const bw = dbm.screen.exportScopeWidth(app.total, textWidth, px(32));",
+        "const bw = dbm.screen.exportScopeWidth(app.found, textWidth, px(32));",
         "return dbm.screen.hasTermsReport(if (app.terms_res) |*r| r else null);",
         "termsReportMenu(has_db and app.hasTermsReport())",
         "ig.igBeginDisabled(!app.termsButtons().clear);",
@@ -970,7 +970,7 @@ test "Z F39 F41: filter hint and Access converted status, as the Go catalog" {
 test "owner 28/12: integers past 64 bits: the question, its 3 answers and the save that starts again with the same request" {
     try expectOrder(".export_ => { // o resto", &.{ "r.wide_choice = app.want_wide;", "app.want_wide = null;" });
     try expectOrder("else if (out.err.? == error.WideIntegers) {", &.{ "app.ask_wide = app.slot.progress.wide;", "return;", "app.saving = false;" });
-    try expectOrder("pub fn drawWide(", &.{ "if (app.exit_ask != null) null", "tr(\"wide_limit\"), tr(\"wide_text\"), tr(\"cancel\")", "dbm.screen.wideText(&mb, w)", "app.want_wide = if (c == 0) .limit else .text;", "app.saving = false;", "app.exit_save = false;", "app.status.set(true, \"export_canceled\"", "app.ask_wide = null;" });
+    try expectOrder("pub fn drawWide(", &.{ "if (app.exit_ask != null) null", "tr(\"wide_limit\"), tr(\"wide_text\"), tr(\"cancel\")", "dbm.screen.wideText(&mb, w)", "app.want_wide = if (c == 0) .limit else .text;", "app.saving = false;", "app.exit_save = false;", "app.fail(&app.status, error.Canceled);", "app.ask_wide = null;" });
     try expectOrder("fn choiceBody(", &.{"if (i == 0) focusOnAppear();"}); // o maior valor: Enter
     try expectOrder("if (app.slot.busy() or app.db.conn == null) return;", &.{ "if (app.ask_wide != null) return;", "if (app.want_wide != null) return app.start(.export_);", "if (app.want_close) {" });
     try std.testing.expect(std.mem.indexOf(u8, ui_src, "app.drawWide();") != null);

@@ -14,10 +14,11 @@ from PyQt6.QtWidgets import (
 
 from shared.i18n import counted, tr
 from ui import theme
-from ui.widgets import COPY_MENU_WIDTH, ElideLabel, Menu
+from ui.widgets import COPY_MENU_WIDTH, ElideLabel, Menu, TextButton
 
 
 LOG_LINES = 5000
+LOG_BUTTON_HEIGHT = 25  # px: Copiar tudo e Limpar, a altura deles nas outras versoes
 
 
 def status_line(text: str) -> str:
@@ -49,14 +50,13 @@ class LogPanel:
         layout.addWidget(self.log_view)
 
         # cabecalho do painel: a seta que recolhe (a esquerda, como as outras 3), o titulo e "Copiar tudo" (sem flutuar)
-        self.log_copy_button = copy_all = QToolButton()
+        self.log_copy_button = copy_all = TextButton()  # dono 01/01: os dois com moldura e a mesma largura, como nas outras
         self._t(copy_all.setText, "log.copy_all")
-        copy_all.setAutoRaise(True)
         copy_all.clicked.connect(self.copy_log)
-        self.log_clear_button = clear = QToolButton()  # dono 31/12: as cinco versoes
+        self.log_clear_button = clear = TextButton()  # dono 31/12: as cinco versoes
         self._t(clear.setText, "terms.clear")
-        clear.setAutoRaise(True)
         clear.clicked.connect(self.clear_log)
+        self._t(self._fit_log_buttons, "terms.clear")  # depois dos dois textos, a cada idioma
         self.log_collapse = QToolButton()
         self.log_collapse.setArrowType(Qt.ArrowType.DownArrow)
         self.log_collapse.setAutoRaise(True)
@@ -65,7 +65,8 @@ class LogPanel:
         self.log_collapse.clicked.connect(lambda: self.set_log_visible(False))
         header = QWidget()
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(8, 2, 4, 2)
+        header_layout.setContentsMargins(8, 2, theme.SIDE, 2)  # a direita, a borda da caixa do texto
+        header_layout.setSpacing(theme.BUTTON_GAP)
         title = QLabel()
         self._t(title.setText, "log.title")
         header_layout.addWidget(self.log_collapse)
@@ -100,6 +101,12 @@ class LogPanel:
             if self.log_dock.isHidden():
                 self._unread[level] += 1
         self._refresh_log_status()
+
+    def _fit_log_buttons(self, _text: str) -> None:
+        buttons = (self.log_copy_button, self.log_clear_button)
+        width = max(button.sizeHint().width() for button in buttons)
+        for button in buttons:
+            button.setFixedSize(width, LOG_BUTTON_HEIGHT)
 
     def clear_log(self) -> None:
         self.log_view.clear()

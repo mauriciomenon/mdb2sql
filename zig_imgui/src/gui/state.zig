@@ -113,6 +113,7 @@ pub fn restoreApplied(app: *App) void {
     app.only_marked = app.shown_only;
     // em Todas as tabelas a caixa e da lista; com outra tabela na fila (revisao 16/12, R4-3), a caixa e do pedido dela
     if (!app.listsAll() and app.want_select == null) {
+        app.failed_search = app.slot.req.search;
         app.search = app.applied_search;
         app.search_wait.due = null;
     }
@@ -401,6 +402,11 @@ pub fn runSearch(app: *App) void {
 // nenhum arquivo para abrir, reabrir (F5) ou fechar. Senao o resultado e descartado e a busca em andamento para.
 pub fn wantsGlobal(app: *const App, term: *const [256:0]u8) bool {
     return app.scope == .all and !app.want_open and !app.want_refresh and !app.want_close and std.mem.eql(u8, zstr(term), zstr(&app.search));
+}
+
+// A grade da aba Dados mostra so uma parte da tabela: uma pesquisa (so espacos nao e uma) ou um filtro por valor
+pub fn narrowed(app: *const App) bool {
+    return std.mem.indexOfNone(u8, zstr(&app.applied_search), &std.ascii.whitespace) != null or app.filters.items.len > 0;
 }
 
 // A lista de Todas as tabelas toma o lugar da grade: nesse escopo e com um termo na caixa (so espacos nao e termo)

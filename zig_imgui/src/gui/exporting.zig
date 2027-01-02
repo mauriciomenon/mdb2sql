@@ -45,7 +45,7 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
         if (answer == .marked) term_marks = &app.term_marks;
     }
     // tabela da aba Dados com busca ou filtro: antes pergunta se vai a tabela inteira ou so as linhas encontradas
-    const narrowed = app.applied_search[0] != 0 or app.filters.items.len > 0;
+    const narrowed = app.narrowed();
     var whole = false;
     // Tabela atual e sempre a tabela da aba Dados (com a busca e os filtros dela), de qualquer aba
     if (worker.asksExportScope(kind_in, true, narrowed)) {
@@ -104,7 +104,7 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
             r.key = app.data_key;
             // a tabela inteira com a contagem que falhou: total 0 (desconhecido, a caixa de andamento ja trata), nunca o da
             // pesquisa da tela (PR 36)
-            r.total_hint = if (!whole or index >= app.counts.len) app.total else if (app.counts[index] != dbm.Db.uncounted) app.counts[index] else 0;
+            r.total_hint = if (!whole or index >= app.counts.len) app.found else if (app.counts[index] != dbm.Db.uncounted) app.counts[index] else 0;
         },
         .schema, .dbschema => |what| {
             // o esquema da aba Esquema (coluna, tipo, aceita nulo e a chave, quando ela a mostra) ou o do banco (com a tabela
@@ -133,6 +133,12 @@ pub fn startExport(app: *App, kind_in: ExportKind) void {
             r.columns = app.col_names;
             r.key = app.data_key;
             r.marks = app.marksOf(index);
+            // o pedido guarda a ordem e os filtros da ultima recarga, que pode ser de outra tabela: a coluna 9 dela numa de 3
+            // derrubava o programa
+            r.sort_col = null;
+            r.sort_desc = false;
+            r.filters = &.{};
+            r.search = @splat(0);
             r.total_hint = r.marks.len;
         },
         .result => {
@@ -226,7 +232,7 @@ pub fn folderFiles(app: *App, a: std.mem.Allocator, kind: ExportKind, term_marks
     if (kind == .all_csv) return app.db.table_names;
     if (kind != .terms_csv) return &.{};
     const res = if (app.terms_res) |*x| x else return &.{};
-    const items = try dbm.terms.reportItems(a, app.db.table_names, res, term_marks);
+    const items = try dbm.terms.reportItems(a, &app.db, res, term_marks);
     const names = try a.alloc([]const u8, items.len);
     for (names, items) |*n, item| n.* = item.sheet;
     return names;
@@ -262,10 +268,10 @@ pub fn drawExportScope(app: *App) void {
     defer dialogs.endModal("export_scope");
     var mb: [600]u8 = undefined;
     var fb: [160]u8 = undefined;
-    const labels = [_][*:0]const u8{ tr("export_whole"), i18n.fmtCountZ(&fb, "export_found", app.total, .{app.total}), tr("cancel") };
+    const labels = [_][*:0]const u8{ tr("export_whole"), i18n.fmtCountZ(&fb, "export_found", app.found, .{app.found}), tr("cancel") };
     // "So as N linhas encontradas" tem o numero: a largura dele nos 3 idiomas, como a tela mostra (com o milhar)
-    const bw = dbm.screen.exportScopeWidth(app.total, textWidth, px(32));
-    const c = choiceBody(i18n.fmtCount(&mb, "export_ask", app.total, .{app.total}), &labels, &.{ "whole", "found", "cancel" }, bw) orelse return;
+    const bw = dbm.screen.exportScopeWidth(app.found, textWidth, px(32));
+    const c = choiceBody(i18n.fmtCount(&mb, "export_ask", app.found, .{app.found}), &labels, &.{ "whole", "found", "cancel" }, bw) orelse return;
     if (c < 2) {
         app.export_scope = if (c == 0) .whole else .found;
         app.want_export = kind;
@@ -335,7 +341,7 @@ fn choiceBody(text: []const u8, labels: []const [*:0]const u8, names: []const []
 }
 
 // Salvar ou o relatorio em SQLite achou inteiros que nao cabem em 64 bits (dono 28/12) e nada foi gravado: "Gravar o
-// maior valor" (o padrao) / "Gravar como texto" recomecam a gravacao (update); Cancelar, Esc e o X a cancelam, como erro
+// maior valor" (o padrao) / "Gravar como texto" recomecam a gravacao (update); Cancelar, Esc e o X a cancelam
 pub fn drawWide(app: *App) void {
     var tb: [96]u8 = undefined;
     const title = idLabel(&tb, "wide_title", "wide");
@@ -359,7 +365,7 @@ pub fn drawWide(app: *App) void {
     } else {
         app.saving = false;
         app.exit_save = false; // nao salvou: o programa fica aberto
-        app.status.set(true, "export_canceled", .{std.fs.path.basename(app.slot.req.destPath())});
+        app.fail(&app.status, error.Canceled); // o aviso de toda exportacao cancelada
     }
     app.ask_wide = null;
     ig.igCloseCurrentPopup();

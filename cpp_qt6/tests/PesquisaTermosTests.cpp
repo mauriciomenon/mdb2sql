@@ -223,6 +223,13 @@ private slots:
         QVERIFY(lidas.wait(5000));
         QCOMPARE(lidas.at(0).at(0).value<mdb2sql::PaginaDados>().linhas.size(), 3);
         QCOMPARE(lidas.at(0).at(1).toString(), QString());
+
+        // Read, but not yet delivered when a new search starts: it is of the search before.
+        ctrl.lerAchadas({{QStringLiteral("o"), uma}}, QStringLiteral("A_cadastro"));
+        QThread::msleep(300);
+        ctrl.pesquisarTermos(QStringLiteral("outro"), mdb2sql::OpcoesTermos{});
+        QVERIFY(spyTermos.wait(5000));
+        QCOMPARE(lidas.count(), 1);
     }
 
     void pesquisaEtapasEmpilhadasEMarcas() {

@@ -383,6 +383,12 @@ pub const Db = struct {
     // arquivo SQLite: "tabela\0coluna" -> a posicao da coluna na chave primaria (1, 2...), lida junto com as colunas. Memoria
     // em keyed_arena
     key_pos: std.StringHashMapUnmanaged([]const u8) = .empty,
+    // arquivo SQLite com valores que nao combinam com o tipo declarado da coluna (fitStored): tabela -> por coluna, o tipo em que
+    // todos cabem; null = lida como texto. Memoria em keyed_arena
+    loose: std.StringHashMapUnmanaged([]const ?[]const u8) = .empty,
+    fitted: bool = false, // fitStored ja leu este arquivo
+    // o arquivo de antes voltando depois do Cancelar (worker.exec), ou as views refeitas por fitStored: o Cancelar nao para isso
+    returning: std.atomic.Value(bool) = .init(false),
 
     pub fn init(gpa: Allocator) Db {
         return .{ .gpa = gpa, .tables = .{ .arena = .init(gpa) }, .keyed_arena = .init(gpa) };
@@ -466,6 +472,8 @@ pub const Db = struct {
         self.broken = .empty;
         self.typed_names = &.{};
         self.key_pos = .empty;
+        self.loose = .empty;
+        self.fitted = false;
         _ = self.keyed_arena.reset(.free_all);
     }
 
@@ -559,7 +567,7 @@ pub const Db = struct {
         const cands = try self.gpa.alloc(?Cand, cols.rows.len);
         defer self.gpa.free(cands);
         for (cols.rows, cands) |r, *cand| cand.* = candidate(r[2] orelse "");
-        var needed = self.broken.count() > 0;
+        var needed = self.broken.count() > 0 or self.loose.count() > 0;
         var sql: std.ArrayList(u8) = .empty;
         defer sql.deinit(self.gpa);
         var i: usize = 0;
@@ -585,27 +593,33 @@ pub const Db = struct {
             try sql.appendSlice(self.gpa, " AS SELECT ");
             const body = sql.items.len;
             const first = i;
+            const fits = self.loose.get(table);
+            const whole = hasColumn(cols.rows[first..], table, "");
+            if (whole) try sql.append(self.gpa, '*');
             while (i < cols.rows.len and std.mem.eql(u8, cols.rows[i][0] orelse "", table)) : (i += 1) {
+                if (whole) continue;
                 if (i > first) try sql.appendSlice(self.gpa, ", ");
                 const name = cols.rows[i][1] orelse "";
-                if (cands[i]) |cand| {
-                    try sql.appendSlice(self.gpa, "CAST(");
-                    try query.writeIdent(&sql, self.gpa, name);
-                    try sql.print(self.gpa, " AS {s}) AS ", .{castType(&tb, cand)});
-                }
+                if (cands[i] != null) try sql.appendSlice(self.gpa, "CAST(");
+                if (fits) |types| try writeStored(&sql, self.gpa, name, types[i - first]) else try query.writeIdent(&sql, self.gpa, name);
+                if (cands[i]) |cand| try sql.print(self.gpa, " AS {s})", .{castType(&tb, cand)});
+                try sql.appendSlice(self.gpa, " AS ");
                 try query.writeIdent(&sql, self.gpa, name);
             }
-            try sql.appendSlice(self.gpa, " FROM src.");
-            try query.writeIdent(&sql, self.gpa, table);
-            // uma coluna com o nome da chave (mdb2sql_id): sem SELECT com chave, lida como uma view
-            const own_id = for (cols.rows[first..i]) |r| {
-                if (std.ascii.eqlIgnoreCase(r[1] orelse "", query.keyed_id)) break true;
-            } else false;
-            if (!own_id and hasRowid(cols.rows[first])) {
-                const ka = self.keyed_arena.allocator();
-                try self.keyed.put(ka, try ka.dupe(u8, table), try std.fmt.allocPrint(ka, "SELECT rowid AS " ++ query.keyed_id ++ ", {s}", .{sql.items[body..]}));
+            try sql.appendSlice(self.gpa, " FROM ");
+            if (fits) |types| {
+                try self.writeStoredSource(&sql, table, cols.rows[first..i], types);
+            } else {
+                try sql.appendSlice(self.gpa, "src.");
+                try query.writeIdent(&sql, self.gpa, table);
             }
-            if (!hasRowid(cols.rows[first])) {
+            // uma coluna com o nome da chave (mdb2sql_id): sem SELECT com chave, lida como uma view
+            if (!hasColumn(cols.rows[first..i], table, query.keyed_id) and hasRowid(cols.rows[first])) {
+                const ka = self.keyed_arena.allocator();
+                const id = if (fits != null) "CAST(" ++ query.keyed_id ++ " AS BIGINT)" else "rowid";
+                try self.keyed.put(ka, try ka.dupe(u8, table), try std.fmt.allocPrint(ka, "SELECT {s} AS " ++ query.keyed_id ++ ", {s}", .{ id, sql.items[body..] }));
+            }
+            if (!hasRowid(cols.rows[first]) and !whole) {
                 try sql.appendSlice(self.gpa, " WHERE (");
                 try query.writeIdent(&sql, self.gpa, cols.rows[first][1] orelse "");
                 try sql.appendSlice(self.gpa, " IS NULL) IS NOT NULL");
@@ -618,6 +632,140 @@ pub const Db = struct {
         return true;
     }
 
+    // !T: SQLite stores any value in any column: '' or 1.5 in an INTEGER, a free text in a DATE. The DuckDB reader stops at the
+    // first one that is not of the declared type, and the table did not open (nor the searches and exports that read it). After
+    // such an error, once per file: each table is read whole, and one that fails goes through sqlite_query, where each value
+    // comes as SQLite writes it; a column whose values all fit its type is cast back to it, the others stay as text, as Rust and
+    // C++ show them. Only then: a file without such values pays nothing. True: run the query again.
+    pub fn fitStored(self: *Db, cancel: *const std.atomic.Value(bool)) Error!bool {
+        const src = self.source orelse return false;
+        if (src != .sqlite or self.fitted) return false;
+        if (std.mem.indexOf(u8, self.lastError(), "Mismatch Type Error") == null and std.mem.indexOf(u8, self.lastError(), "Conversion Error") == null) return false;
+        self.fitted = true;
+        const err_buf = self.err_buf; // sem coluna assim o erro continua o de antes
+        const err_len = self.err_len;
+        defer if (self.loose.count() == 0) {
+            self.err_buf = err_buf;
+            self.err_len = err_len;
+        };
+        var cols = try self.sqliteColumns();
+        defer cols.deinit();
+        var sql: std.ArrayList(u8) = .empty;
+        defer sql.deinit(self.gpa);
+        var i: usize = 0;
+        while (i < cols.rows.len) {
+            const table = cols.rows[i][0] orelse "";
+            const first = i;
+            while (i < cols.rows.len and std.mem.eql(u8, cols.rows[i][0] orelse "", table)) i += 1;
+            const rows = cols.rows[first..i];
+            // sem nome, ou com o da chave (a consulta dos valores trocaria a coluna pelo rowid): fica como o leitor a le
+            if (hasColumn(rows, table, "") or hasColumn(rows, table, query.keyed_id)) continue;
+            sql.clearRetainingCapacity();
+            for (rows, 0..) |r, c_i| {
+                try sql.appendSlice(self.gpa, if (c_i == 0) "SELECT count(" else ", count(");
+                try query.writeIdent(&sql, self.gpa, r[1] orelse "");
+                try sql.append(self.gpa, ')');
+            }
+            try sql.appendSlice(self.gpa, " FROM src.");
+            try query.writeIdent(&sql, self.gpa, table);
+            if (try self.reads(&sql, cancel)) continue;
+            // os tipos que o DuckDB da as colunas; os que os valores guardados nao seguem saem
+            sql.clearRetainingCapacity();
+            try sql.appendSlice(self.gpa, "DESCRIBE SELECT * FROM src.");
+            try query.writeIdent(&sql, self.gpa, table);
+            try sql.append(self.gpa, 0);
+            var given = self.run(sql.items[0 .. sql.items.len - 1 :0], &.{}) catch continue; // a view que nao se le (412)
+            defer given.deinit();
+            if (given.rows.len != rows.len) continue;
+            const ka = self.keyed_arena.allocator();
+            const types = try ka.alloc(?[]const u8, rows.len);
+            sql.clearRetainingCapacity();
+            for (types, given.rows, rows, 0..) |*ty, g, r, c_i| {
+                ty.* = try ka.dupe(u8, g[1] orelse "");
+                try sql.appendSlice(self.gpa, if (c_i == 0) "SELECT " else ", ");
+                try writeFits(&sql, self.gpa, r[1] orelse "", ty.*.?);
+            }
+            try sql.appendSlice(self.gpa, " FROM ");
+            try self.writeStoredSource(&sql, table, rows, types);
+            try sql.append(self.gpa, 0);
+            if (cancel.load(.monotonic)) return self.stopFitting();
+            var fit: ?Grid = self.run(sql.items[0 .. sql.items.len - 1 :0], &.{}) catch |e| blk: {
+                if (cancel.load(.monotonic)) return self.stopFitting();
+                if (e != error.DuckDb) return e;
+                break :blk null; // todas como texto
+            };
+            defer if (fit) |*f| f.deinit();
+            for (types, 0..) |*ty, c_i| {
+                if (fit == null or !std.mem.eql(u8, fit.?.rows[0][c_i] orelse "", "true")) ty.* = null;
+            }
+            try self.loose.put(ka, try ka.dupe(u8, table), types);
+        }
+        if (self.loose.count() == 0) return false;
+        self.returning.store(true, .release);
+        defer self.returning.store(false, .release);
+        errdefer self.exec("USE src") catch {};
+        try self.exec("USE memory");
+        try self.exec("DETACH DATABASE IF EXISTS typed");
+        _ = try self.typedViews();
+        try self.exec("USE typed");
+        return true;
+    }
+
+    // A consulta le tudo sem erro; o Cancelar no meio dela e error.Canceled
+    fn reads(self: *Db, sql: *std.ArrayList(u8), cancel: *const std.atomic.Value(bool)) Error!bool {
+        if (cancel.load(.monotonic)) return self.stopFitting();
+        try sql.append(self.gpa, 0);
+        var g = self.run(sql.items[0 .. sql.items.len - 1 :0], &.{}) catch |e| {
+            if (cancel.load(.monotonic)) return self.stopFitting();
+            return if (e == error.DuckDb) false else e;
+        };
+        g.deinit();
+        return true;
+    }
+
+    // Cancelado no meio: nada mudou, e a tabela que nao abre recomeca a leitura na proxima vez
+    fn stopFitting(self: *Db) Error {
+        self.fitted = false;
+        self.loose = .empty;
+        return error.Canceled;
+    }
+
+    // A tabela pelo proprio SQLite (sqlite_query devolve tudo como texto): cada valor como ele o escreve, o REAL com todos os
+    // digitos, o binario em hexadecimal; com a identidade da linha quando ela tem rowid. `rows`: as colunas (sqliteColumns)
+    fn writeStoredSource(self: *Db, out: *std.ArrayList(u8), table: []const u8, rows: []const []?[]const u8, types: []const ?[]const u8) Error!void {
+        var inner: std.ArrayList(u8) = .empty;
+        defer inner.deinit(self.gpa);
+        try inner.appendSlice(self.gpa, if (hasRowid(rows[0])) "SELECT rowid AS " ++ query.keyed_id else "SELECT 0 AS " ++ query.keyed_id);
+        for (rows, types) |r, ty| {
+            var name: std.ArrayList(u8) = .empty;
+            defer name.deinit(self.gpa);
+            try query.writeIdent(&name, self.gpa, r[1] orelse "");
+            if (isBlob(ty)) try inner.print(self.gpa, ", CASE WHEN {0s} IS NOT NULL THEN hex({0s}) END AS {0s}", .{name.items}) else try inner.print(self.gpa, ", CASE typeof({0s}) WHEN 'real' THEN CASE WHEN CAST(CAST({0s} AS TEXT) AS REAL) = {0s} THEN CAST({0s} AS TEXT) " ++
+                "ELSE printf('%!.17g', {0s}) END WHEN 'blob' THEN hex({0s}) ELSE CAST({0s} AS TEXT) END AS {0s}", .{name.items});
+        }
+        try inner.appendSlice(self.gpa, " FROM ");
+        try query.writeIdent(&inner, self.gpa, table);
+        try out.appendSlice(self.gpa, "sqlite_query('src', ");
+        try query.writeLiteral(out, self.gpa, inner.items);
+        try out.append(self.gpa, ')');
+    }
+
+    // A coluna de `table` esta entre as que fitStored le como texto
+    pub fn readsAsText(self: *const Db, table: []const u8, index: usize) bool {
+        const types = self.loose.get(table) orelse return false;
+        return index < types.len and types[index] == null;
+    }
+
+    // A tabela (as primeiras linhas de `rows`, de sqliteColumns) tem uma coluna `name`. "": o SQLite aceita uma coluna sem nome,
+    // e o DuckDB so a le num SELECT *, com os tipos do leitor
+    fn hasColumn(rows: []const []?[]const u8, table: []const u8, name: []const u8) bool {
+        for (rows) |r| {
+            if (!std.mem.eql(u8, r[0] orelse "", table)) return false;
+            if (std.ascii.eqlIgnoreCase(r[1] orelse "", name)) return true;
+        }
+        return false;
+    }
+
     // Uma linha de sqliteColumns: a tabela tem rowid (a view e a WITHOUT ROWID nao)
     fn hasRowid(r: []const ?[]const u8) bool {
         return std.mem.eql(u8, r[3] orelse "", "1");
@@ -627,8 +775,9 @@ pub const Db = struct {
     fn sqliteColumns(self: *Db) Error!Grid {
         var inner: std.ArrayList(u8) = .empty;
         defer inner.deinit(self.gpa);
+        // '%WITHOUT%ROWID%': as duas palavras podem ter uma quebra de linha ou um comentario entre elas
         try inner.appendSlice(self.gpa, "SELECT m.name t, p.name c, p.type d, m.type = 'table' AND upper(m.sql) NOT LIKE " ++
-            "'%WITHOUT ROWID%' r, p.pk k FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view') " ++
+            "'%WITHOUT%ROWID%' r, p.pk k FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type IN ('table', 'view') " ++
             "AND m.name NOT LIKE 'sqlite~_%' ESCAPE '~'");
         var it = self.broken.keyIterator();
         while (it.next()) |name| {
@@ -773,7 +922,7 @@ pub const Db = struct {
 
     // Interrompe a consulta em andamento; pode ser chamada de outra thread
     pub fn interrupt(self: *Db) void {
-        if (self.conn != null) c.duckdb_interrupt(self.conn);
+        if (self.conn != null and !self.returning.load(.acquire)) c.duckdb_interrupt(self.conn);
     }
 
     // Executa SQL com parametros '?' em fluxo (ver Rows)
@@ -1217,6 +1366,33 @@ pub const Db = struct {
     }
 };
 
+fn isBlob(ty: ?[]const u8) bool {
+    return ty != null and std.mem.eql(u8, ty.?, "BLOB");
+}
+
+// Se todo valor da coluna cabe em `ty` sem mudar: a conversao do DuckDB arredonda 1.5 num inteiro e tira a hora de uma data, sem
+// erro. O binario vem em hexadecimal: cabe sempre
+fn writeFits(out: *std.ArrayList(u8), gpa: Allocator, name: []const u8, ty: []const u8) Allocator.Error!void {
+    if (isBlob(ty)) return out.appendSlice(gpa, "true");
+    var id: std.ArrayList(u8) = .empty;
+    defer id.deinit(gpa);
+    try query.writeIdent(&id, gpa, name);
+    const a = .{ id.items, ty };
+    if (std.mem.eql(u8, ty, "BIGINT") or std.mem.eql(u8, ty, "DATE")) {
+        try out.print(gpa, "bool_and(CAST(TRY_CAST({0s} AS {1s}) AS VARCHAR) IS NOT DISTINCT FROM {0s})", a);
+    } else if (std.mem.eql(u8, ty, "TIMESTAMP")) { // "2026-12-01 10:30" volta com os segundos
+        try out.print(gpa, "bool_and({0s} IS NULL OR coalesce(starts_with(CAST(TRY_CAST({0s} AS {1s}) AS VARCHAR), {0s}), false))", a);
+    } else try out.print(gpa, "bool_and({0s} IS NULL OR TRY_CAST({0s} AS {1s}) IS NOT NULL)", a);
+}
+
+// Uma coluna de writeStoredSource de volta ao tipo `ty`; null = como texto
+fn writeStored(out: *std.ArrayList(u8), gpa: Allocator, name: []const u8, ty: ?[]const u8) Allocator.Error!void {
+    try out.appendSlice(gpa, if (isBlob(ty)) "from_hex(" else "CAST(");
+    try query.writeIdent(out, gpa, name);
+    if (!isBlob(ty)) try out.print(gpa, " AS {s}", .{ty orelse "VARCHAR"});
+    try out.append(gpa, ')');
+}
+
 // Coluna do SQLite que a view le com o tipo declarado (como o Python): DECIMAL/NUMERIC(p,s) com p' = min(p,38) e
 // s' = min(s,p,38), ou BOOL/BOOLEAN; null = o tipo que o leitor do DuckDB da
 const Cand = union(enum) { boolean, decimal: struct { p: u32, s: u32 } };
@@ -1411,6 +1587,28 @@ test "412: a SQLite view over a dropped table stays in the list, only opening it
     try t.expectEqual(1, counts[0]);
     try t.expectEqual(Db.uncounted, counts[1]);
     try t.expectEqual(1, Db.countedRows(&counts)); // o total do export de todas as tabelas, sem estourar
+}
+
+test "1.5.11: a SQLite table with a column named \"\" does not stop the file read through the typed views" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [256]u8 = undefined;
+    const path = tmpPath(&buf, &tmp, "unnamed.sqlite");
+    var db = testDb();
+    defer db.close();
+    try sqliteFile(&db, path, &.{ "CREATE TABLE a (x TEXT, \"\" TEXT)", "INSERT INTO a VALUES (''one'', ''two'')", "CREATE TABLE b (ok BOOLEAN)", "CREATE TABLE k (id TEXT PRIMARY KEY, v)\nWITHOUT\n  ROWID", "INSERT INTO k VALUES (''q'', 7)" }, &.{});
+    try db.openReadOnly(path);
+    const cols = [_][]const u8{ "x", "" };
+    const key = try db.rowKey("a", &cols);
+    try t.expectEqual(query.RowKey.rowid, key);
+    var g = try db.page(.{ .table = "a", .tables = db.table_names, .columns = &cols, .search = "one", .key = key, .with_key = true });
+    defer g.deinit();
+    try t.expectEqual(1, g.rows.len);
+    try t.expectEqualStrings("two", g.rows[0][1].?);
+    try t.expectEqual(query.RowKey.hash, try db.rowKey("k", &.{ "id", "v" })); // WITHOUT e ROWID em linhas separadas
+    var k = try db.page(.{ .table = "k", .tables = db.table_names, .columns = &.{ "id", "v" } });
+    defer k.deinit();
+    try t.expectEqualStrings("7", k.rows[0][1].?);
 }
 
 test "Schema export: the tab titles and the nullable values in the screen language" {

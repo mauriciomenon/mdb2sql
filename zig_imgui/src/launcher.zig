@@ -46,15 +46,13 @@ fn run(init: std.process.Init) !void {
     const marker = try std.fs.path.join(arena, &.{ dir, ".complete" });
 
     const cwd = Io.Dir.cwd();
-    // extraido e inteiro (o exe pode ter sido apagado por antivirus ou limpeza)? senao extrai de novo
-    const ready = if (cwd.access(io, marker, .{})) |_| (if (cwd.access(io, exe, .{})) |_| true else |_| false) else |_| false;
-    if (!ready) {
-        cwd.deleteTree(io, dir) catch {};
+    if (!whole(io, dir)) {
         try cwd.createDirPath(io, root);
         // extrai numa pasta temporaria e so depois renomeia: dois inicios ao mesmo tempo nao se atrapalham
         const tmp = try std.fmt.allocPrint(arena, "{s}.tmp-{x}", .{ dir, randomU64(io) });
         errdefer cwd.deleteTree(io, tmp) catch {};
         try extract(io, tmp);
+        if (!whole(io, dir)) cwd.deleteTree(io, dir) catch {}; // so agora: outro inicio pode ter acabado a dele
         cwd.rename(tmp, cwd, dir, io) catch {
             cwd.deleteTree(io, tmp) catch {};
             cwd.access(io, marker, .{}) catch |e| return e; // outro inicio ja extraiu: segue com o dele
@@ -73,6 +71,19 @@ fn run(init: std.process.Init) !void {
         .exited => |code| code,
         else => 1,
     });
+}
+
+// Extraida ate o fim e com todos os arquivos (um antivirus ou uma limpeza pode ter tirado uma dll); senao extrai de novo
+fn whole(io: Io, dir: []const u8) bool {
+    const cwd = Io.Dir.cwd();
+    var buf: [settings.path_max]u8 = undefined;
+    const marker = std.fmt.bufPrint(&buf, "{s}\\.complete", .{dir}) catch return false;
+    cwd.access(io, marker, .{}) catch return false;
+    for (payload.files) |f| {
+        const path = std.fmt.bufPrint(&buf, "{s}\\{s}", .{ dir, f.name }) catch return false;
+        cwd.access(io, path, .{}) catch return false;
+    }
+    return true;
 }
 
 fn extract(io: Io, dir: []const u8) !void {
